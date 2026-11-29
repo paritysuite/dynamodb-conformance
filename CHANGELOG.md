@@ -87,6 +87,28 @@ refused with its message and creates nothing. Two of the tests are the legacy
 `AttributeUpdates` form of the same rule. Verified against real AWS in eu-west-2
 and us-west-2.
 
+An index added to a table that already holds items is now followed through its
+whole build, in 18 tests that share one build. UpdateTable answers with the
+table `UPDATING` and the index `CREATING`, not yet backfilling. While the index
+is being created a Query or Scan of it is refused as an index the table does
+not have, a second create of the same name is `ResourceInUseException`, and a
+write that gives the index key the wrong type is still accepted. Once it is
+`ACTIVE` the index holds every item that was there before, and the one written
+during the build, and leaves out the items whose index key is missing or of the
+wrong type. A left-out item cannot be updated at all until the update fixes its
+key. Entries hold only the keys and the projected attributes, reads that name
+an unprojected attribute are refused, and an entry moves when its key changes,
+goes when the key or the item is removed, and stays put when a conditional
+write is refused. The three tests of the creating phase skip on a target whose
+index is `ACTIVE` at once, since the first test already records that. Ten more
+tests pin what UpdateTable refuses in the request: more than one index create
+or delete in a call (counted before the indexes are looked up), throughput
+missing on a provisioned table or present on an on-demand one, an `INCLUDE`
+projection with no attributes and a `KEYS_ONLY` one with some, a key schema
+with no `HASH` element, an attribute defined twice, and an `Update` of an index
+the table does not have. One build took between 10 and 17 minutes. Verified
+against real AWS in eu-west-2 and us-west-2.
+
 ## 2026-11-22 (3.11.0)
 
 UpdateItem now caps the finished item at exactly 409,600 bytes, key included,

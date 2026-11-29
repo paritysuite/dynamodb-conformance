@@ -1199,6 +1199,19 @@
         "slow",
         "gsi",
         "negative-path"
+      ],
+      "UpdateTable — GSI request validation": [
+        "update-table",
+        "control-plane",
+        "slow",
+        "gsi",
+        "negative-path"
+      ],
+      "UpdateTable — GSI built on a populated table": [
+        "update-table",
+        "control-plane",
+        "slow",
+        "gsi"
       ]
     },
     "tests/tier2/vectorSearch/consumedCapacity.test.ts": {
@@ -2033,6 +2046,13 @@
     "tests/tier1/putItem/validation.test.ts": {
       "PutItem — validation": {
         "rejects mixing expression and non-expression parameters": [
+          "legacy"
+        ]
+      }
+    },
+    "tests/tier2/updateTable/gsi.test.ts": {
+      "UpdateTable — GSI built on a populated table": {
+        "refuses an AttributesToGet naming an attribute the index does not project": [
           "legacy"
         ]
       }
