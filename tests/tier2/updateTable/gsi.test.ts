@@ -1076,10 +1076,17 @@ describe('UpdateTable — GSI built on a populated table', { tags: ['update-tabl
     }
   }
 
+  // DynamoDB's refusal of a second index change on a table that has one under
+  // way. It arrives as a LimitExceededException, which the suite otherwise reads
+  // as a throttle, but it is decided by the table's state and comes back the
+  // same every time. A target that gives it where another error is expected has
+  // answered, wrongly.
+  const ONE_INDEX_CHANGE_AT_A_TIME = 'Only 1 online index can be created or deleted simultaneously per table'
+
   /** The request was refused with this error. An answer that is no answer at all is reported as such. */
   function expectRefused(answer: Answer, name: string, message: string): void {
     if (answer.ok) throw new Error(`expected ${name}, but the request was accepted`)
-    if (answer.error.name !== name) {
+    if (answer.error.name !== name && !answer.error.message.includes(ONE_INDEX_CHANGE_AT_A_TIME)) {
       const noAnswer = indeterminateFrom(answer.error)
       if (noAnswer) throw noAnswer
     }

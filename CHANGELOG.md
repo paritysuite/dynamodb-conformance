@@ -101,7 +101,10 @@ key. Entries hold only the keys and the projected attributes, reads that name
 an unprojected attribute are refused, and an entry moves when its key changes,
 goes when the key or the item is removed, and stays put when a conditional
 write is refused. The three tests of the creating phase skip on a target whose
-index is `ACTIVE` at once, since the first test already records that. Ten more
+index is `ACTIVE` at once, since the first test already records that. A target
+that answers one of them with the "Only 1 online index can be created or deleted
+simultaneously" refusal is marked wrong, not unobserved, although that refusal
+is a `LimitExceededException`. Ten more
 tests pin what UpdateTable refuses in the request: more than one index create
 or delete in a call (counted before the indexes are looked up), throughput
 missing on a provisioned table or present on an on-demand one, an `INCLUDE`
