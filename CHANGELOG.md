@@ -51,6 +51,21 @@ refusals for a start key of the wrong type, shape or partition. A Query whose
 `LastEvaluatedKey` on real AWS, by partition, so that test accepts either.
 Verified in eu-west-2 and us-west-2.
 
+UpdateItem through a list index is now covered edge by edge, in 49 tests. `SET`
+at an index past the end appends, wherever the index points, and `REMOVE` past
+the end does nothing. Every clause of one expression reads the list as it stood
+before the update, so `SET l[0] = l[1], l[1] = l[0]` swaps two elements and two
+`REMOVE` indexes are both resolved against the original positions. `UPDATED_OLD`
+and `UPDATED_NEW` return only the elements a clause touched, rebuilt inside
+their parents, and no `Attributes` when the write was an append. `ADD` and
+`DELETE` work through an index or a nested path. The refusals are pinned with
+their messages: two clauses naming one path or a path and its parent, a list
+index on something that is not a list, a path through a scalar or a missing
+parent, a negative or non-decimal index, and an index above 2147483647. A nested
+`SET` or `ADD` on an item that does not exist is refused and creates nothing,
+where `REMOVE` and `DELETE` are accepted and also create nothing. Verified
+against real AWS in eu-west-2 and us-west-2.
+
 ## 2026-11-22 (3.11.0)
 
 UpdateItem now caps the finished item at exactly 409,600 bytes, key included,

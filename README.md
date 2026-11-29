@@ -682,7 +682,8 @@ tests/
                             # gsiPagination, lsi, lsiPagination, pagination,
                             # parallel, projection, select, validation
     updateItem/             # basic, concurrency, conditions, consumedCapacity,
-                            # expressionHygiene, paths, validation
+                            # expressionHygiene, listIndexes, pathValidation,
+                            # paths, validation
     updateTable/            # basic, config
   tier2/
     account/                # limits

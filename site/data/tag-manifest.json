@@ -777,6 +777,53 @@
         "negative-path"
       ]
     },
+    "tests/tier1/updateItem/listIndexes.test.ts": {
+      "UpdateItem — SET on a list index": [
+        "update-item",
+        "data-plane"
+      ],
+      "UpdateItem — REMOVE on a list index": [
+        "update-item",
+        "data-plane"
+      ],
+      "UpdateItem — list-index clauses read the pre-image": [
+        "update-item",
+        "data-plane"
+      ],
+      "UpdateItem — ReturnValues for a list index": [
+        "update-item",
+        "data-plane"
+      ],
+      "UpdateItem — ADD and DELETE through a list index or nested path": [
+        "update-item",
+        "data-plane"
+      ]
+    },
+    "tests/tier1/updateItem/pathValidation.test.ts": {
+      "UpdateItem — overlapping document paths": [
+        "update-item",
+        "data-plane",
+        "negative-path"
+      ],
+      "UpdateItem — document paths that do not overlap": [
+        "update-item",
+        "data-plane"
+      ],
+      "UpdateItem — paths through a non-container": [
+        "update-item",
+        "data-plane",
+        "negative-path"
+      ],
+      "UpdateItem — nested paths on a missing item": [
+        "update-item",
+        "data-plane"
+      ],
+      "UpdateItem — list index syntax": [
+        "update-item",
+        "data-plane",
+        "negative-path"
+      ]
+    },
     "tests/tier1/updateItem/paths.test.ts": {
       "UpdateItem — nested path semantics": [
         "update-item",
