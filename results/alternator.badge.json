@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
   "label": "parity",
-  "message": "F",
-  "color": "red"
+  "message": "not scored",
+  "color": "lightgrey"
 }
