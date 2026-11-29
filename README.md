@@ -214,8 +214,9 @@ behaviour has value - and they all carry the `cloud-only` tag, so
 - Resource-based policies
 - Account reads (DescribeLimits, DescribeEndpoints)
 
-Import/Export and Kinesis lean on slow async control-plane calls that make poor
-gate material, so they run in a separate non-gating job via
+Import/Export, Kinesis and the two backups files lean on slow async
+control-plane calls that make poor gate material (a restore of a three-item
+table has taken 14 minutes), so they run in a separate non-gating job via
 `npm run test:integrations` rather than on the gating run. They still run
 against real AWS every scheduled run, and the ground-truth coverage check
 fails if they don't.
@@ -616,7 +617,7 @@ npm test
 
 The full suite includes slow online-index lifecycle tests: the UpdateTable GSI tests that add and remove Global Secondary Indexes from existing tables, plus the UpdateTable vector index tests, which backfill on the same machinery. Among those, the test asserting that the table cannot be deleted while an index is still being created cancels the index rather than waiting the backfill out, so it costs about a minute. On real DynamoDB, each index creation triggers a backfill that usually takes 5-15 minutes even on small tables, and has been observed taking 25+ on a slow night (a 25-item vector index took ~17). These tests are important for conformance but they dominate runtime against real AWS.
 
-`test:quick` excludes the online-index lifecycle tests (GSI and vector) for faster local iteration. CI's gating real-DynamoDB job runs `test:gating`, which drops those *and* the S3 and Kinesis integration suites (see "Operations every emulator skips" above), so a slow async import can't redden the build. Emulator targets run the full `npm test` since index creation is instant locally.
+`test:quick` excludes the online-index lifecycle tests (GSI and vector) for faster local iteration. CI's gating real-DynamoDB job runs `test:gating`, which drops those *and* the S3, Kinesis and backups suites (see "Operations every emulator skips" above), so a slow async import can't redden the build. Emulator targets run the full `npm test` since index creation is instant locally.
 
 Nothing is dropped from real AWS by being off the gate, only moved. Real-AWS
 coverage runs in three lanes, split by runtime rather than by importance:
@@ -624,7 +625,7 @@ coverage runs in three lanes, split by runtime rather than by importance:
 | Lane | Scope | Gates the build |
 |------|-------|-----------------|
 | `test:gating` | the suite minus the two below | yes |
-| `test:integrations` | S3 export/import, Kinesis | no |
+| `test:integrations` | S3 export/import, Kinesis, backups and restores | no |
 | `test:gsi` | the UpdateTable online-index lifecycle tests (GSI and vector) | no |
 
 The GSI lane exists because a full green run of that file was measured at

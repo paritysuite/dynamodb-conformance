@@ -45,7 +45,7 @@ function once<T>(fn: () => Promise<T>): () => Promise<T> {
 // ceiling leaves room for a slower one.
 const RESTORE_CEILING_MS = 1_500_000
 
-describe('On-demand backups — lifecycle and restore', { tags: ['backups', 'control-plane', 'cloud-only'] }, () => {
+describe('On-demand backups — lifecycle and restore', { tags: ['backups', 'control-plane', 'cloud-only', 'slow'] }, () => {
   const source = uniqueTableName('bk_src')
   const backups: string[] = []
   const tables: string[] = [source]

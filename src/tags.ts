@@ -72,7 +72,7 @@ const CROSS_CUTTING: readonly TagDef[] = [
   {
     name: 'slow',
     description:
-      'Long-running against real AWS; the set test:gating excludes (GSI lifecycle, export/import, Kinesis)',
+      'Long-running against real AWS; the set test:gating excludes (GSI lifecycle, export/import, Kinesis, backup restores)',
   },
   {
     name: 'negative-path',

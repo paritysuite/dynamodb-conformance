@@ -894,7 +894,8 @@
       "On-demand backups — lifecycle and restore": [
         "backups",
         "control-plane",
-        "cloud-only"
+        "cloud-only",
+        "slow"
       ]
     },
     "tests/tier2/contributorInsights/basic.test.ts": {

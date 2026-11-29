@@ -134,6 +134,12 @@ now deletes its tables before its backups, because a backup that is still being
 restored from cannot be deleted and was being left behind. Verified against
 real AWS in eu-west-2 and us-west-2.
 
+The two backups files have moved off the gating run. `test:gating` now leaves
+out `backups/onDemand` and `backups/continuous`, and `test:integrations` runs
+them beside the export and Kinesis files, because a restore of a three-item
+table has taken up to 14 minutes on real AWS. The on-demand describe that
+restores carries the `slow` tag.
+
 ## 2026-11-22 (3.11.0)
 
 UpdateItem now caps the finished item at exactly 409,600 bytes, key included,
