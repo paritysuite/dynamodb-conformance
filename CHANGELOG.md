@@ -10,17 +10,18 @@ section its date and version, so several branches can write ahead of one.
 
 The suite now races requests against each other. Until now every write test
 sent one request at a time, so a target that lost an update or let two
-conditional writes through the same guard could still pass. 22 new tests send up
+conditional writes through the same guard could still pass. 23 new tests send up
 to 16 requests at one item together and assert what has to hold whichever order
-they land in: every `ADD` and `list_append` is applied, a version guard lets one
-writer through per round, each refused writer is handed the winner's item under
+they land in: every `ADD` and `list_append` is applied, `SET`s that each write
+their own map key and list element all land, a version guard lets one writer
+through per round, each refused writer is handed the winner's item under
 `ReturnValuesOnConditionCheckFailure`, and colliding puts and deletes return
 each old item exactly once. For transactions they assert that a cancelled
 transaction writes nothing, that an increment is counted if and only if its
 request was accepted, that one `ClientRequestToken` submitted eight times at once
 applies once, and that `TransactGetItems` never sees half of a transfer. Two
 PartiQL tests and one for six concurrent `CreateTable` calls on one name round it
-off. Verified against real AWS in eu-west-2, five runs.
+off. Verified against real AWS in eu-west-2 and us-west-2.
 
 `ConsumedCapacity` figures are now pinned to the byte. 53 new tests put items
 either side of a rounding step and assert the units charged: a read steps at

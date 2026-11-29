@@ -32,6 +32,7 @@ describe('UpdateItem — concurrent writers on one item', { tags: ['update-item'
     'conc-upd-add-new',
     'conc-upd-set',
     'conc-upd-append',
+    'conc-upd-paths',
     'conc-upd-version',
     'conc-upd-loser-image',
     'conc-upd-stale',
@@ -151,6 +152,54 @@ describe('UpdateItem — concurrent writers on one item', { tags: ['update-item'
       return image.length
     })
     expect(lengths.sort((a, b) => a - b)).toEqual(writers.map((i) => i + 1))
+  })
+
+  // ported from aws-emulator-evaluation-suite: dynamodb/concurrent-disjoint-nested-map-sets-all-land
+  it('lands every concurrent SET when each writes its own map key and list element', async () => {
+    // One map and one list, shared by every writer. Each writer sets a key of
+    // the map and an element of the list that no other writer touches, so a
+    // target that rewrites the whole attribute from a stale read loses some.
+    await ddb.send(
+      new PutItemCommand({
+        TableName: hashTableDef.name,
+        Item: {
+          pk: { S: 'conc-upd-paths' },
+          slots: { M: {} },
+          cells: { L: writers.map(() => ({ S: 'empty' })) },
+        },
+      }),
+    )
+
+    const outcomes = await raceRequests(
+      writers.map(
+        (i) => () =>
+          ddb.send(
+            new UpdateItemCommand({
+              TableName: hashTableDef.name,
+              Key: { pk: { S: 'conc-upd-paths' } },
+              UpdateExpression: `SET slots.#slot = :v, cells[${i}] = :v`,
+              ExpressionAttributeNames: { '#slot': `slot-${i}` },
+              ExpressionAttributeValues: { ':v': { S: `writer-${i}` } },
+              ReturnValues: 'UPDATED_NEW',
+            }),
+          ),
+      ),
+    )
+
+    expect(outcomes.filter((o) => !o.ok)).toEqual([])
+    const final = (await read('conc-upd-paths'))!
+    expect(final.slots.M).toEqual(Object.fromEntries(writers.map((i) => [`slot-${i}`, { S: `writer-${i}` }])))
+    expect(final.cells.L).toEqual(writers.map((i) => ({ S: `writer-${i}` })))
+
+    // UPDATED_NEW holds only what the caller's own clauses wrote, whatever the
+    // other writers had already put beside it.
+    outcomes.forEach((o, i) => {
+      if (!o.ok) throw o.error
+      expect(o.value.Attributes).toEqual({
+        slots: { M: { [`slot-${i}`]: { S: `writer-${i}` } } },
+        cells: { L: [{ S: `writer-${i}` }] },
+      })
+    })
   })
 
   // ported from aws-emulator-evaluation-suite: dynamodb/conc-ddb-optimistic-version-race-one-winner-per-round

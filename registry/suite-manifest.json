@@ -1,7 +1,7 @@
 {
   "generated": "2026-11-29",
-  "commit": "cf0a15294f977924792e8dc8d567b61da6bf9b3f",
-  "count": 2220,
+  "commit": "d1bd2770339349ff47a472591d9781d24888cb2a",
+  "count": 2221,
   "tests": [
     "tests/tier1/batchGetItem/basic.test.ts::BatchGetItem — ProjectionExpression returns only projected attributes",
     "tests/tier1/batchGetItem/basic.test.ts::BatchGetItem — basic handles a mix of existing and non-existing keys",
@@ -538,6 +538,7 @@
     "tests/tier1/updateItem/concurrency.test.ts::UpdateItem — concurrent writers on one item applies no part of concurrent updates whose condition is already stale",
     "tests/tier1/updateItem/concurrency.test.ts::UpdateItem — concurrent writers on one item hands each loser the winner's item under ReturnValuesOnConditionCheckFailure",
     "tests/tier1/updateItem/concurrency.test.ts::UpdateItem — concurrent writers on one item keeps every member when concurrent ADDs grow one string set",
+    "tests/tier1/updateItem/concurrency.test.ts::UpdateItem — concurrent writers on one item lands every concurrent SET when each writes its own map key and list element",
     "tests/tier1/updateItem/concurrency.test.ts::UpdateItem — concurrent writers on one item lets exactly one writer through a version guard in each round",
     "tests/tier1/updateItem/concurrency.test.ts::UpdateItem — concurrent writers on one item loses no element when concurrent list_append updates grow one list",
     "tests/tier1/updateItem/conditions.test.ts::UpdateItem — ConditionExpression AND — both conditions must be met",
