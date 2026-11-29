@@ -109,6 +109,30 @@ with no `HASH` element, an attribute defined twice, and an `Update` of an index
 the table does not have. One build took between 10 and 17 minutes. Verified
 against real AWS in eu-west-2 and us-west-2.
 
+The control-plane operations that only a cloud target answers have 77 more
+tests. Resource policies (18): each `PutResourcePolicy` that changes the
+document returns a new `RevisionId` and the same document returns the same one,
+`ExpectedRevisionId` and its reserved `NO_POLICY` value are refused with their
+exact messages when they do not hold, the stored document comes back compacted
+and reordered, and the 20,480-byte limit is counted on the document as sent.
+On-demand backups (20): what `DescribeBackup`, `ListBackups` and `DeleteBackup`
+say about a backup before and after it is deleted, the refusals for a backup or
+table that does not exist, `BackupInUseException` while a restore is running,
+and a restored table that takes its key schema, billing mode and items from the
+backup and starts without the source's tags, stream, TTL and deletion
+protection. Continuous backups (16): the refusals around `UpdateContinuousBackups`
+and `RestoreTableToPointInTime`, and one restore to the latest restorable time
+followed until the table is `ACTIVE` and holds the source's items. Exports and
+imports (12): one export and one import followed to `COMPLETED`, a replayed
+`ClientToken`, and the refusals for an invalid export time, format or ARN.
+Kinesis streaming destinations (7): a table with no destination reports an
+empty list, a second Enable sent before the first has settled is refused, and
+the refusals for a table or destination that does not exist. Contributor
+insights (4): the refusals for a table that does not exist. The on-demand backup teardown
+now deletes its tables before its backups, because a backup that is still being
+restored from cannot be deleted and was being left behind. Verified against
+real AWS in eu-west-2 and us-west-2.
+
 ## 2026-11-22 (3.11.0)
 
 UpdateItem now caps the finished item at exactly 409,600 bytes, key included,

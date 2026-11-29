@@ -876,6 +876,18 @@
         "backups",
         "control-plane",
         "cloud-only"
+      ],
+      "Continuous backups — validation": [
+        "backups",
+        "control-plane",
+        "cloud-only",
+        "negative-path"
+      ],
+      "Continuous backups — point-in-time restore": [
+        "backups",
+        "control-plane",
+        "cloud-only",
+        "slow"
       ]
     },
     "tests/tier2/backups/onDemand.test.ts": {
@@ -890,6 +902,12 @@
         "contributor-insights",
         "control-plane",
         "cloud-only"
+      ],
+      "Contributor insights — validation": [
+        "contributor-insights",
+        "control-plane",
+        "cloud-only",
+        "negative-path"
       ]
     },
     "tests/tier2/export/exportImport.test.ts": {
@@ -906,6 +924,12 @@
         "control-plane",
         "cloud-only",
         "slow"
+      ],
+      "Kinesis streaming destination — validation": [
+        "kinesis",
+        "control-plane",
+        "cloud-only",
+        "negative-path"
       ]
     },
     "tests/tier2/multiAttributeKeys/query.test.ts": {
@@ -1028,6 +1052,12 @@
         "resource-policy",
         "control-plane",
         "cloud-only"
+      ],
+      "Resource policies — validation": [
+        "resource-policy",
+        "control-plane",
+        "cloud-only",
+        "negative-path"
       ]
     },
     "tests/tier2/streams/basic.test.ts": {
