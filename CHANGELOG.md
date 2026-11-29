@@ -22,6 +22,19 @@ applies once, and that `TransactGetItems` never sees half of a transfer. Two
 PartiQL tests and one for six concurrent `CreateTable` calls on one name round it
 off. Verified against real AWS in eu-west-2, five runs.
 
+`ConsumedCapacity` figures are now pinned to the byte. 53 new tests put items
+either side of a rounding step and assert the units charged: a read steps at
+4,096 and 4,097 bytes and a write at 1,024 and 1,025, with Number, Binary,
+Boolean, Null, List and Map members sized exactly; an eventually consistent read
+costs half; a projection saves nothing; a key that holds no item costs the
+minimum; an overwrite, a shrinking update and a delete are billed on the larger
+image; and a refused conditional delete reports no capacity. Query rounds the
+bytes it read once, where BatchGetItem and BatchWriteItem round each item first.
+An index read is billed on what the index holds, plus each base item it has to
+fetch for an unprojected attribute. Transactions cost twice the plain operation
+at every size tested, and list one entry per table. Measured on real AWS in
+eu-west-2 and us-west-2, with the same figures in both.
+
 ## 2026-11-22 (3.11.0)
 
 UpdateItem now caps the finished item at exactly 409,600 bytes, key included,

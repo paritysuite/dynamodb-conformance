@@ -19,6 +19,12 @@
         "data-plane"
       ]
     },
+    "tests/tier1/batchGetItem/consumedCapacity.test.ts": {
+      "BatchGetItem — ConsumedCapacity": [
+        "batch",
+        "data-plane"
+      ]
+    },
     "tests/tier1/batchGetItem/projection.test.ts": {
       "BatchGetItem — legal shared-prefix projections": [
         "batch",
@@ -38,6 +44,12 @@
         "data-plane"
       ],
       "BatchWriteItem — multiple tables": [
+        "batch",
+        "data-plane"
+      ]
+    },
+    "tests/tier1/batchWriteItem/consumedCapacity.test.ts": {
+      "BatchWriteItem — ConsumedCapacity": [
         "batch",
         "data-plane"
       ]
@@ -133,6 +145,12 @@
         "data-plane"
       ]
     },
+    "tests/tier1/deleteItem/consumedCapacity.test.ts": {
+      "DeleteItem — ConsumedCapacity is billed on the item removed": [
+        "delete-item",
+        "data-plane"
+      ]
+    },
     "tests/tier1/deleteItem/validation.test.ts": {
       "DeleteItem — validation": [
         "delete-item",
@@ -194,6 +212,10 @@
         "data-plane"
       ],
       "ConsumedCapacity — single-item ops report only the aggregate, no read/write split": [
+        "get-item",
+        "data-plane"
+      ],
+      "ConsumedCapacity — GetItem is billed in 4 KB steps": [
         "get-item",
         "data-plane"
       ]
@@ -269,6 +291,10 @@
         "data-plane"
       ],
       "ReturnConsumedCapacity — PutItem reports only the aggregate, no write-capacity split": [
+        "put-item",
+        "data-plane"
+      ],
+      "ReturnConsumedCapacity — PutItem is billed in 1 KB steps on the larger image": [
         "put-item",
         "data-plane"
       ]
@@ -383,6 +409,10 @@
       "ConsumedCapacity — a Query is sized before the filter and the projection": [
         "query",
         "data-plane"
+      ],
+      "ConsumedCapacity — a Query rounds the bytes it read to 4 KB once": [
+        "query",
+        "data-plane"
       ]
     },
     "tests/tier1/query/expressions.test.ts": {
@@ -431,6 +461,12 @@
     },
     "tests/tier1/query/indexConsumedCapacity.test.ts": {
       "ConsumedCapacity — INDEXES on a secondary-index Query": [
+        "query",
+        "data-plane",
+        "gsi",
+        "lsi"
+      ],
+      "ConsumedCapacity — an index read is billed on what the index holds": [
         "query",
         "data-plane",
         "gsi",
@@ -541,6 +577,10 @@
     },
     "tests/tier1/scan/consumedCapacity.test.ts": {
       "ConsumedCapacity — a Scan is sized before the filter and the projection": [
+        "scan",
+        "data-plane"
+      ],
+      "ConsumedCapacity — a strongly consistent Scan costs twice an eventually consistent one": [
         "scan",
         "data-plane"
       ]
@@ -694,6 +734,12 @@
         "data-plane"
       ],
       "UpdateItem — ConditionExpression parens": [
+        "update-item",
+        "data-plane"
+      ]
+    },
+    "tests/tier1/updateItem/consumedCapacity.test.ts": {
+      "UpdateItem — ConsumedCapacity is billed in 1 KB steps on the larger image": [
         "update-item",
         "data-plane"
       ]
@@ -924,6 +970,16 @@
     },
     "tests/tier2/transactions/concurrency.test.ts": {
       "Transactions - racing other requests on the same items": [
+        "transactions",
+        "data-plane"
+      ]
+    },
+    "tests/tier2/transactions/consumedCapacity.test.ts": {
+      "TransactWriteItems - ConsumedCapacity arithmetic": [
+        "transactions",
+        "data-plane"
+      ],
+      "TransactGetItems - ConsumedCapacity arithmetic": [
         "transactions",
         "data-plane"
       ]

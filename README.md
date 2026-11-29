@@ -653,12 +653,13 @@ one thing here that is never allowed to be quiet.
 ```text
 tests/
   tier1/
-    batchGetItem/           # basic, projection, validation
-    batchWriteItem/         # basic, indexKeyValidation, validation
+    batchGetItem/           # basic, consumedCapacity, projection, validation
+    batchWriteItem/         # basic, consumedCapacity, indexKeyValidation,
+                            # validation
     createTable/            # basic, concurrency, config, gsi, lsi,
                             # specValidation
     deleteItem/             # basic, concurrency, conditionExpressionParens,
-                            # validation
+                            # consumedCapacity, validation
     deleteTable/            # basic
     describeTable/          # basic, indexes
     getItem/                # basic, consumedCapacity, projection, validation
@@ -679,7 +680,7 @@ tests/
                             # filterOperandOrder, filterOperators, gsi,
                             # gsiPagination, lsi, lsiPagination, parallel,
                             # projection, select, validation
-    updateItem/             # basic, concurrency, conditions,
+    updateItem/             # basic, concurrency, conditions, consumedCapacity,
                             # expressionHygiene, paths, validation
     updateTable/            # basic, config
   tier2/
@@ -698,8 +699,8 @@ tests/
     resourcePolicy/         # basic
     streams/                # basic
     tags/                   # basic
-    transactions/           # concurrency, transactGet, transactWrite,
-                            # transactWriteIndexKeys
+    transactions/           # concurrency, consumedCapacity, transactGet,
+                            # transactWrite, transactWriteIndexKeys
     ttl/                    # basic
     updateTable/            # gsi
     vectorSearch/           # consumedCapacity, lifecycle, partiql, search,
