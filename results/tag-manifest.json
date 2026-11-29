@@ -517,6 +517,21 @@
         "data-plane"
       ]
     },
+    "tests/tier1/query/pagination.test.ts": {
+      "Query — pagination": [
+        "query",
+        "data-plane"
+      ],
+      "Query — pagination over a numeric sort key": [
+        "query",
+        "data-plane"
+      ],
+      "Query — ExclusiveStartKey validation": [
+        "query",
+        "data-plane",
+        "negative-path"
+      ]
+    },
     "tests/tier1/query/projection.test.ts": {
       "Query — legal shared-prefix projections": [
         "query",
@@ -656,6 +671,17 @@
         "scan",
         "data-plane",
         "lsi"
+      ]
+    },
+    "tests/tier1/scan/pagination.test.ts": {
+      "Scan — pagination": [
+        "scan",
+        "data-plane"
+      ],
+      "Scan — ExclusiveStartKey validation": [
+        "scan",
+        "data-plane",
+        "negative-path"
       ]
     },
     "tests/tier1/scan/parallel.test.ts": {
@@ -1683,6 +1709,22 @@
         "update-item",
         "query",
         "data-plane"
+      ]
+    },
+    "tests/tier3/limits/pageBoundary.test.ts": {
+      "Page size limit (1MB) — Query": [
+        "query",
+        "data-plane"
+      ],
+      "Page size limit (1MB) — Scan": [
+        "scan",
+        "data-plane"
+      ],
+      "Page size limit (1MB) — index reads": [
+        "query",
+        "scan",
+        "data-plane",
+        "gsi"
       ]
     },
     "tests/tier3/limits/reservedWords.test.ts": {

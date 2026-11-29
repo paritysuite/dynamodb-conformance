@@ -35,6 +35,22 @@ fetch for an unprojected attribute. Transactions cost twice the plain operation
 at every size tested, and list one entry per table. Measured on real AWS in
 eu-west-2 and us-west-2, with the same figures in both.
 
+Query and Scan pages are now pinned at the 1 MB limit. A page ends on the item
+that takes the data read past 1 MB, and that item is returned with its key as
+the `LastEvaluatedKey`. 20 tests in `limits/pageBoundary` assert it for even and
+uneven item sizes, for bytes held in attribute names, in both directions, from
+an `ExclusiveStartKey`, and under a filter that matches nothing, a projection
+and `Select: COUNT`, none of which moves the cut. The cut is not at a fixed
+byte on real AWS: the same items under two partition keys of one table were cut
+up to 10 KB short of 1 MB and 7 KB apart, so the fixtures keep 24,576 bytes clear
+on each side. 23 tests of `Limit` and `ExclusiveStartKey` on Query and Scan and
+one on ListTables go with them: walking a partition at several page sizes,
+resuming from a key that was never written or has since been deleted, and the
+refusals for a start key of the wrong type, shape or partition. A Query whose
+`Limit` equals the number of matching items may or may not return a
+`LastEvaluatedKey` on real AWS, by partition, so that test accepts either.
+Verified in eu-west-2 and us-west-2.
+
 ## 2026-11-22 (3.11.0)
 
 UpdateItem now caps the finished item at exactly 409,600 bytes, key included,

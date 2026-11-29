@@ -675,11 +675,12 @@ tests/
                             # gsiHashOnlyPagination, indexConsumedCapacity,
                             # indexTieOrder, keyConditionParens,
                             # keyConditionSemantics, lsi, numericKeys,
-                            # projection, select, selectOnIndexes, validation
+                            # pagination, projection, select, selectOnIndexes,
+                            # validation
     scan/                   # basic, consumedCapacity, filterExpressionParens,
                             # filterOperandOrder, filterOperators, gsi,
-                            # gsiPagination, lsi, lsiPagination, parallel,
-                            # projection, select, validation
+                            # gsiPagination, lsi, lsiPagination, pagination,
+                            # parallel, projection, select, validation
     updateItem/             # basic, concurrency, conditions, consumedCapacity,
                             # expressionHygiene, paths, validation
     updateTable/            # basic, config
@@ -723,8 +724,8 @@ tests/
     limits/                 # batchLimits, emptyValues, expressionSize,
                             # itemSize, itemSizeBySurface, keyLength,
                             # leadingUnderscore, nestingDepth, numberByteSize,
-                            # numberExponent, numberPrecision, reservedWords,
-                            # responseSize, transactionLimits
+                            # numberExponent, numberPrecision, pageBoundary,
+                            # reservedWords, responseSize, transactionLimits
     validation-ordering/    # batchOperations, createTable, deepRequests,
                             # deleteItem, index, partiql, putItem, query,
                             # queryKeyCondition, scan, transactions, updateItem
