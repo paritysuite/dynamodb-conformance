@@ -1030,6 +1030,58 @@
         "control-plane"
       ]
     },
+    "tests/tier2/tableArn/controlPlane.test.ts": {
+      "Table ARN as TableName - DescribeTable": [
+        "describe-table",
+        "control-plane"
+      ],
+      "Table ARN as TableName - CreateTable and DeleteTable": [
+        "create-table",
+        "delete-table",
+        "control-plane"
+      ],
+      "Table ARN as TableName - UpdateTable": [
+        "update-table",
+        "control-plane"
+      ],
+      "Table ARN as TableName - time to live": [
+        "ttl",
+        "control-plane"
+      ]
+    },
+    "tests/tier2/tableArn/dataPlane.test.ts": {
+      "Table ARN as TableName - item operations": [
+        "put-item",
+        "get-item",
+        "update-item",
+        "delete-item",
+        "query",
+        "scan",
+        "data-plane"
+      ],
+      "Table ARN as TableName - batch operations": [
+        "batch",
+        "data-plane"
+      ],
+      "Table ARN as TableName - transactions": [
+        "transactions",
+        "data-plane"
+      ],
+      "Table ARN in a PartiQL statement": [
+        "partiql",
+        "data-plane",
+        "negative-path"
+      ],
+      "Table ARN as TableName - refusals": [
+        "put-item",
+        "get-item",
+        "update-item",
+        "query",
+        "scan",
+        "data-plane",
+        "negative-path"
+      ]
+    },
     "tests/tier2/tags/basic.test.ts": {
       "Tags — basic": [
         "resource-tags",

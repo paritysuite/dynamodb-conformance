@@ -66,6 +66,18 @@ parent, a negative or non-decimal index, and an index above 2147483647. A nested
 where `REMOVE` and `DELETE` are accepted and also create nothing. Verified
 against real AWS in eu-west-2 and us-west-2.
 
+A table's ARN is accepted wherever `TableName` is, and the suite now says so in
+29 tests under `tier2/tableArn`. Items written by name are read by ARN and the
+other way round, across the single-item operations, Query, Scan, the batch
+operations and transactions, and a transaction naming one item by both
+spellings is refused as a duplicate. `ConsumedCapacity.TableName` and the
+BatchGetItem `Responses` key come back in the spelling the request used.
+DescribeTable, UpdateTable, DeleteTable and the time-to-live operations take
+the ARN too, and CreateTable given an ARN creates the table it names. An ARN
+for another Region, for an index or a stream, or with a segment missing is
+refused with its own message, and PartiQL does not accept an ARN as a table
+name at all. Verified against real AWS in eu-west-2 and us-west-2.
+
 ## 2026-11-22 (3.11.0)
 
 UpdateItem now caps the finished item at exactly 409,600 bytes, key included,

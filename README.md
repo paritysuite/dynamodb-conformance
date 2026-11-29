@@ -700,6 +700,7 @@ tests/
                             # whereOverlap, writeResponses
     resourcePolicy/         # basic
     streams/                # basic
+    tableArn/               # controlPlane, dataPlane
     tags/                   # basic
     transactions/           # concurrency, consumedCapacity, transactGet,
                             # transactWrite, transactWriteIndexKeys
