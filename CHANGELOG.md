@@ -78,6 +78,15 @@ for another Region, for an index or a stream, or with a segment missing is
 refused with its own message, and PartiQL does not accept an ARN as a table
 name at all. Verified against real AWS in eu-west-2 and us-west-2.
 
+UpdateItem on a key that holds no item creates the item only when the update
+has a value to store. Eight tests pin it: `REMOVE` and `DELETE` on their own are
+accepted, return no `Attributes` under any `ReturnValues` and leave the key
+empty, alone, together or under a condition that holds; `ADD`, and a `SET`
+beside a `REMOVE`, create the item; and a `DELETE` whose operand is not a set is
+refused with its message and creates nothing. Two of the tests are the legacy
+`AttributeUpdates` form of the same rule. Verified against real AWS in eu-west-2
+and us-west-2.
+
 ## 2026-11-22 (3.11.0)
 
 UpdateItem now caps the finished item at exactly 409,600 bytes, key included,

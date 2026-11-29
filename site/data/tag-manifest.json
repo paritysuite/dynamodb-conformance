@@ -799,6 +799,12 @@
         "data-plane"
       ]
     },
+    "tests/tier1/updateItem/missingItem.test.ts": {
+      "UpdateItem — on a key that holds no item": [
+        "update-item",
+        "data-plane"
+      ]
+    },
     "tests/tier1/updateItem/pathValidation.test.ts": {
       "UpdateItem — overlapping document paths": [
         "update-item",
@@ -1618,6 +1624,11 @@
     },
     "tests/tier3/legacy-api/attributeUpdates.test.ts": {
       "Legacy API — AttributeUpdates (legacy UpdateExpression)": [
+        "update-item",
+        "legacy",
+        "data-plane"
+      ],
+      "Legacy API — AttributeUpdates on a key that holds no item": [
         "update-item",
         "legacy",
         "data-plane"
