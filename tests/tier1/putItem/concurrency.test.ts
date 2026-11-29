@@ -30,7 +30,7 @@ async function read(pk: string): Promise<Record<string, AttributeValue> | undefi
 }
 
 describe('PutItem — concurrent writers on one key', { tags: ['put-item', 'data-plane'] }, () => {
-  const keys = ['conc-put-create', 'conc-put-last', 'conc-put-chain', 'conc-put-version']
+  const keys = ['conc-put-create', 'conc-put-create-image', 'conc-put-last', 'conc-put-chain', 'conc-put-version']
 
   afterAll(async () => {
     await cleanupItems(hashTableDef.name, keys.map((pk) => ({ pk: { S: pk } })))
@@ -46,6 +46,29 @@ describe('PutItem — concurrent writers on one key', { tags: ['put-item', 'data
               TableName: hashTableDef.name,
               Item: itemOf('conc-put-create', i),
               ConditionExpression: 'attribute_not_exists(pk)',
+            }),
+          ),
+      ),
+    )
+
+    const won = outcomes.flatMap((o, i) => (o.ok ? [i] : []))
+    expect(won).toHaveLength(1)
+    for (const o of outcomes) {
+      if (!o.ok) expect(o.error).toBeInstanceOf(ConditionalCheckFailedException)
+    }
+    // The writer told it succeeded is the writer whose item is stored.
+    expect(await read('conc-put-create')).toEqual(itemOf('conc-put-create', won[0]))
+  })
+
+  it('hands each refused conditional put the item that beat it', async () => {
+    const outcomes = await raceRequests(
+      writers.map(
+        (i) => () =>
+          ddb.send(
+            new PutItemCommand({
+              TableName: hashTableDef.name,
+              Item: itemOf('conc-put-create-image', i),
+              ConditionExpression: 'attribute_not_exists(pk)',
               ReturnValuesOnConditionCheckFailure: 'ALL_OLD',
             }),
           ),
@@ -54,15 +77,15 @@ describe('PutItem — concurrent writers on one key', { tags: ['put-item', 'data
 
     const won = outcomes.flatMap((o, i) => (o.ok ? [i] : []))
     expect(won).toHaveLength(1)
-    const created = itemOf('conc-put-create', won[0])
-    // The writer told it succeeded is the writer whose item is stored, and each
-    // refusal carries that item: the one the condition was judged against.
-    for (const o of outcomes) {
-      if (o.ok) continue
-      expect(o.error).toBeInstanceOf(ConditionalCheckFailedException)
-      expect((o.error as ConditionalCheckFailedException).Item).toEqual(created)
+    // A refusal carries the item its condition was judged against, which is
+    // the winner's whole item and never a loser's own.
+    const created = itemOf('conc-put-create-image', won[0])
+    const refused = outcomes.flatMap((o) => (o.ok ? [] : [o.error]))
+    expect(refused).toHaveLength(WRITERS - 1)
+    for (const error of refused) {
+      expect(error).toBeInstanceOf(ConditionalCheckFailedException)
+      expect((error as ConditionalCheckFailedException).Item).toEqual(created)
     }
-    expect(await read('conc-put-create')).toEqual(created)
   })
 
   // ported from aws-emulator-evaluation-suite: dynamodb/concurrent-put-item-last-writer-wins-without-condition

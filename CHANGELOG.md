@@ -10,7 +10,7 @@ section its date and version, so several branches can write ahead of one.
 
 The suite now races requests against each other. Until now every write test
 sent one request at a time, so a target that lost an update or let two
-conditional writes through the same guard could still pass. 21 new tests send up
+conditional writes through the same guard could still pass. 22 new tests send up
 to 16 requests at one item together and assert what has to hold whichever order
 they land in: every `ADD` and `list_append` is applied, a version guard lets one
 writer through per round, each refused writer is handed the winner's item under

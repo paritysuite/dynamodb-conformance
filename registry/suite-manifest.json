@@ -1,7 +1,7 @@
 {
   "generated": "2026-11-29",
-  "commit": "b13c3383ec7df380a03a04bd948ea787ccdd2d73",
-  "count": 1931,
+  "commit": "eb628027b8a9f74018e9bd294849c2ec27a976d8",
+  "count": 1932,
   "tests": [
     "tests/tier1/batchGetItem/basic.test.ts::BatchGetItem — ProjectionExpression returns only projected attributes",
     "tests/tier1/batchGetItem/basic.test.ts::BatchGetItem — basic handles a mix of existing and non-existing keys",
@@ -143,6 +143,7 @@
     "tests/tier1/putItem/binaryKeys.test.ts::PutItem — binary sort key binary key round-trip preserves exact bytes",
     "tests/tier1/putItem/binaryKeys.test.ts::PutItem — binary sort key puts and retrieves an item with binary sort key",
     "tests/tier1/putItem/binaryKeys.test.ts::PutItem — binary sort key puts items with different binary sort key values",
+    "tests/tier1/putItem/concurrency.test.ts::PutItem — concurrent writers on one key hands each refused conditional put the item that beat it",
     "tests/tier1/putItem/concurrency.test.ts::PutItem — concurrent writers on one key keeps only the winner of each round when version-guarded puts replace the item",
     "tests/tier1/putItem/concurrency.test.ts::PutItem — concurrent writers on one key lets exactly one conditional put create the item",
     "tests/tier1/putItem/concurrency.test.ts::PutItem — concurrent writers on one key returns each replaced item to exactly one of the puts that collided",
