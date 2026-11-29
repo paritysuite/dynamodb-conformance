@@ -11,6 +11,7 @@ import {
 import {
   assertDynamoError,
   expectDynamoError,
+  raceRequests,
   createTableRegistry,
   isSuiteTable,
   uniqueTableName,
@@ -785,5 +786,69 @@ describe('expectDynamoError', () => {
     const got = await failureOf(() => expectDynamoError(() => Promise.reject(err), name, message))
     expect(got).toBe(expected)
     expect(got).toBe(mismatchOf(err, name, message))
+  })
+})
+
+// raceRequests is what the concurrency tests judge a race through, so what it
+// does with each kind of rejection decides whether a throttle can pass for a
+// loser.
+describe('raceRequests', () => {
+  const serviceError = (name: string) =>
+    new DynamoDBServiceException({ name, $fault: 'client', $metadata: {}, message: name })
+
+  it('returns every outcome in request order', async () => {
+    const refused = serviceError('ConditionalCheckFailedException')
+    const outcomes = await raceRequests([
+      async () => 'first',
+      async () => {
+        throw refused
+      },
+      async () => 'third',
+    ])
+    expect(outcomes).toEqual([
+      { ok: true, value: 'first' },
+      { ok: false, error: refused },
+      { ok: true, value: 'third' },
+    ])
+  })
+
+  it('starts every request before any has settled', async () => {
+    let started = 0
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const request = async () => {
+      started += 1
+      if (started === 3) release()
+      await gate
+      return started
+    }
+    // Sequential sends would deadlock here: the gate opens only once the third
+    // request has started.
+    expect(await raceRequests([request, request, request])).toHaveLength(3)
+  })
+
+  it('rethrows a throttle rather than reporting it as a refusal', async () => {
+    const throttle = new ProvisionedThroughputExceededException({ $metadata: {}, message: 'slow down' })
+    await expect(
+      raceRequests([
+        async () => 'won',
+        async () => {
+          throw throttle
+        },
+      ]),
+    ).rejects.toBe(throttle)
+  })
+
+  it('rethrows an error that did not come from the service', async () => {
+    const bug = new TypeError('not a service error')
+    await expect(
+      raceRequests([
+        async () => {
+          throw bug
+        },
+      ]),
+    ).rejects.toBe(bug)
   })
 })

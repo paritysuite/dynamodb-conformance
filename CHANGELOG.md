@@ -8,6 +8,20 @@ section its date and version, so several branches can write ahead of one.
 
 ## Unreleased
 
+The suite now races requests against each other. Until now every write test
+sent one request at a time, so a target that lost an update or let two
+conditional writes through the same guard could still pass. 21 new tests send up
+to 16 requests at one item together and assert what has to hold whichever order
+they land in: every `ADD` and `list_append` is applied, a version guard lets one
+writer through per round, each refused writer is handed the winner's item under
+`ReturnValuesOnConditionCheckFailure`, and colliding puts and deletes return
+each old item exactly once. For transactions they assert that a cancelled
+transaction writes nothing, that an increment is counted if and only if its
+request was accepted, that one `ClientRequestToken` submitted eight times at once
+applies once, and that `TransactGetItems` never sees half of a transfer. Two
+PartiQL tests and one for six concurrent `CreateTable` calls on one name round it
+off. Verified against real AWS in eu-west-2, five runs.
+
 ## 2026-11-22 (3.11.0)
 
 UpdateItem now caps the finished item at exactly 409,600 bytes, key included,

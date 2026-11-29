@@ -655,14 +655,17 @@ tests/
   tier1/
     batchGetItem/           # basic, projection, validation
     batchWriteItem/         # basic, indexKeyValidation, validation
-    createTable/            # basic, config, gsi, lsi, specValidation
-    deleteItem/             # basic, conditionExpressionParens, validation
+    createTable/            # basic, concurrency, config, gsi, lsi,
+                            # specValidation
+    deleteItem/             # basic, concurrency, conditionExpressionParens,
+                            # validation
     deleteTable/            # basic
     describeTable/          # basic, indexes
     getItem/                # basic, consumedCapacity, projection, validation
     listTables/             # basic
-    putItem/                # basic, binaryKeys, conditionExpressionParens,
-                            # conditions, consumedCapacity, dataTypes,
+    putItem/                # basic, binaryKeys, concurrency,
+                            # conditionExpressionParens, conditions,
+                            # consumedCapacity, dataTypes,
                             # expressions, indexConsumedCapacity,
                             # indexKeyValidation, itemCollectionMetrics,
                             # numberFormat, numericKeys, validation
@@ -676,8 +679,8 @@ tests/
                             # filterOperandOrder, filterOperators, gsi,
                             # gsiPagination, lsi, lsiPagination, parallel,
                             # projection, select, validation
-    updateItem/             # basic, conditions, expressionHygiene, paths,
-                            # validation
+    updateItem/             # basic, concurrency, conditions,
+                            # expressionHygiene, paths, validation
     updateTable/            # basic, config
   tier2/
     account/                # limits
@@ -686,7 +689,7 @@ tests/
     export/                 # exportImport
     kinesis/                # streamingDestination
     multiAttributeKeys/     # query
-    partiql/                # batchExecuteStatement, comparison,
+    partiql/                # batchExecuteStatement, comparison, concurrency,
                             # executeStatement, executeTransaction,
                             # fromFirstUpdate, grammar, indexQualifier,
                             # indexTieOrder, multiAttributeIndex, orReads,
@@ -695,7 +698,8 @@ tests/
     resourcePolicy/         # basic
     streams/                # basic
     tags/                   # basic
-    transactions/           # transactGet, transactWrite, transactWriteIndexKeys
+    transactions/           # concurrency, transactGet, transactWrite,
+                            # transactWriteIndexKeys
     ttl/                    # basic
     updateTable/            # gsi
     vectorSearch/           # consumedCapacity, lifecycle, partiql, search,

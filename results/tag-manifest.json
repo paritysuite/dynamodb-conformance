@@ -73,6 +73,12 @@
         "negative-path"
       ]
     },
+    "tests/tier1/createTable/concurrency.test.ts": {
+      "CreateTable — concurrent creates of one name": [
+        "create-table",
+        "control-plane"
+      ]
+    },
     "tests/tier1/createTable/config.test.ts": {
       "CreateTable — configuration parameters": [
         "create-table",
@@ -111,6 +117,12 @@
         "data-plane"
       ],
       "DeleteItem — ConditionExpression": [
+        "delete-item",
+        "data-plane"
+      ]
+    },
+    "tests/tier1/deleteItem/concurrency.test.ts": {
+      "DeleteItem — concurrent deletes of one item": [
         "delete-item",
         "data-plane"
       ]
@@ -229,6 +241,12 @@
     },
     "tests/tier1/putItem/binaryKeys.test.ts": {
       "PutItem — binary sort key": [
+        "put-item",
+        "data-plane"
+      ]
+    },
+    "tests/tier1/putItem/concurrency.test.ts": {
+      "PutItem — concurrent writers on one key": [
         "put-item",
         "data-plane"
       ]
@@ -664,6 +682,12 @@
         "data-plane"
       ]
     },
+    "tests/tier1/updateItem/concurrency.test.ts": {
+      "UpdateItem — concurrent writers on one item": [
+        "update-item",
+        "data-plane"
+      ]
+    },
     "tests/tier1/updateItem/conditions.test.ts": {
       "UpdateItem — ConditionExpression": [
         "update-item",
@@ -780,6 +804,12 @@
         "data-plane"
       ]
     },
+    "tests/tier2/partiql/concurrency.test.ts": {
+      "PartiQL - concurrent conditional writes to one item": [
+        "partiql",
+        "data-plane"
+      ]
+    },
     "tests/tier2/partiql/executeStatement.test.ts": {
       "ExecuteStatement — PartiQL": [
         "partiql",
@@ -890,6 +920,12 @@
         "resource-tags",
         "control-plane",
         "negative-path"
+      ]
+    },
+    "tests/tier2/transactions/concurrency.test.ts": {
+      "Transactions - racing other requests on the same items": [
+        "transactions",
+        "data-plane"
       ]
     },
     "tests/tier2/transactions/transactGet.test.ts": {
