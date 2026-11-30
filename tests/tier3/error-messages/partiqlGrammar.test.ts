@@ -6,7 +6,7 @@ import {
 } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
 import { isUnsupportedFault } from '../../../src/infra.js'
-import { declareTables, hashTableDef, hashNTableDef, compositeTableDef, withBody } from '../../../src/helpers.js'
+import { declareTables, hashTableDef, hashNTableDef, compositeTableDef, withBody, cleanupItems } from '../../../src/helpers.js'
 
 declareTables(hashTableDef, hashNTableDef, compositeTableDef)
 
@@ -29,6 +29,11 @@ const DIGITS = 'Attempting to store more than 38 significant digits in a Number'
 const OVERLAPPING = 'Overlapping conditions with range keys are not supported in where clause'
 const KEY_TYPE_MISMATCH = "Key attribute's data type should match its data type in table's schema: Key pk"
 const BOOL_KEY = 'Key value must be of type S, N, or B. Key name: pk, Key type: BOOL'
+const TUPLE_KEY = 'Tuple keys must be of type String. Actual type:'
+// The refused INSERTs below write to this partition, each with a sort key of
+// its own, so one a target wrongly accepts does not turn the next into a
+// duplicate. Every key is removed in afterAll.
+const INSERT_PK = 'pq-gr-msg-insert'
 
 describe('PartiQL grammar - exact error messages', { tags: ['partiql', 'data-plane', 'negative-path'] }, () => {
   let supported = true
@@ -51,6 +56,19 @@ describe('PartiQL grammar - exact error messages', { tags: ['partiql', 'data-pla
 
   beforeEach(({ skip }) => { if (!supported) skip() })
 
+  const insertKeys: { pk: { S: string }, sk: { S: string } }[] = []
+
+  /** A sort key in INSERT_PK no other INSERT here uses, recorded for clean-up. */
+  function insertSk(): string {
+    const sk = `s${insertKeys.length}`
+    insertKeys.push({ pk: { S: INSERT_PK }, sk: { S: sk } })
+    return sk
+  }
+
+  afterAll(async () => {
+    await cleanupItems(compositeTableDef.name, insertKeys)
+  })
+
   /** Run a statement and hand back the exception it raises. */
   async function rejection(Statement: string, extra: Record<string, unknown> = {}) {
     try {
@@ -67,6 +85,22 @@ describe('PartiQL grammar - exact error messages', { tags: ['partiql', 'data-pla
     const err = await rejection(Statement, extra)
     expect(err.name).toBe('ValidationException')
     expect(err.message).toBe(message)
+  }
+
+  /**
+   * An INSERT into the composite table with `member` written after the key.
+   * `at(token)` is where DynamoDB reports `token` inside that member: line,
+   * 1-based column and length. The column is counted on the statement as sent,
+   * so it moves with the table name.
+   */
+  function insertWith(member: string) {
+    const prefix = `INSERT INTO "${compositeTableDef.name}" VALUE {'pk': '${INSERT_PK}', 'sk': '${insertSk()}', `
+    const at = (token: string, length = token.length) => {
+      const index = member.indexOf(token)
+      expect(index, `"${token}" in ${member}`).toBeGreaterThanOrEqual(0)
+      return `1:${prefix.length + index + 1}:${length}`
+    }
+    return { statement: `${prefix}${member}}`, at }
   }
 
   // ── A token left over after a complete statement ──────────────────────
@@ -427,5 +461,173 @@ describe('PartiQL grammar - exact error messages', { tags: ['partiql', 'data-pla
       expect(err.name).toBe('SerializationException')
       expect(err.message).toBe('STRING_VALUE cannot be converted to Integer')
     }
+  })
+
+  // ── An unquoted word as a key of an INSERT literal ──────────────────
+
+  // Captured in eu-west-2 and us-west-2, 2026-11-30, as is everything from here
+  // to the end of the file.
+  //
+  // A key of the literal has to be a single-quoted string. A word the parser
+  // knows as a keyword stops it, with the message for the clause that keyword
+  // would begin.
+  // ported from aws-emulator-evaluation-suite: dynamodb/execute-statement-quoting-rules
+  it('a single-quoted table name and an unquoted size key - exact messages', async () => {
+    const C = compositeTableDef.name
+    await expectMessage(
+      `INSERT INTO '${C}' VALUE {'pk': '${INSERT_PK}', 'sk': '${insertSk()}'}`,
+      `${NOT_WELL_FORMED}Expected identifier for simple path`,
+    )
+    await expectMessage(insertWith(`size: 'x'`).statement, `${NOT_WELL_FORMED}Unexpected keyword`)
+  })
+
+  it.each([
+    ['value', 'Unexpected keyword'],
+    ['values', 'Expected LEFT_PAREN for row value constructor'],
+    ['select', 'Unexpected term'],
+    ['update', 'Expected identifier for simple path'],
+    ['delete', 'Expected FROM after DELETE'],
+    ['and', 'Unexpected operator'],
+    ['date', 'Expected date string followed by the keyword DATE, found SYMBOL'],
+    ['time', 'Expected time string followed by the keyword TIME OR TIME WITH TIME ZONE, found SYMBOL'],
+    ['cast', 'Missing left parenthesis after cast'],
+  ])('the keyword %s as an unquoted INSERT key - exact message', async (word, detail) => {
+    await expectMessage(insertWith(`${word}: 1`).statement, `${NOT_WELL_FORMED}${detail}`)
+  })
+
+  // Any other word parses as a name, and true, false, null, missing and a
+  // number parse as values. Each is refused as a key that is not a string, with
+  // its type and the position of its token.
+  it.each([
+    ['null', 'NULL'],
+    ['true', 'BOOL'],
+    ['false', 'BOOL'],
+    ['missing', 'Missing'],
+    ['foo', 'Id'],
+    ['1', 'INT'],
+  ])('%s as an unquoted INSERT key - exact message', async (word, type) => {
+    const insert = insertWith(`${word}: 1`)
+    await expectMessage(insert.statement, `${TUPLE_KEY} ${type} under root at ${insert.at(word)}`)
+  })
+
+  it('a double-quoted INSERT key - exact message, its length counting the quotes', async () => {
+    const insert = insertWith(`"value": 1`)
+    await expectMessage(insert.statement, `${TUPLE_KEY} Id under root at ${insert.at('"value"')}`)
+  })
+
+  it('an unquoted pk as the first INSERT key - exact message', async () => {
+    const head = `INSERT INTO "${compositeTableDef.name}" VALUE {`
+    await expectMessage(
+      `${head}pk: '${INSERT_PK}', 'sk': '${insertSk()}'}`,
+      `${TUPLE_KEY} Id under root at 1:${head.length + 1}:2`,
+    )
+  })
+
+  // ── An unquoted word as a value of an INSERT literal ────────────────
+
+  // Only true, false and null are values without quotes. At the top level of
+  // the literal the message names the word itself; further in it names the kind
+  // of token and the path to it from the attribute's value.
+  // ported from aws-emulator-evaluation-suite: dynamodb/partiql-unquoted-non-literal-token-as-value-rejected
+  it('an unquoted word as a top-level INSERT value - exact message', async () => {
+    const insert = insertWith(`'flag': yes`)
+    await expectMessage(insert.statement, `Unsupported data type: yes under key root at ${insert.at('yes')}`)
+  })
+
+  it('a double-quoted name as a top-level INSERT value - exact message', async () => {
+    // The message names foo without its quotes, but the length counts them.
+    const insert = insertWith(`'flag': "foo"`)
+    await expectMessage(insert.statement, `Unsupported data type: foo under key root at ${insert.at('"foo"')}`)
+  })
+
+  it.each([
+    ['a map value', `'m': {'a': foo}`, 'root.a'],
+    ['a second map value', `'m': {'a': 1, 'b': foo}`, 'root.b'],
+    ['a value two maps down', `'m': {'a': {'b': foo}}`, 'root.a.b'],
+    ['a list element', `'l': [foo]`, 'root[0]'],
+    ['a second list element', `'l': [1, foo]`, 'root[1]'],
+    ['a list element in a list', `'l': [[foo]]`, 'root[0][0]'],
+    ['a list element in a map', `'m': {'a': [foo]}`, 'root.a[0]'],
+    ['a map value in a list', `'l': [{'a': foo}]`, 'root[0].a'],
+  ])('an unquoted word as %s - exact message', async (_label, member, path) => {
+    const insert = insertWith(member)
+    await expectMessage(insert.statement, `Unsupported data type: Id under key ${path} at ${insert.at('foo')}`)
+  })
+
+  it.each([
+    // A double-quoted name is an Id like a bare one, its length counting the quotes.
+    ['a double-quoted name', `'m': {'a': "foo"}`, 'Id', '"foo"', 5],
+    // The position covers the first step of the path only.
+    ['a dotted path', `'m': {'a': foo.bar}`, 'Path', 'foo.bar', 3],
+    ['missing', `'m': {'a': missing}`, 'Missing', 'missing', 7],
+  ])('%s as a map value - exact message', async (_label, member, kind, token, length) => {
+    const insert = insertWith(member)
+    await expectMessage(insert.statement, `Unsupported data type: ${kind} under key root.a at ${insert.at(token, length)}`)
+  })
+
+  it('a parameter as a map value - exact message', async () => {
+    // Refused even with a value supplied for it.
+    const insert = insertWith(`'m': {'a': ?}`)
+    await expectMessage(
+      insert.statement,
+      `Unsupported data type: Parameter under key root.a at ${insert.at('?')}`,
+      { Parameters: [{ S: 'param' }] },
+    )
+  })
+
+  // A word as the only member of a set is refused with a message about sets.
+  // After a string it is refused as a value, under the set itself rather than
+  // an index into it.
+  it('an unquoted word as the only member of a set - exact message', async () => {
+    const insert = insertWith(`'s': <<foo>>`)
+    await expectMessage(
+      insert.statement,
+      `Unsupported data type in Bag. DynamoDB only supports either numbers or strings in bags at ${insert.at('foo')}`,
+    )
+  })
+
+  it('an unquoted word after a string in a set - exact message', async () => {
+    const insert = insertWith(`'s': <<'a', foo>>`)
+    await expectMessage(insert.statement, `Unsupported data type: Id under key root at ${insert.at('foo')}`)
+  })
+
+  it('an unquoted word as a key of a nested map - exact message', async () => {
+    const insert = insertWith(`'m': {foo: 1}`)
+    await expectMessage(insert.statement, `${TUPLE_KEY} Id under root at ${insert.at('foo')}`)
+  })
+
+  // ── A select list that names an attribute twice ────────────────────
+
+  // Entries are compared by the name each would come back under, which for a
+  // path is its last step and for a list element keeps the index. A path beside
+  // its own prefix is refused as an overlap, naming the later entry first.
+  const selectList = (list: string) =>
+    `SELECT ${list} FROM "${compositeTableDef.name}" WHERE pk = 'a' AND sk = 'b'`
+
+  it.each([
+    ['a, a', 'a'],
+    ['a, "a"', 'a'],
+    ['a.b, c.b', 'b'],
+    ['l[0], l[0]', 'l[0]'],
+  ])('SELECT %s repeats a name - exact message', async (list, name) => {
+    await expectMessage(selectList(list), `Duplicate identifiers in select clause: ${name}`)
+  })
+
+  it.each([
+    ['a, a.b', '[a, b]', '[a]'],
+    ['a.b, a', '[a]', '[a, b]'],
+    ['l, l[0]', '[l, [0]]', '[l]'],
+  ])('SELECT %s overlaps - exact message', async (list, one, two) => {
+    await expectMessage(
+      selectList(list),
+      `Two document paths overlap with each other; must remove or rewrite one of these paths; path one: ${one}, path two: ${two}`,
+    )
+  })
+
+  it('SELECT *, x - exact message', async () => {
+    await expectMessage(
+      selectList('*, x'),
+      `${NOT_WELL_FORMED}Other expressions may not be present in the select list when '*' is used without dot notation.`,
+    )
   })
 })

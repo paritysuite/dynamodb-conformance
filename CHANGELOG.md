@@ -308,6 +308,19 @@ and a Scan of the index does the same, sees the fetched value when its filter
 names one and an absent attribute when it fetches nothing. Verified against
 real AWS in eu-west-2 and us-west-2.
 
+The PartiQL refusals that `partiql/grammar` pins by name now have their exact
+messages pinned too, in 43 more tests in `error-messages/partiqlGrammar`. An
+unquoted word as a key of an INSERT literal is refused with a message that
+depends on the word: one keyword per message class, and for any other token
+`Tuple keys must be of type String` with its type and its position in the
+statement. A bare word as a value, at the top level or nested at any path, is
+`Unsupported data type` naming the path, and a bare word alone in a set has a
+message of its own. A select list naming an attribute twice is
+`Duplicate identifiers in select clause`, comparing paths by their last step,
+and a path beside its own prefix reports the two paths that overlap. Columns
+in the messages are worked out from the statement as sent. Verified against
+real AWS in eu-west-2 and us-west-2.
+
 ## 2026-11-22 (3.11.0)
 
 UpdateItem now caps the finished item at exactly 409,600 bytes, key included,
