@@ -412,7 +412,7 @@ describe('index test timeouts', () => {
         expect(opened).toBeGreaterThan(0)
         expect(all.filter((t) => t.file === file)).toHaveLength(opened)
       }
-      expect(all).toHaveLength(45)
+      expect(all).toHaveLength(46)
     })
 
     it.each(all.map((t) => [t.title, t] as const))('gives "%s" a timeout a minute longer than its waits', (_title, t) => {

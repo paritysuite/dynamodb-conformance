@@ -1,7 +1,7 @@
 {
   "generated": "2026-11-30",
-  "commit": "3cd059614f0be9fe1778f3c187a84546f681f473",
-  "count": 2224,
+  "commit": "6f15b153a3eff18a3aa3ba902cad41afe916e2b7",
+  "count": 2225,
   "tests": [
     "tests/tier1/batchGetItem/basic.test.ts::BatchGetItem — ProjectionExpression returns only projected attributes",
     "tests/tier1/batchGetItem/basic.test.ts::BatchGetItem — basic handles a mix of existing and non-existing keys",
@@ -1270,6 +1270,7 @@
     "tests/tier2/updateTable/gsi.test.ts::UpdateTable — GSI built on a populated table refuses a Query filter on an unprojected attribute, where a Scan filter matches nothing",
     "tests/tier2/updateTable/gsi.test.ts::UpdateTable — GSI built on a populated table refuses any update to an item left out for its key type, until the update fixes the key",
     "tests/tier2/updateTable/gsi.test.ts::UpdateTable — GSI built on a populated table refuses to create the same index again while it is being created",
+    "tests/tier2/updateTable/gsi.test.ts::UpdateTable — GSI built on a populated table refuses to delete the table while the index is being created",
     "tests/tier2/updateTable/gsi.test.ts::UpdateTable — GSI built on a populated table refuses to return an attribute the index does not project",
     "tests/tier2/updateTable/gsi.test.ts::UpdateTable — GSI built on a populated table still accepts an index key of the wrong type while the index is being created",
     "tests/tier2/updateTable/gsi.test.ts::UpdateTable — GSI built on a populated table with the legacy parameters refuses an AttributesToGet naming an attribute the index does not project",

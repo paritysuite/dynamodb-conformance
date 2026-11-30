@@ -1,5 +1,6 @@
 import {
   CreateTableCommand,
+  DeleteTableCommand,
   UpdateTableCommand,
   DescribeTableCommand,
   PutItemCommand,
@@ -1046,6 +1047,8 @@ describe('UpdateTable — GSI request validation', { tags: ['update-table', 'con
 // rather than leaving them all skipped under a failed hook.
 describe('UpdateTable — GSI built on a populated table', { tags: ['update-table', 'control-plane', 'slow', 'gsi'] }, () => {
   const table = uniqueTableName('ut_gsi_build')
+  // A second table, for the one request that would take the first away from every other test.
+  const tableToDelete = uniqueTableName('ut_gsi_build_del')
   const INDEX = 'by-gk'
 
   /** What one request sent during the build came back with: accepted, or refused with this error. */
@@ -1095,10 +1098,10 @@ describe('UpdateTable — GSI built on a populated table', { tags: ['update-tabl
   }
 
   const put = (Item: Record<string, AttributeValue>) => ddb.send(new PutItemCommand({ TableName: table, Item }))
-  const createIndex = () =>
+  const createIndex = (TableName = table) =>
     ddb.send(
       new UpdateTableCommand({
-        TableName: table,
+        TableName,
         AttributeDefinitions: [{ AttributeName: 'gk', AttributeType: 'S' }],
         GlobalSecondaryIndexUpdates: [
           {
@@ -1147,7 +1150,7 @@ describe('UpdateTable — GSI built on a populated table', { tags: ['update-tabl
       const announced = (await createIndex()).TableDescription!
       const queried = await answerTo(() => queryIndex('backfill'))
       const scanned = await answerTo(() => ddb.send(new ScanCommand({ TableName: table, IndexName: INDEX })))
-      const recreated = await answerTo(createIndex)
+      const recreated = await answerTo(() => createIndex())
       const wroteWrongType = await answerTo(() => put({ pk: { S: 'during-wrong-type' }, gk: { N: '7' } }))
       await put({ pk: { S: 'during-build' }, gk: { S: 'backfill' }, kept: { S: 'kept-during' }, dropped: { S: 'dropped-during' } })
 
@@ -1160,7 +1163,7 @@ describe('UpdateTable — GSI built on a populated table', { tags: ['update-tabl
 
   afterAll(async () => {
     await building?.catch(() => {})
-    await deleteTable(table)
+    await Promise.all([deleteTable(table), deleteTable(tableToDelete)])
   })
 
   /**
@@ -1226,6 +1229,45 @@ describe('UpdateTable — GSI built on a populated table', { tags: ['update-tabl
       new GetItemCommand({ TableName: table, Key: { pk: { S: 'during-wrong-type' } }, ConsistentRead: true }),
     )
     expect(stored.Item).toEqual({ pk: { S: 'during-wrong-type' }, gk: { N: '7' } })
+  })
+
+  // ported from aws-emulator-evaluation-suite: dynamodb/gsi-creating-blocks-delete-table
+  it('refuses to delete the table while the index is being created', { timeout: INDEX_TEST_TIMEOUT_MS }, async ({ skip }) => {
+    await ddb.send(
+      new CreateTableCommand({
+        TableName: tableToDelete,
+        AttributeDefinitions: [{ AttributeName: 'pk', AttributeType: 'S' }],
+        KeySchema: [{ AttributeName: 'pk', KeyType: 'HASH' }],
+        BillingMode: 'PAY_PER_REQUEST',
+      }),
+    )
+    await waitUntilActive(tableToDelete)
+    await ddb.send(new PutItemCommand({ TableName: tableToDelete, Item: { pk: { S: 'before' }, gk: { S: 'backfill' } } }))
+    await createIndex(tableToDelete)
+
+    const describe = async () => (await ddb.send(new DescribeTableCommand({ TableName: tableToDelete }))).Table!
+    const statusOf = (described: TableDescription) =>
+      described.GlobalSecondaryIndexes?.find((g) => g.IndexName === INDEX)?.IndexStatus
+    if (statusOf(await describe()) !== 'CREATING') skip()
+
+    const deleted = await answerTo(() => ddb.send(new DeleteTableCommand({ TableName: tableToDelete })))
+    // A table that kept its index build cannot be deleted until the index is
+    // ACTIVE, so the wait is for the cleanup. It comes before the assertions so
+    // that a wrong refusal still leaves a table that can be removed.
+    let kept: TableDescription | undefined
+    if (!deleted.ok) {
+      kept = await describe()
+      await waitUntilActive(tableToDelete, INDEX_WAIT_MS)
+    }
+
+    expectRefused(
+      deleted,
+      'ResourceInUseException',
+      'Attempt to change a resource which is still in use: Cannot delete table while indexes are being created, updated, or deleted.',
+    )
+    // The refused request left the table and its index where they were.
+    expect(kept!.TableStatus).not.toBe('DELETING')
+    expect(kept!.GlobalSecondaryIndexes?.map((g) => g.IndexName)).toEqual([INDEX])
   })
 
   // ── What the backfill takes ──────────────────────────────────────────

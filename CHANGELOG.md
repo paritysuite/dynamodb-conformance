@@ -89,18 +89,20 @@ refused with its message and creates nothing. Two of the tests are the legacy
 and us-west-2.
 
 An index added to a table that already holds items is now followed through its
-whole build, in 18 tests that share one build. UpdateTable answers with the
+whole build, in 19 tests, 18 of which share one build. UpdateTable answers with the
 table `UPDATING` and the index `CREATING`, not yet backfilling. While the index
 is being created a Query or Scan of it is refused as an index the table does
 not have, a second create of the same name is `ResourceInUseException`, and a
-write that gives the index key the wrong type is still accepted. Once it is
+write that gives the index key the wrong type is still accepted. DeleteTable is
+refused with `ResourceInUseException` as well, and leaves the table and its
+index in place; that test uses a table of its own. Once it is
 `ACTIVE` the index holds every item that was there before, and the one written
 during the build, and leaves out the items whose index key is missing or of the
 wrong type. A left-out item cannot be updated at all until the update fixes its
 key. Entries hold only the keys and the projected attributes, reads that name
 an unprojected attribute are refused, and an entry moves when its key changes,
 goes when the key or the item is removed, and stays put when a conditional
-write is refused. The three tests of the creating phase skip on a target whose
+write is refused. The four tests of the creating phase skip on a target whose
 index is `ACTIVE` at once, since the first test already records that. A target
 that answers one of them with the "Only 1 online index can be created or deleted
 simultaneously" refusal is marked wrong, not unobserved, although that refusal
