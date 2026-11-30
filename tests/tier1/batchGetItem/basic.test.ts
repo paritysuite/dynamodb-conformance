@@ -3,9 +3,9 @@ import {
   PutItemCommand,
 } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
-import { declareTables, hashTableDef, compositeTableDef, cleanupItems } from '../../../src/helpers.js'
+import { declareTables, hashTableDef, hashNTableDef, compositeTableDef, cleanupItems } from '../../../src/helpers.js'
 
-declareTables(hashTableDef, compositeTableDef)
+declareTables(hashTableDef, hashNTableDef, compositeTableDef)
 
 describe('BatchGetItem — basic', { tags: ['batch', 'data-plane'] }, () => {
   const items = Array.from({ length: 5 }, (_, i) => ({
@@ -241,6 +241,27 @@ describe('BatchGetItem — multiple tables', { tags: ['batch', 'data-plane'] }, 
         },
       }),
     )
+    expect(result.UnprocessedKeys).toEqual({})
+  })
+
+  // ported from aws-emulator-evaluation-suite: dynamodb/batch-get-item-key-cap-is-aggregate-across-tables-rejected
+  it('reads 100 keys shared between two tables, the most one request may hold', async () => {
+    // One key more, in either table, and the request is refused. None of
+    // these keys holds an item, and each table still gets its own empty list.
+    const result = await ddb.send(
+      new BatchGetItemCommand({
+        RequestItems: {
+          [hashTableDef.name]: {
+            Keys: Array.from({ length: 50 }, (_, i) => ({ pk: { S: `bg-spread-absent-${i}` } })),
+          },
+          [hashNTableDef.name]: {
+            Keys: Array.from({ length: 50 }, (_, i) => ({ pk: { N: String(7300000 + i) } })),
+          },
+        },
+      }),
+    )
+
+    expect(result.Responses).toEqual({ [hashTableDef.name]: [], [hashNTableDef.name]: [] })
     expect(result.UnprocessedKeys).toEqual({})
   })
 })

@@ -6,8 +6,10 @@ import {
   UpdateTableCommand,
   UpdateTimeToLiveCommand,
 } from '@aws-sdk/client-dynamodb'
-import { ddb } from '../../../src/client.js'
-import { skipUnlessSupported } from '../../../src/infra.js'
+import { ListStreamsCommand } from '@aws-sdk/client-dynamodb-streams'
+import { ddb, ddbStreams } from '../../../src/client.js'
+import { indeterminateFrom } from '../../../src/indeterminate.js'
+import { skipUnlessSupported, supportsControlPlaneOp } from '../../../src/infra.js'
 import {
   absentTableName,
   declareTables,
@@ -43,6 +45,13 @@ const withSegment = (arn: string, index: number, value: string): string =>
 /** The same ARN naming a Region other than the table's own. */
 const inAnotherRegion = (arn: string): string =>
   withSegment(arn, 3, arn.split(':')[3] === 'us-east-1' ? 'us-west-2' : 'us-east-1')
+
+/**
+ * The same ARN under an account that is not this one. Whatever account the
+ * target reports as its own, the ARN names a different one.
+ */
+const inAnotherAccount = (arn: string): string =>
+  withSegment(arn, 4, arn.split(':')[4] === '000000000000' ? '111111111111' : '000000000000')
 
 /** The ARN a table of this name has, or would have, beside the given one. */
 const arnFor = (arn: string, tableName: string): string => withSegment(arn, 5, `table/${tableName}`)
@@ -277,5 +286,175 @@ describe('Table ARN as TableName - time to live', { tags: ['ttl', 'control-plane
     )
     await expectDynamoError(describeTtl(elsewhere), 'ValidationException', ending(`Invalid AWS region in '${elsewhere}'`))
     await expectDynamoError(describeTtl(`${arn}/index/gsi1`), 'ValidationException', ending(ARN_FORMAT))
+  })
+})
+
+// An ARN that is well formed in every segment, in this Region, under an
+// account that is not the caller's. The table operations answer
+// AccessDeniedException whether or not the caller has a table of that name,
+// and ahead of any other fault in the request.
+// Captured in eu-west-2 and us-west-2, 2026-11-30.
+describe('Table ARN as TableName - another account', { tags: ['describe-table', 'create-table', 'update-table', 'delete-table', 'control-plane', 'negative-path'] }, () => {
+  const tablesToCleanup: string[] = []
+
+  afterAll(async () => {
+    await Promise.all(tablesToCleanup.map(deleteTable))
+  })
+
+  it('DescribeTable answers AccessDeniedException, for a name the caller has and for one it has not', async () => {
+    const other = inAnotherAccount(await arnOf(NAME))
+
+    for (const TableName of [other, arnFor(other, absentTableName('arn_other_account_described'))]) {
+      await expectDynamoError(() => ddb.send(new DescribeTableCommand({ TableName })), 'AccessDeniedException')
+    }
+  })
+
+  it('CreateTable answers AccessDeniedException and creates nothing', async () => {
+    const name = uniqueTableName('arn_other_account_create')
+    // Nothing should exist to delete. The name is queued in case a table was made.
+    tablesToCleanup.push(name)
+    const other = arnFor(inAnotherAccount(await arnOf(NAME)), name)
+
+    await expectDynamoError(
+      () =>
+        ddb.send(
+          new CreateTableCommand({
+            TableName: other,
+            AttributeDefinitions: [{ AttributeName: 'pk', AttributeType: 'S' }],
+            KeySchema: [{ AttributeName: 'pk', KeyType: 'HASH' }],
+            BillingMode: 'PAY_PER_REQUEST',
+          }),
+        ),
+      'AccessDeniedException',
+    )
+
+    // No table of that name appeared in the caller's own account.
+    await expectDynamoError(() => ddb.send(new DescribeTableCommand({ TableName: name })), 'ResourceNotFoundException')
+  })
+
+  it('UpdateTable and DeleteTable answer AccessDeniedException, ahead of any other fault', async () => {
+    // The ARN names a table the caller does not have either, so there is
+    // nothing these requests could change in any account the caller can reach.
+    const other = arnFor(inAnotherAccount(await arnOf(NAME)), absentTableName('arn_other_account_changed'))
+
+    for (const send of [
+      () => ddb.send(new UpdateTableCommand({ TableName: other, TableClass: 'STANDARD_INFREQUENT_ACCESS' })),
+      // Nothing to change, and a billing mode that does not exist: each is a
+      // ValidationException for a table of the caller's own.
+      () => ddb.send(new UpdateTableCommand({ TableName: other })),
+      () => ddb.send(new UpdateTableCommand({ TableName: other, BillingMode: 'BOGUS' as any })),
+      () => ddb.send(new DeleteTableCommand({ TableName: other })),
+    ]) {
+      await expectDynamoError(send, 'AccessDeniedException')
+    }
+  })
+})
+
+describe('Table ARN as TableName - another account, time to live', { tags: ['ttl', 'control-plane', 'negative-path'] }, () => {
+  // A missing table is a rejection on an implementing target; read-only.
+  skipUnlessSupported(() => ddb.send(new DescribeTimeToLiveCommand({ TableName: 'ttl-support-probe' })))
+
+  it('DescribeTimeToLive and UpdateTimeToLive answer AccessDeniedException', async () => {
+    const arn = await arnOf(NAME)
+    const other = arnFor(inAnotherAccount(arn), absentTableName('arn_other_account_ttl'))
+
+    await expectDynamoError(
+      () => ddb.send(new DescribeTimeToLiveCommand({ TableName: inAnotherAccount(arn) })),
+      'AccessDeniedException',
+    )
+    await expectDynamoError(() => ddb.send(new DescribeTimeToLiveCommand({ TableName: other })), 'AccessDeniedException')
+    for (const AttributeName of ['ttl', '']) {
+      await expectDynamoError(
+        () =>
+          ddb.send(
+            new UpdateTimeToLiveCommand({ TableName: other, TimeToLiveSpecification: { Enabled: true, AttributeName } }),
+          ),
+        'AccessDeniedException',
+      )
+    }
+  })
+})
+
+// ListStreams filters by table name and by nothing else. A table ARN is held
+// to the rules for a name and refused, with the one message ListStreams gives
+// for any TableName it does not accept: a complaint about length, even where
+// the value is within the lengths it states. Whether the table has a stream
+// makes no difference. Captured in eu-west-2 and us-west-2, 2026-11-30.
+describe('Table ARN as TableName - ListStreams', { tags: ['streams', 'control-plane'] }, () => {
+  const streamTable = uniqueTableName('arn_list_streams')
+  let supported = true
+  let streamTableArn: string
+  let streamArn: string
+
+  beforeAll(async () => {
+    // An unfiltered first page is a read every target with the Streams API answers.
+    supported = await supportsControlPlaneOp(() => ddbStreams.send(new ListStreamsCommand({ Limit: 1 })))
+    if (!supported) return
+
+    await ddb.send(
+      new CreateTableCommand({
+        TableName: streamTable,
+        AttributeDefinitions: [{ AttributeName: 'pk', AttributeType: 'S' }],
+        KeySchema: [{ AttributeName: 'pk', KeyType: 'HASH' }],
+        BillingMode: 'PAY_PER_REQUEST',
+        StreamSpecification: { StreamEnabled: true, StreamViewType: 'KEYS_ONLY' },
+      }),
+    )
+    await waitUntilActive(streamTable)
+    const table = (await ddb.send(new DescribeTableCommand({ TableName: streamTable }))).Table
+    if (!table?.TableArn || !table.LatestStreamArn) throw new Error(`no ARN or stream ARN for ${streamTable}`)
+    streamTableArn = table.TableArn
+    streamArn = table.LatestStreamArn
+  }, 120_000)
+
+  afterAll(async () => {
+    if (supported) await deleteTable(streamTable)
+  })
+
+  beforeEach(({ skip }) => {
+    if (!supported) skip()
+  })
+
+  /**
+   * ListStreams refuses this TableName. Caught by hand: an error from the
+   * Streams client is not the DynamoDBServiceException expectDynamoError needs.
+   */
+  async function refused(TableName: string): Promise<void> {
+    let accepted = false
+    let thrown: unknown
+    try {
+      await ddbStreams.send(new ListStreamsCommand({ TableName }))
+      accepted = true
+    } catch (e) {
+      thrown = e
+    }
+
+    expect(accepted, 'ListStreams accepted the request').toBe(false)
+    const error = thrown as { name?: string; message?: string }
+    if (error?.name !== 'ValidationException' && indeterminateFrom(thrown)) throw thrown
+    expect(error?.name).toBe('ValidationException')
+    expect(error?.message).toBe('TableName must be at least 3 characters long and at most 255 characters long')
+  }
+
+  it('lists the stream of a table given by name, and refuses the same table given by ARN', async () => {
+    const byName = await ddbStreams.send(new ListStreamsCommand({ TableName: streamTable }))
+    expect(byName.Streams?.map((s) => ({ StreamArn: s.StreamArn, TableName: s.TableName }))).toEqual([
+      { StreamArn: streamArn, TableName: streamTable },
+    ])
+
+    await refused(streamTableArn)
+  })
+
+  it('refuses the ARN of a table without a stream, where the name lists nothing', async () => {
+    const byName = await ddbStreams.send(new ListStreamsCommand({ TableName: NAME }))
+    expect(byName.Streams).toEqual([])
+
+    await refused(await arnOf(NAME))
+  })
+
+  it('refuses a stream ARN, and a table ARN for a missing table or another account, the same way', async () => {
+    await refused(streamArn)
+    await refused(arnFor(streamTableArn, absentTableName('arn_absent_list_streams')))
+    await refused(inAnotherAccount(streamTableArn))
   })
 })

@@ -656,7 +656,7 @@ tests/
   tier1/
     batchGetItem/           # basic, consumedCapacity, projection, validation
     batchWriteItem/         # basic, consumedCapacity, indexKeyValidation,
-                            # validation
+                            # itemCollectionMetrics, validation
     createTable/            # basic, concurrency, config, gsi, lsi,
                             # specValidation, states
     deleteItem/             # basic, concurrency, conditionExpressionParens,
@@ -702,7 +702,8 @@ tests/
                             # whereOverlap, writeResponses
     resourcePolicy/         # basic
     streams/                # basic, history
-    tableArn/               # controlPlane, dataPlane
+    tableArn/               # batchItemCollectionMetrics, controlPlane,
+                            # dataPlane
     tags/                   # basic
     transactions/           # clientRequestToken, concurrency, consumedCapacity,
                             # transactGet, transactWrite,

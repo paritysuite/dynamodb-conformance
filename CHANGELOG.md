@@ -207,6 +207,26 @@ holds the items as they were when PITR was enabled. The two restores run side
 by side from one source table, in the integrations run. Verified against real
 AWS in eu-west-2 and us-west-2, one pair of restores in each.
 
+Batches and table ARNs have 43 more tests. BatchGetItem counts its 100 keys,
+and BatchWriteItem its 25 writes, across every table in the request: 100 and 25
+shared between two tables are accepted and one more is refused. Each refusal is
+placed against a second fault in the same request. An unknown enum and a
+malformed table name are reported ahead of the count, as are a duplicate key
+and a `ProjectionExpression` that does not parse on BatchGetItem; a key that
+does not fit its table and a table that does not exist are not.
+`ReturnItemCollectionMetrics: 'SIZE'` on BatchWriteItem reports one entry for
+each item collection touched, a delete that removes nothing included, and
+leaves out a table with no local secondary index. That map, like
+`ConsumedCapacity` and `Responses`, is keyed the way the request named the
+table, by name or by ARN. The ARN of a table in another account is
+`AccessDeniedException` on every item, batch, transaction and table operation
+tried. The other segments of the ARN, an unknown `ReturnConsumedCapacity` and
+an expression that does not parse are judged first, except on BatchWriteItem,
+which checks the account ahead of everything; a fault that needs the table's
+key schema is never reached; and a request naming tables of two accounts is
+refused as such. ListStreams does not take a table ARN. Verified against real
+AWS in eu-west-2 and us-west-2.
+
 ## 2026-11-22 (3.11.0)
 
 UpdateItem now caps the finished item at exactly 409,600 bytes, key included,

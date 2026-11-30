@@ -16,9 +16,16 @@ import {
 import { BatchExecuteStatementCommand, ExecuteStatementCommand, ExecuteTransactionCommand } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
 import { isUnsupportedFault, skipUnlessSupported } from '../../../src/infra.js'
-import { absentTableName, cleanupItems, declareTables, expectDynamoError, hashTableDef } from '../../../src/helpers.js'
+import {
+  absentTableName,
+  cleanupItems,
+  declareTables,
+  expectDynamoError,
+  hashNTableDef,
+  hashTableDef,
+} from '../../../src/helpers.js'
 
-declareTables(hashTableDef)
+declareTables(hashTableDef, hashNTableDef)
 
 // TableName takes a table's ARN as well as its name. Both address one table:
 // what one spelling writes the other reads, and a response that names the
@@ -66,6 +73,14 @@ const withSegment = (arn: string, index: number, value: string): string =>
 const inAnotherRegion = (arn: string): string =>
   withSegment(arn, 3, arn.split(':')[3] === 'us-east-1' ? 'us-west-2' : 'us-east-1')
 
+/**
+ * The same ARN under an account that is not this one. Whatever account the
+ * target reports as its own, the ARN names a different one, and `nth` picks
+ * between two of them.
+ */
+const inAnotherAccount = (arn: string, nth: 0 | 1 = 0): string =>
+  withSegment(arn, 4, ['000000000000', '111111111111', '222222222222'].filter((a) => a !== arn.split(':')[4])[nth])
+
 /** A well-formed ARN, in this account and Region, for a table that does not exist. */
 const absentArn = (arn: string): string => withSegment(arn, 5, `table/${absentTableName('arn_absent_table')}`)
 
@@ -97,6 +112,15 @@ const BATCH_KEY =
   'Resource name must satisfy regular expression pattern: [a-zA-Z0-9_.-]+]'
 
 const NAME_PATTERN = 'Member must satisfy regular expression pattern: [a-zA-Z0-9_.-]+'
+
+const BOGUS_CAPACITY = { ReturnConsumedCapacity: 'BOGUS' as any }
+
+// UpdateItem words this without the `1 validation error detected: ` the
+// other operations put in front of it, so only the constraint is matched.
+const CAPACITY_ENUM =
+  /Value 'BOGUS' at 'returnConsumedCapacity' failed to satisfy constraint: Member must satisfy enum value set: \[INDEXES, TOTAL, NONE\]$/
+
+const SINGLE_ACCOUNT = /^Invalid request! All tables in the request must be from a single account\.$/
 
 describe('Table ARN as TableName - item operations', { tags: ['put-item', 'get-item', 'update-item', 'delete-item', 'query', 'scan', 'data-plane'] }, () => {
   afterAll(() => cleanupItems(NAME, keys))
@@ -235,6 +259,62 @@ describe('Table ARN as TableName - batch operations', { tags: ['batch', 'data-pl
     )
     expect(byName.Responses).toEqual({ [NAME]: [item] })
     expect(byName.ConsumedCapacity?.map((c) => c.TableName)).toEqual([NAME])
+  })
+
+  it('ReturnConsumedCapacity INDEXES names the table by its ARN too', async () => {
+    const arn = await tableArn()
+    const item = { ...track('arn-batch-indexes'), v: S('1') }
+
+    const wrote = await ddb.send(
+      new BatchWriteItemCommand({
+        RequestItems: { [arn]: [{ PutRequest: { Item: item } }] },
+        ReturnConsumedCapacity: 'INDEXES',
+      }),
+    )
+    expect(wrote.ConsumedCapacity).toEqual([{ TableName: arn, CapacityUnits: 1, Table: { CapacityUnits: 1 } }])
+
+    const got = await ddb.send(
+      new BatchGetItemCommand({
+        RequestItems: { [arn]: { Keys: [key('arn-batch-indexes')], ConsistentRead: true } },
+        ReturnConsumedCapacity: 'INDEXES',
+      }),
+    )
+    expect(got.Responses).toEqual({ [arn]: [item] })
+    expect(got.ConsumedCapacity).toEqual([{ TableName: arn, CapacityUnits: 1, Table: { CapacityUnits: 1 } }])
+  })
+
+  it('names each table the way the request did when one is given by ARN and another by name', async () => {
+    const arn = await tableArn()
+    const OTHER_TABLE = hashNTableDef.name
+    const byArn = { ...track('arn-batch-two-tables'), v: S('1') }
+    const byName = { pk: { N: '7500001' }, v: S('2') }
+
+    try {
+      const wrote = await ddb.send(
+        new BatchWriteItemCommand({
+          RequestItems: { [arn]: [{ PutRequest: { Item: byArn } }], [OTHER_TABLE]: [{ PutRequest: { Item: byName } }] },
+          ReturnConsumedCapacity: 'TOTAL',
+        }),
+      )
+      expect(wrote.UnprocessedItems).toEqual({})
+      // The entries come back in no particular order.
+      expect(wrote.ConsumedCapacity?.map((c) => c.TableName).sort()).toEqual([arn, OTHER_TABLE].sort())
+
+      const got = await ddb.send(
+        new BatchGetItemCommand({
+          RequestItems: {
+            [arn]: { Keys: [key('arn-batch-two-tables')], ConsistentRead: true },
+            [OTHER_TABLE]: { Keys: [{ pk: { N: '7500001' } }], ConsistentRead: true },
+          },
+          ReturnConsumedCapacity: 'TOTAL',
+        }),
+      )
+      expect(got.Responses).toEqual({ [arn]: [byArn], [OTHER_TABLE]: [byName] })
+      expect(got.UnprocessedKeys).toEqual({})
+      expect(got.ConsumedCapacity?.map((c) => c.TableName).sort()).toEqual([arn, OTHER_TABLE].sort())
+    } finally {
+      await cleanupItems(OTHER_TABLE, [{ pk: { N: '7500001' } }])
+    }
   })
 
   it('refuses a RequestItems key that is not a table name or a table ARN in this Region', async () => {
@@ -540,5 +620,351 @@ describe('Table ARN as TableName - refusals', { tags: ['put-item', 'get-item', '
     )
 
     expect(await read(NAME, SMUGGLED)).toBeUndefined()
+  })
+})
+
+// An ARN that is well formed in every segment, in this Region, under an
+// account that is not the caller's. Nothing here can reach such a table, so
+// each operation answers AccessDeniedException. What decides the answer when
+// the request has a second fault is whether that fault shows without the
+// table: a member constraint or an expression that does not parse is reported
+// first, as it would be for any table, while a fault that needs the table's
+// key schema is never reached. BatchWriteItem is the exception, and checks the
+// account before anything else in the request.
+// Captured in eu-west-2 and us-west-2, 2026-11-30, with the same answers for a
+// table name that exists in the caller's account and for one that does not.
+describe('Table ARN as TableName - another account', { tags: ['put-item', 'get-item', 'update-item', 'delete-item', 'query', 'scan', 'data-plane', 'negative-path'] }, () => {
+  afterAll(() => cleanupItems(NAME, keys))
+
+  const values = { ExpressionAttributeValues: { ':v': S('x') } }
+
+  it('answers AccessDeniedException to every item operation, and writes nothing', async () => {
+    const other = inAnotherAccount(await tableArn())
+    const put = track('arn-other-account-put')
+    const updated = track('arn-other-account-update')
+
+    for (const send of [
+      () => ddb.send(new GetItemCommand({ TableName: other, Key: key('arn-other-account-get') })),
+      () => ddb.send(new PutItemCommand({ TableName: other, Item: put })),
+      () => ddb.send(new UpdateItemCommand({ TableName: other, Key: updated, UpdateExpression: 'SET v = :v', ...values })),
+      () => ddb.send(new DeleteItemCommand({ TableName: other, Key: key('arn-other-account-delete') })),
+      () => ddb.send(new QueryCommand({ TableName: other, KeyConditionExpression: 'pk = :v', ...values })),
+      () => ddb.send(new ScanCommand({ TableName: other })),
+    ]) {
+      await expectDynamoError(send, 'AccessDeniedException')
+    }
+
+    // The caller's own table of that name took neither write.
+    expect(await read(NAME, 'arn-other-account-put')).toBeUndefined()
+    expect(await read(NAME, 'arn-other-account-update')).toBeUndefined()
+  })
+
+  it('judges the other segments of the ARN before the account', async () => {
+    const other = inAnotherAccount(await tableArn())
+
+    for (const [TableName, text] of [
+      [inAnotherRegion(other), 'Invalid AWS region'],
+      [withSegment(other, 5, `dummy/${NAME}`), 'Invalid resource type'],
+      [withSegment(other, 5, 'table/ab'), 'Table name of ARN must have length greater than or equal to 3'],
+    ]) {
+      await expectDynamoError(
+        () => ddb.send(new GetItemCommand({ TableName, Key: key('arn-other-account-get') })),
+        'ValidationException',
+        constraint(text),
+      )
+    }
+  })
+
+  it('reports an unknown ReturnConsumedCapacity ahead of the account', async () => {
+    const other = inAnotherAccount(await tableArn())
+    const pk = 'arn-other-account-capacity'
+    track(pk)
+
+    for (const send of [
+      () => ddb.send(new GetItemCommand({ TableName: other, Key: key(pk), ...BOGUS_CAPACITY })),
+      () => ddb.send(new PutItemCommand({ TableName: other, Item: key(pk), ...BOGUS_CAPACITY })),
+      () =>
+        ddb.send(
+          new UpdateItemCommand({ TableName: other, Key: key(pk), UpdateExpression: 'SET v = :v', ...values, ...BOGUS_CAPACITY }),
+        ),
+      () => ddb.send(new DeleteItemCommand({ TableName: other, Key: key(pk), ...BOGUS_CAPACITY })),
+      () => ddb.send(new QueryCommand({ TableName: other, KeyConditionExpression: 'pk = :v', ...values, ...BOGUS_CAPACITY })),
+      () => ddb.send(new ScanCommand({ TableName: other, ...BOGUS_CAPACITY })),
+    ]) {
+      await expectDynamoError(send, 'ValidationException', CAPACITY_ENUM)
+    }
+
+    expect(await read(NAME, pk)).toBeUndefined()
+  })
+
+  it('reports an expression that does not parse, or a missing key condition, ahead of the account', async () => {
+    const other = inAnotherAccount(await tableArn())
+    const pk = 'arn-other-account-expression'
+    track(pk)
+
+    await expectDynamoError(
+      () => ddb.send(new GetItemCommand({ TableName: other, Key: key(pk), ProjectionExpression: 'a,,b' })),
+      'ValidationException',
+      /Invalid ProjectionExpression: Syntax error; token: ",", near: ",,b"$/,
+    )
+    await expectDynamoError(
+      () => ddb.send(new PutItemCommand({ TableName: other, Item: key(pk), ConditionExpression: 'a = = b' })),
+      'ValidationException',
+      /Invalid ConditionExpression: Syntax error; token: "=", near: "= = b"$/,
+    )
+    await expectDynamoError(
+      () => ddb.send(new UpdateItemCommand({ TableName: other, Key: key(pk), UpdateExpression: 'SET v = = :v', ...values })),
+      'ValidationException',
+      /Invalid UpdateExpression: Syntax error; token: "=", near: "= = :v"$/,
+    )
+    await expectDynamoError(
+      () => ddb.send(new UpdateItemCommand({ TableName: other, Key: key(pk), UpdateExpression: 'SET v = :missing' })),
+      'ValidationException',
+      /Invalid UpdateExpression: An expression attribute value used in expression is not defined; attribute value: :missing$/,
+    )
+    await expectDynamoError(
+      () => ddb.send(new ScanCommand({ TableName: other, FilterExpression: 'a = = b' })),
+      'ValidationException',
+      /Invalid FilterExpression: Syntax error; token: "=", near: "= = b"$/,
+    )
+    await expectDynamoError(
+      () => ddb.send(new QueryCommand({ TableName: other })),
+      'ValidationException',
+      /^Either the KeyConditions or KeyConditionExpression parameter must be specified in the request\.$/,
+    )
+
+    expect(await read(NAME, pk)).toBeUndefined()
+  })
+
+  it('does not reach a fault that needs the key schema of the table', async () => {
+    const other = inAnotherAccount(await tableArn())
+
+    // On the caller's own table each of these is a ValidationException about
+    // the key. Here the table is never read, so its schema is never consulted.
+    for (const send of [
+      () => ddb.send(new GetItemCommand({ TableName: other, Key: {} })),
+      () => ddb.send(new GetItemCommand({ TableName: other, Key: { nope: S('x') } })),
+      () => ddb.send(new GetItemCommand({ TableName: other, Key: key('') })),
+      () => ddb.send(new PutItemCommand({ TableName: other, Item: { nope: S('x') } })),
+      () => ddb.send(new UpdateItemCommand({ TableName: other, Key: {}, UpdateExpression: 'SET v = :v', ...values })),
+      () =>
+        ddb.send(
+          new UpdateItemCommand({ TableName: other, Key: key('arn-other-account-get'), UpdateExpression: 'SET pk = :v', ...values }),
+        ),
+      () => ddb.send(new DeleteItemCommand({ TableName: other, Key: {} })),
+      () => ddb.send(new QueryCommand({ TableName: other, KeyConditionExpression: 'nope = :v', ...values })),
+    ]) {
+      await expectDynamoError(send, 'AccessDeniedException')
+    }
+  })
+})
+
+describe('Table ARN as TableName - another account, batch operations', { tags: ['batch', 'data-plane', 'negative-path'] }, () => {
+  afterAll(() => cleanupItems(NAME, keys))
+
+  const put = (pk: string) => ({ PutRequest: { Item: key(pk) } })
+  const manyKeys = (n: number): Item[] => Array.from({ length: n }, (_, i) => key(`arn-other-account-many-${i}`))
+
+  it('BatchGetItem and BatchWriteItem answer AccessDeniedException, and write nothing', async () => {
+    const other = inAnotherAccount(await tableArn())
+    const pk = 'arn-other-account-batch'
+    track(pk)
+
+    await expectDynamoError(
+      () => ddb.send(new BatchGetItemCommand({ RequestItems: { [other]: { Keys: [key(pk)] } } })),
+      'AccessDeniedException',
+    )
+    await expectDynamoError(
+      () => ddb.send(new BatchWriteItemCommand({ RequestItems: { [other]: [put(pk)] } })),
+      'AccessDeniedException',
+    )
+
+    expect(await read(NAME, pk)).toBeUndefined()
+  })
+
+  it('BatchGetItem reports a fault the request shows by itself ahead of the account', async () => {
+    const other = inAnotherAccount(await tableArn())
+    const get = (request: { Keys: Item[]; ProjectionExpression?: string }, extra: object = {}) => () =>
+      ddb.send(new BatchGetItemCommand({ RequestItems: { [other]: request }, ...extra }))
+
+    await expectDynamoError(get({ Keys: [key('a')] }, BOGUS_CAPACITY), 'ValidationException', CAPACITY_ENUM)
+    await expectDynamoError(
+      get({ Keys: [key('a'), key('a')] }),
+      'ValidationException',
+      /^Provided list of item keys contains duplicates$/,
+    )
+    await expectDynamoError(
+      get({ Keys: [key('a')], ProjectionExpression: 'a,,b' }),
+      'ValidationException',
+      /^Invalid ProjectionExpression: Syntax error; token: ",", near: ",,b"$/,
+    )
+    // A constraint on the Keys list names the list by the ARN the request used.
+    await expectDynamoError(
+      get({ Keys: manyKeys(101) }),
+      'ValidationException',
+      `1 validation error detected: Value at 'RequestItems.${other}.member.Keys' failed to satisfy constraint: Member must have length less than or equal to 100`,
+    )
+    await expectDynamoError(
+      get({ Keys: [] }),
+      'ValidationException',
+      `1 validation error detected: Value at 'RequestItems.${other}.member.Keys' failed to satisfy constraint: Member must have length greater than or equal to 1`,
+    )
+
+    // A key of the wrong type needs the table's schema, and is not reached.
+    await expectDynamoError(get({ Keys: [{ pk: { N: '1' } }] }), 'AccessDeniedException')
+  })
+
+  it('BatchWriteItem checks the account ahead of every other fault in the request', async () => {
+    const other = inAnotherAccount(await tableArn())
+    const pk = 'arn-other-account-batch-write'
+    track(pk)
+    const write = (requests: object[], extra: object = {}) => () =>
+      ddb.send(new BatchWriteItemCommand({ RequestItems: { [other]: requests as any }, ...extra }))
+
+    // Each of these is a ValidationException on the caller's own table, the
+    // first two before the table is even looked for.
+    for (const send of [
+      write([put(pk)], BOGUS_CAPACITY),
+      write([put(pk)], { ReturnItemCollectionMetrics: 'BOGUS2' }),
+      write([]),
+      write(manyKeys(26).map((Item) => ({ PutRequest: { Item } }))),
+      write([put(pk), put(pk)]),
+      write([{ PutRequest: { Item: { nope: S('x') } } }]),
+    ]) {
+      await expectDynamoError(send, 'AccessDeniedException')
+    }
+
+    expect(await read(NAME, pk)).toBeUndefined()
+  })
+
+  it('refuses a request naming tables of two accounts, and writes to neither', async () => {
+    const arn = await tableArn()
+    const other = inAnotherAccount(arn)
+    const another = inAnotherAccount(arn, 1)
+    const pk = 'arn-other-account-mixed'
+    track(pk)
+
+    // The caller's own table beside another account's, then two other accounts.
+    for (const beside of [NAME, another]) {
+      await expectDynamoError(
+        () =>
+          ddb.send(new BatchGetItemCommand({ RequestItems: { [other]: { Keys: [key(pk)] }, [beside]: { Keys: [key(pk)] } } })),
+        'ValidationException',
+        SINGLE_ACCOUNT,
+      )
+      await expectDynamoError(
+        () => ddb.send(new BatchWriteItemCommand({ RequestItems: { [other]: [put(pk)], [beside]: [put(pk)] } })),
+        'ValidationException',
+        SINGLE_ACCOUNT,
+      )
+    }
+
+    expect(await read(NAME, pk)).toBeUndefined()
+  })
+})
+
+describe('Table ARN as TableName - another account, transactions', { tags: ['transactions', 'data-plane', 'negative-path'] }, () => {
+  skipUnlessSupported(() => ddb.send(new TransactWriteItemsCommand({ TransactItems: [] })))
+
+  afterAll(() => cleanupItems(NAME, keys))
+
+  const values = { ExpressionAttributeValues: { ':v': S('x') } }
+
+  it('TransactWriteItems and TransactGetItems answer AccessDeniedException, not a cancellation', async () => {
+    const other = inAnotherAccount(await tableArn())
+    const pk = 'arn-other-account-tx'
+    track(pk)
+
+    for (const action of [
+      { Put: { TableName: other, Item: key(pk) } },
+      { Update: { TableName: other, Key: key(pk), UpdateExpression: 'SET v = :v', ...values } },
+      { Delete: { TableName: other, Key: key(pk) } },
+      { ConditionCheck: { TableName: other, Key: key(pk), ConditionExpression: 'attribute_exists(pk)' } },
+    ]) {
+      await expectDynamoError(
+        () => ddb.send(new TransactWriteItemsCommand({ TransactItems: [action] })),
+        'AccessDeniedException',
+      )
+    }
+    await expectDynamoError(
+      () => ddb.send(new TransactGetItemsCommand({ TransactItems: [{ Get: { TableName: other, Key: key(pk) } }] })),
+      'AccessDeniedException',
+    )
+
+    expect(await read(NAME, pk)).toBeUndefined()
+  })
+
+  it('report a fault the request shows by itself ahead of the account, and never reach a key fault', async () => {
+    const other = inAnotherAccount(await tableArn())
+    const pk = 'arn-other-account-tx-fault'
+    track(pk)
+    const write = (TransactItems: object[], extra: object = {}) => () =>
+      ddb.send(new TransactWriteItemsCommand({ TransactItems: TransactItems as any, ...extra }))
+
+    await expectDynamoError(write([{ Put: { TableName: other, Item: key(pk) } }], BOGUS_CAPACITY), 'ValidationException', CAPACITY_ENUM)
+    await expectDynamoError(
+      () =>
+        ddb.send(
+          new TransactGetItemsCommand({ TransactItems: [{ Get: { TableName: other, Key: key(pk) } }], ...BOGUS_CAPACITY }),
+        ),
+      'ValidationException',
+      CAPACITY_ENUM,
+    )
+    await expectDynamoError(
+      write([{ Put: { TableName: other, Item: key(pk), ConditionExpression: 'a = = b' } }]),
+      'ValidationException',
+      /^Invalid ConditionExpression: Syntax error; token: "=", near: "= = b"$/,
+    )
+
+    // An item without its key, one item named twice and an empty key are each
+    // a ValidationException on the caller's own table.
+    await expectDynamoError(write([{ Put: { TableName: other, Item: { nope: S('x') } } }]), 'AccessDeniedException')
+    await expectDynamoError(
+      write([{ Put: { TableName: other, Item: key(pk) } }, { Delete: { TableName: other, Key: key(pk) } }]),
+      'AccessDeniedException',
+    )
+    await expectDynamoError(
+      () => ddb.send(new TransactGetItemsCommand({ TransactItems: [{ Get: { TableName: other, Key: {} } }] })),
+      'AccessDeniedException',
+    )
+
+    expect(await read(NAME, pk)).toBeUndefined()
+  })
+
+  it('refuse a transaction naming tables of two accounts, and write to neither', async () => {
+    const arn = await tableArn()
+    const other = inAnotherAccount(arn)
+    const another = inAnotherAccount(arn, 1)
+    const pk = 'arn-other-account-tx-mixed'
+    track(pk)
+
+    // The caller's own table beside another account's, then two other accounts.
+    for (const beside of [NAME, another]) {
+      await expectDynamoError(
+        () =>
+          ddb.send(
+            new TransactWriteItemsCommand({
+              TransactItems: [
+                { Put: { TableName: beside, Item: key(pk) } },
+                { Put: { TableName: other, Item: key(`${pk}-2`) } },
+              ],
+            }),
+          ),
+        'ValidationException',
+        SINGLE_ACCOUNT,
+      )
+      await expectDynamoError(
+        () =>
+          ddb.send(
+            new TransactGetItemsCommand({
+              TransactItems: [{ Get: { TableName: beside, Key: key(pk) } }, { Get: { TableName: other, Key: key(pk) } }],
+            }),
+          ),
+        'ValidationException',
+        SINGLE_ACCOUNT,
+      )
+    }
+
+    expect(await read(NAME, pk)).toBeUndefined()
   })
 })

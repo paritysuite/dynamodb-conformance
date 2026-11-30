@@ -36,6 +36,11 @@
         "batch",
         "data-plane",
         "negative-path"
+      ],
+      "BatchGetItem — more than 100 keys across two tables": [
+        "batch",
+        "data-plane",
+        "negative-path"
       ]
     },
     "tests/tier1/batchWriteItem/basic.test.ts": {
@@ -63,8 +68,21 @@
         "lsi"
       ]
     },
+    "tests/tier1/batchWriteItem/itemCollectionMetrics.test.ts": {
+      "BatchWriteItem — ItemCollectionMetrics": [
+        "batch",
+        "data-plane",
+        "gsi",
+        "lsi"
+      ]
+    },
     "tests/tier1/batchWriteItem/validation.test.ts": {
       "BatchWriteItem — validation": [
+        "batch",
+        "data-plane",
+        "negative-path"
+      ],
+      "BatchWriteItem — more than 25 writes across two tables": [
         "batch",
         "data-plane",
         "negative-path"
@@ -1096,6 +1114,14 @@
         "control-plane"
       ]
     },
+    "tests/tier2/tableArn/batchItemCollectionMetrics.test.ts": {
+      "Table ARN as TableName - batch ItemCollectionMetrics": [
+        "batch",
+        "data-plane",
+        "gsi",
+        "lsi"
+      ]
+    },
     "tests/tier2/tableArn/controlPlane.test.ts": {
       "Table ARN as TableName - DescribeTable": [
         "describe-table",
@@ -1112,6 +1138,23 @@
       ],
       "Table ARN as TableName - time to live": [
         "ttl",
+        "control-plane"
+      ],
+      "Table ARN as TableName - another account": [
+        "describe-table",
+        "create-table",
+        "update-table",
+        "delete-table",
+        "control-plane",
+        "negative-path"
+      ],
+      "Table ARN as TableName - another account, time to live": [
+        "ttl",
+        "control-plane",
+        "negative-path"
+      ],
+      "Table ARN as TableName - ListStreams": [
+        "streams",
         "control-plane"
       ]
     },
@@ -1144,6 +1187,26 @@
         "update-item",
         "query",
         "scan",
+        "data-plane",
+        "negative-path"
+      ],
+      "Table ARN as TableName - another account": [
+        "put-item",
+        "get-item",
+        "update-item",
+        "delete-item",
+        "query",
+        "scan",
+        "data-plane",
+        "negative-path"
+      ],
+      "Table ARN as TableName - another account, batch operations": [
+        "batch",
+        "data-plane",
+        "negative-path"
+      ],
+      "Table ARN as TableName - another account, transactions": [
+        "transactions",
         "data-plane",
         "negative-path"
       ]
