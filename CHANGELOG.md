@@ -256,6 +256,20 @@ has five more: a 33-level value used only in a condition is refused, an
 directly or through `if_not_exists`, that would store a 32-level value is
 refused.
 
+SearchVectors has 18 more tests. In `vectorSearch/validation`, a condition is
+checked for the table and then the index before its comparators: a missing
+table is `ResourceNotFoundException` and a missing index names the index,
+whatever the condition says. A range comparison on the HASH attribute, a range
+on a String filter attribute and a condition that leaves out the HASH
+attribute are each refused with their own message, the operator named as
+written and the first one written when there are two. On a Number filter
+attribute, two ranges, a range beside `=` and a comparison written value-first
+are accepted and applied. In `vectorSearch/consumedCapacity`,
+`VectorSearchRequestBytes` is floored at 1024, grows by each further result's
+stored entry whether or not `ProjectionExpression` asks for it, and grows again
+when the results carry their vector. Verified against real AWS in eu-west-2
+and us-west-2.
+
 ## 2026-11-22 (3.11.0)
 
 UpdateItem now caps the finished item at exactly 409,600 bytes, key included,

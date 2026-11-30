@@ -1395,6 +1395,11 @@
         "data-plane",
         "vector"
       ],
+      "SearchVectors — VectorSearchRequestBytes": [
+        "search-vectors",
+        "data-plane",
+        "vector"
+      ],
       "PutItem — vector write capacity shape": [
         "put-item",
         "data-plane",
@@ -1471,6 +1476,17 @@
         "data-plane",
         "vector",
         "negative-path"
+      ],
+      "SearchVectors — search condition comparators": [
+        "search-vectors",
+        "data-plane",
+        "vector",
+        "negative-path"
+      ],
+      "SearchVectors — comparisons on Number filter attributes": [
+        "search-vectors",
+        "data-plane",
+        "vector"
       ]
     },
     "tests/tier2/vectorSearch/writeValidation.test.ts": {
