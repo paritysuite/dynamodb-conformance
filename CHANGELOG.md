@@ -113,6 +113,14 @@ with no `HASH` element, an attribute defined twice, and an `Update` of an index
 the table does not have. One build took between 10 and 17 minutes. Verified
 against real AWS in eu-west-2 and us-west-2.
 
+A table that is still being created, or is being deleted, now has three tests.
+UpdateTable and DeleteTable sent straight after CreateTable are refused with
+`ResourceInUseException`, "Table is being created", and a second DeleteTable
+sent while the first is still running is refused with "Table is being deleted".
+Each test asks again of a fresh table, up to three times, when the table had
+already left the state, and skips on a target whose tables are `ACTIVE` at once
+or gone at once. Verified against real AWS in eu-west-2 and us-west-2.
+
 The control-plane operations that only a cloud target answers have 77 more
 tests. Resource policies (18): each `PutResourcePolicy` that changes the
 document returns a new `RevisionId` and the same document returns the same one,

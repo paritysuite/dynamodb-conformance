@@ -119,6 +119,15 @@
         "gsi"
       ]
     },
+    "tests/tier1/createTable/states.test.ts": {
+      "Table states — changes to a table that is being created or deleted": [
+        "create-table",
+        "delete-table",
+        "update-table",
+        "control-plane",
+        "negative-path"
+      ]
+    },
     "tests/tier1/deleteItem/basic.test.ts": {
       "DeleteItem — basic": [
         "delete-item",

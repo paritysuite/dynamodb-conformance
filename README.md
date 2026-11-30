@@ -658,7 +658,7 @@ tests/
     batchWriteItem/         # basic, consumedCapacity, indexKeyValidation,
                             # validation
     createTable/            # basic, concurrency, config, gsi, lsi,
-                            # specValidation
+                            # specValidation, states
     deleteItem/             # basic, concurrency, conditionExpressionParens,
                             # consumedCapacity, validation
     deleteTable/            # basic
