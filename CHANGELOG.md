@@ -183,6 +183,18 @@ the replay's `ConsumedCapacity` spells `TableName` the way the replay did. An
 exact replay on a table with indexes reports a read of the table and no index
 lines. Verified against real AWS in eu-west-2 and us-west-2.
 
+A stream that is disabled and enabled again now has 12 tests, in
+`streams/history`. Enabling again gives the table a new stream ARN, and the new
+stream starts empty: read to the end of every shard, it holds only what was
+written after it was enabled. The earlier stream still describes, as `DISABLED`
+with every shard closed, and still returns its own records; reading each of its
+shards ends the shard, and an iterator taken before the disable ends the same
+way. ListStreams with `TableName` lists both streams, newest first. A stream
+ARN whose label the table never had is refused by DescribeStream and by
+GetShardIterator, each with its own `ResourceNotFoundException` message, and so
+is a shard asked for through the other stream's ARN. Verified against real AWS
+in eu-west-2 and us-west-2.
+
 ## 2026-11-22 (3.11.0)
 
 UpdateItem now caps the finished item at exactly 409,600 bytes, key included,

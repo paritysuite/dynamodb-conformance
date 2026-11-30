@@ -701,7 +701,7 @@ tests/
                             # readCapacity, setFunctions, whereFunctions,
                             # whereOverlap, writeResponses
     resourcePolicy/         # basic
-    streams/                # basic
+    streams/                # basic, history
     tableArn/               # controlPlane, dataPlane
     tags/                   # basic
     transactions/           # clientRequestToken, concurrency, consumedCapacity,

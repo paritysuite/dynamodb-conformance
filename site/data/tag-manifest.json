@@ -1084,6 +1084,12 @@
         "control-plane"
       ]
     },
+    "tests/tier2/streams/history.test.ts": {
+      "DynamoDB Streams - a stream disabled and enabled again": [
+        "streams",
+        "control-plane"
+      ]
+    },
     "tests/tier2/tableArn/controlPlane.test.ts": {
       "Table ARN as TableName - DescribeTable": [
         "describe-table",
