@@ -1147,6 +1147,14 @@
         "negative-path"
       ]
     },
+    "tests/tier2/transactions/clientRequestToken.test.ts": {
+      "TransactWriteItems - ClientRequestToken replays on a table with indexes": [
+        "transactions",
+        "data-plane",
+        "gsi",
+        "lsi"
+      ]
+    },
     "tests/tier2/transactions/concurrency.test.ts": {
       "Transactions - racing other requests on the same items": [
         "transactions",
@@ -1204,6 +1212,10 @@
         "data-plane"
       ],
       "TransactWriteItems — ConsumedCapacity: conditional, check, replay, cancel": [
+        "transactions",
+        "data-plane"
+      ],
+      "TransactWriteItems - ClientRequestToken sent again with a changed request": [
         "transactions",
         "data-plane"
       ]

@@ -1,4 +1,6 @@
+import { randomUUID } from 'node:crypto'
 import {
+  DescribeTableCommand,
   PutItemCommand,
   GetItemCommand,
   TransactWriteItemsCommand,
@@ -1446,5 +1448,230 @@ describe('TransactWriteItems — ConsumedCapacity: conditional, check, replay, c
       expect(err).toBeInstanceOf(TransactionCanceledException)
       expect('ConsumedCapacity' in (err as object)).toBe(false)
     }
+  })
+})
+
+// A ClientRequestToken is tied to the request it was first sent with. Sent
+// again unchanged, the request is a replay: DynamoDB applies nothing and
+// answers from what the first one wrote. Sent again with something changed,
+// it is refused with IdempotentParameterMismatchException.
+//
+// These tests settle what counts as a change. ReturnConsumedCapacity does,
+// although it alters only the response, with one exception: leaving it out is
+// the same request as sending NONE. Two spellings of one number are the same
+// request, and so are the table's name and its ARN.
+//
+// Every case writes with ADD on a key nothing has written, so a replay leaves
+// the counter at 1 and a second application would leave it at 2.
+//
+// Captured in eu-west-2 and us-west-2, 2026-11-30.
+describe('TransactWriteItems - ClientRequestToken sent again with a changed request', { tags: ['transactions', 'data-plane'] }, () => {
+  // An empty TransactItems is rejected by any target that implements the
+  // operation, so this separates "not implemented" from "implemented".
+  skipUnlessSupported(() => ddb.send(new TransactWriteItemsCommand({ TransactItems: [] })))
+
+  const TABLE = hashTableDef.name
+  const MISMATCH = /^Specified idempotent token was used with different request parameters within the idempotency window$/
+
+  const keys: { pk: { S: string } }[] = []
+  let attempt = 0
+
+  /** A partition key no earlier case or attempt has written, so the ADD always starts from nothing. */
+  function freshPk(label: string): string {
+    const pk = `tw-crt-${label}-${attempt++}`
+    keys.push({ pk: { S: pk } })
+    return pk
+  }
+
+  afterAll(() => cleanupItems(TABLE, keys))
+
+  /** An ADD of `amount` to the counter `n`, on a table named either way. */
+  const add = (pk: string, amount = '1', table = TABLE): TransactWriteItem => ({
+    Update: {
+      TableName: table,
+      Key: { pk: { S: pk } },
+      UpdateExpression: 'ADD n :amount',
+      ExpressionAttributeValues: { ':amount': { N: amount } },
+    },
+  })
+
+  async function counter(pk: string): Promise<string | undefined> {
+    const res = await ddb.send(new GetItemCommand({ TableName: TABLE, Key: { pk: { S: pk } }, ConsistentRead: true }))
+    return res.Item?.n?.N
+  }
+
+  type Setting = 'INDEXES' | 'TOTAL' | 'NONE' | 'absent'
+
+  /** The request member for a setting. 'absent' leaves ReturnConsumedCapacity out of the request. */
+  const capacity = (setting: Setting) => (setting === 'absent' ? {} : { ReturnConsumedCapacity: setting })
+
+  /**
+   * What a response reports under a setting, for one item under 1 KB on a table
+   * with no index: 2 write units for the transactional write, or 2 read units
+   * for the replay that reads it back. INDEXES repeats the figure in a Table
+   * line, and NONE or no setting reports nothing.
+   */
+  function reported(setting: Setting, units: 'WriteCapacityUnits' | 'ReadCapacityUnits', table = TABLE) {
+    if (setting === 'TOTAL') return [{ TableName: table, CapacityUnits: 2, [units]: 2 }]
+    if (setting === 'INDEXES') {
+      return [{ TableName: table, CapacityUnits: 2, [units]: 2, Table: { CapacityUnits: 2, [units]: 2 } }]
+    }
+    return undefined
+  }
+
+  it.each<[Setting, Setting]>([
+    ['INDEXES', 'TOTAL'],
+    ['INDEXES', 'NONE'],
+    ['INDEXES', 'absent'],
+    ['TOTAL', 'INDEXES'],
+    ['TOTAL', 'NONE'],
+    ['TOTAL', 'absent'],
+    ['NONE', 'INDEXES'],
+    ['NONE', 'TOTAL'],
+    ['absent', 'INDEXES'],
+    ['absent', 'TOTAL'],
+  ])('refuses a replay whose ReturnConsumedCapacity changes from %s to %s', async (from, to) => {
+    const pk = freshPk(`rcc-${from}-${to}`)
+    const token = randomUUID()
+    const send = (setting: Setting) =>
+      ddb.send(new TransactWriteItemsCommand({ ClientRequestToken: token, ...capacity(setting), TransactItems: [add(pk)] }))
+
+    const first = await send(from)
+    await expectDynamoError(() => send(to), 'IdempotentParameterMismatchException', MISMATCH)
+    // The refusal leaves the token where it was: the first request, sent again,
+    // is still answered as a replay, in the shape it asked for.
+    const again = await send(from)
+
+    expect(first.ConsumedCapacity).toEqual(reported(from, 'WriteCapacityUnits'))
+    expect(again.ConsumedCapacity).toEqual(reported(from, 'ReadCapacityUnits'))
+    expect(await counter(pk)).toBe('1')
+  })
+
+  it.each<[Setting, Setting]>([
+    ['NONE', 'absent'],
+    ['absent', 'NONE'],
+  ])('accepts a replay whose ReturnConsumedCapacity changes from %s to %s', async (from, to) => {
+    const pk = freshPk(`rcc-${from}-${to}`)
+    const token = randomUUID()
+    const send = (setting: Setting) =>
+      ddb.send(new TransactWriteItemsCommand({ ClientRequestToken: token, ...capacity(setting), TransactItems: [add(pk)] }))
+
+    const first = await send(from)
+    const replay = await send(to)
+
+    expect(first.ConsumedCapacity).toBeUndefined()
+    expect(replay.ConsumedCapacity).toBeUndefined()
+    expect(await counter(pk)).toBe('1')
+  })
+
+  // ported from aws-emulator-evaluation-suite: dynamodb/conc-ddb-optimistic-token-fingerprint-covers-return-options-rejected
+  it('refuses a replay that turns ReturnConsumedCapacity off or adds ReturnItemCollectionMetrics, and a fresh token applies again', async () => {
+    const pk = freshPk('return-options')
+    const token = randomUUID()
+    const send = (options: { ReturnConsumedCapacity: 'TOTAL' | 'NONE'; ReturnItemCollectionMetrics?: 'SIZE' }) =>
+      ddb.send(new TransactWriteItemsCommand({ ClientRequestToken: token, ...options, TransactItems: [add(pk)] }))
+
+    const first = await send({ ReturnConsumedCapacity: 'TOTAL' })
+    const replay = await send({ ReturnConsumedCapacity: 'TOTAL' })
+    expect(first.ConsumedCapacity).toEqual(reported('TOTAL', 'WriteCapacityUnits'))
+    expect(replay.ConsumedCapacity).toEqual(reported('TOTAL', 'ReadCapacityUnits'))
+
+    await expectDynamoError(() => send({ ReturnConsumedCapacity: 'NONE' }), 'IdempotentParameterMismatchException', MISMATCH)
+    await expectDynamoError(
+      () => send({ ReturnConsumedCapacity: 'TOTAL', ReturnItemCollectionMetrics: 'SIZE' }),
+      'IdempotentParameterMismatchException',
+      MISMATCH,
+    )
+    expect(await counter(pk)).toBe('1')
+
+    // The same transaction under a token of its own is new work.
+    await ddb.send(new TransactWriteItemsCommand({ ClientRequestToken: randomUUID(), TransactItems: [add(pk)] }))
+    expect(await counter(pk)).toBe('2')
+  })
+
+  // The token is tied to the number an expression value holds, not to how the
+  // request spelt it. 1, 1.0 and 1e0 are one number, so the second request is a
+  // replay and reports the read of the item.
+  it.each([
+    ['1', '1.0'],
+    ['1.0', '1'],
+    ['1', '1e0'],
+  ])('accepts a replay whose ADD operand is the same number, spelt %s then %s', async (firstSpelling, secondSpelling) => {
+    const pk = freshPk('number')
+    const token = randomUUID()
+    const send = (amount: string) =>
+      ddb.send(
+        new TransactWriteItemsCommand({ ClientRequestToken: token, ReturnConsumedCapacity: 'TOTAL', TransactItems: [add(pk, amount)] }),
+      )
+
+    const first = await send(firstSpelling)
+    const replay = await send(secondSpelling)
+
+    expect(first.ConsumedCapacity).toEqual(reported('TOTAL', 'WriteCapacityUnits'))
+    expect(replay.ConsumedCapacity).toEqual(reported('TOTAL', 'ReadCapacityUnits'))
+    expect(await counter(pk)).toBe('1')
+  })
+
+  it('refuses a replay whose ADD operand is a different number', async () => {
+    const pk = freshPk('number-changed')
+    const token = randomUUID()
+    const send = (amount: string) =>
+      ddb.send(new TransactWriteItemsCommand({ ClientRequestToken: token, TransactItems: [add(pk, amount)] }))
+
+    await send('1')
+    await expectDynamoError(() => send('2'), 'IdempotentParameterMismatchException', MISMATCH)
+
+    expect(await counter(pk)).toBe('1')
+  })
+
+  // TableName takes the table's ARN as well as its name, and the two are one
+  // table to the token. The replay is answered in read units, and its
+  // ConsumedCapacity names the table the way the replay did, not the way the
+  // first request did.
+  describe('the table named by its ARN in one request and by its name in the other', () => {
+    async function tableArn(): Promise<string> {
+      const res = await ddb.send(new DescribeTableCommand({ TableName: TABLE }))
+      const arn = res.Table?.TableArn
+      if (!arn) throw new Error(`DescribeTable returned no TableArn for ${TABLE}`)
+      return arn
+    }
+
+    /** Sends the same ADD under one token, naming the table `firstName` and then `secondName`. */
+    async function sendTwice(pk: string, firstName: string, secondName: string) {
+      const token = randomUUID()
+      const send = (table: string) =>
+        ddb.send(
+          new TransactWriteItemsCommand({
+            ClientRequestToken: token,
+            ReturnConsumedCapacity: 'TOTAL',
+            TransactItems: [add(pk, '1', table)],
+          }),
+        )
+      const first = await send(firstName)
+      const replay = await send(secondName)
+      return { first, replay }
+    }
+
+    it('accepts a replay that names the table by its name after the first request used its ARN', async () => {
+      const arn = await tableArn()
+      const pk = freshPk('arn-then-name')
+
+      const { first, replay } = await sendTwice(pk, arn, TABLE)
+
+      expect(first.ConsumedCapacity).toEqual(reported('TOTAL', 'WriteCapacityUnits', arn))
+      expect(replay.ConsumedCapacity).toEqual(reported('TOTAL', 'ReadCapacityUnits', TABLE))
+      expect(await counter(pk)).toBe('1')
+    })
+
+    it('accepts a replay that names the table by its ARN after the first request used its name', async () => {
+      const arn = await tableArn()
+      const pk = freshPk('name-then-arn')
+
+      const { first, replay } = await sendTwice(pk, TABLE, arn)
+
+      expect(first.ConsumedCapacity).toEqual(reported('TOTAL', 'WriteCapacityUnits', TABLE))
+      expect(replay.ConsumedCapacity).toEqual(reported('TOTAL', 'ReadCapacityUnits', arn))
+      expect(await counter(pk)).toBe('1')
+    })
   })
 })

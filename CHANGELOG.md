@@ -168,6 +168,21 @@ refuses a write when the attribute or the item is missing, where the expression
 `ExpressionAttributeNames` and `ExpressionAttributeValues`, the name is the one
 reported. Verified against real AWS in eu-west-2 and us-west-2.
 
+A `ClientRequestToken` sent again with something about the request changed has
+51 more tests, for TransactWriteItems and ExecuteTransaction. Changing
+`ReturnConsumedCapacity` between `INDEXES`, `TOTAL` and off is refused with
+`IdempotentParameterMismatchException` in every direction; only `NONE` and an
+absent setting are interchangeable, and the same holds for
+`ReturnItemCollectionMetrics`. A refusal leaves the token as it was: the first
+request sent a third time is still a replay. A number spelt another way (`1`,
+`1.0`, `1e0`), as a parameter, an `ExpressionAttributeValues` operand or a
+literal in the statement, is the same request, and so is a statement that
+differs only in spacing or keyword case; a different number is not. A table
+named by its ARN in one request and by its name in the other is a replay, and
+the replay's `ConsumedCapacity` spells `TableName` the way the replay did. An
+exact replay on a table with indexes reports a read of the table and no index
+lines. Verified against real AWS in eu-west-2 and us-west-2.
+
 ## 2026-11-22 (3.11.0)
 
 UpdateItem now caps the finished item at exactly 409,600 bytes, key included,

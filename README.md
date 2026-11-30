@@ -704,9 +704,9 @@ tests/
     streams/                # basic
     tableArn/               # controlPlane, dataPlane
     tags/                   # basic
-    transactions/           # concurrency, consumedCapacity, transactGet,
-                            # transactWrite, transactWriteIndexKeys,
-                            # updateMissingItem
+    transactions/           # clientRequestToken, concurrency, consumedCapacity,
+                            # transactGet, transactWrite,
+                            # transactWriteIndexKeys, updateMissingItem
     ttl/                    # basic
     updateTable/            # gsi
     vectorSearch/           # consumedCapacity, lifecycle, partiql, search,
