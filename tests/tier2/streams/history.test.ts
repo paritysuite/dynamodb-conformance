@@ -198,6 +198,8 @@ async function expectNotFound(fn: () => Promise<unknown>, message: string): Prom
 
 describe('DynamoDB Streams - a stream disabled and enabled again', { tags: ['streams', 'control-plane'] }, () => {
   let supported = true
+  /** What building the history threw, if it was anything but an unsupported fault. */
+  let buildError: unknown
   let tableName: string
   /** The stream the table was created with, disabled by the time the tests run. */
   let firstArn: string
@@ -257,11 +259,12 @@ describe('DynamoDB Streams - a stream disabled and enabled again', { tags: ['str
       await put(SECOND_KEY)
     } catch (e: unknown) {
       // Only an unsupported fault skips, as in basic.test.ts. Any other error
-      // is an answer to a request real DynamoDB accepts, and fails the tests.
+      // is an answer to a request real DynamoDB accepts. A hook that throws
+      // leaves its tests unrun, so the error is kept and each test fails on it.
       if (isUnsupportedFault(e)) {
         supported = false
       } else {
-        throw e
+        buildError = e
       }
     }
   }, 180_000)
@@ -270,7 +273,10 @@ describe('DynamoDB Streams - a stream disabled and enabled again', { tags: ['str
     if (tableName) await deleteTable(tableName).catch(() => {})
   })
 
-  beforeEach(({ skip }) => { if (!supported) skip() })
+  beforeEach(({ skip }) => {
+    if (!supported) skip()
+    if (buildError) throw buildError
+  })
 
   // ── The table ────────────────────────────────────────────────────────
 
