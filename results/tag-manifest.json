@@ -506,6 +506,27 @@
         "data-plane",
         "gsi",
         "lsi"
+      ],
+      "Query - index ties broken by one table key attribute": [
+        "query",
+        "data-plane",
+        "gsi",
+        "lsi"
+      ],
+      "Query - index ties broken by both table key attributes": [
+        "query",
+        "data-plane",
+        "gsi"
+      ],
+      "Query - index ties on a table with no sort key": [
+        "query",
+        "data-plane",
+        "gsi"
+      ],
+      "Query - index ties broken by a Number or Binary table key": [
+        "query",
+        "data-plane",
+        "gsi"
       ]
     },
     "tests/tier1/query/keyConditionParens.test.ts": {
@@ -683,6 +704,14 @@
         "scan",
         "data-plane",
         "gsi"
+      ]
+    },
+    "tests/tier1/scan/indexTieOrder.test.ts": {
+      "Scan - order of rows tied on an index key": [
+        "scan",
+        "data-plane",
+        "gsi",
+        "lsi"
       ]
     },
     "tests/tier1/scan/lsi.test.ts": {

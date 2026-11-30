@@ -227,6 +227,19 @@ key schema is never reached; and a request naming tables of two accounts is
 refused as such. ListStreams does not take a table ARN. Verified against real
 AWS in eu-west-2 and us-west-2.
 
+The order of rows tied on an index key has 36 more tests. Rows tied on an
+index's own key are told apart by the table key attributes the index key does
+not hold. Where one is left out, the ties come back in the order a Scan walks
+partitions keyed on that attribute's values, not in the order of the values:
+for String, Number and Binary keys, on a global index, a local index and a
+table with no sort key. Where a global index leaves out both, the order is
+fixed but not one the tests can state, so they pin that every such index over
+the same rows agrees. In every case descending is the exact reverse, a paged
+read equals an unpaged one, and a Scan and a PartiQL read of the index agree
+with a Query. PartiQL `ORDER BY` on the index partition key alone reads
+descending whichever direction it names. Verified against real AWS in
+eu-west-2 and us-west-2.
+
 ## 2026-11-22 (3.11.0)
 
 UpdateItem now caps the finished item at exactly 409,600 bytes, key included,

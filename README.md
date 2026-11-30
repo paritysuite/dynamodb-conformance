@@ -680,8 +680,9 @@ tests/
                             # validation
     scan/                   # basic, consumedCapacity, filterExpressionParens,
                             # filterOperandOrder, filterOperators, gsi,
-                            # gsiPagination, lsi, lsiPagination, pagination,
-                            # parallel, projection, select, validation
+                            # gsiPagination, indexTieOrder, lsi, lsiPagination,
+                            # pagination, parallel, projection, select,
+                            # validation
     updateItem/             # basic, concurrency, conditions, consumedCapacity,
                             # expressionHygiene, listIndexes, missingItem,
                             # missingItemIndexed, pathValidation, paths,
