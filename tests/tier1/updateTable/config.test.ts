@@ -15,7 +15,7 @@ import {
 
 // UpdateTable mutations of the configuration parameters, plus the behaviour that
 // matters most: deletion protection actually blocks DeleteTable. Characterised
-// against real AWS in the U2 gap map.
+// against real AWS.
 
 describe('UpdateTable — configuration parameters', { tags: ['update-table', 'control-plane'] }, () => {
   const tablesToCleanup: string[] = []

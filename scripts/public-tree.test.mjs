@@ -69,6 +69,14 @@ describe('the public tree carries no internal scaffolding', () => {
     ).toEqual([])
   })
 
+  it('names no planning unit as the owner of a document', () => {
+    // "Characterised against real AWS in the U2 gap map" passed both rules
+    // above: the id sat mid-sentence, followed by a noun rather than a verb.
+    // Anchored on the planning nouns that follow a unit id, for the same
+    // reason the verb rule is anchored.
+    expect(hits(/\bU\d{1,2}\s+(gap|plan|map|audit|survey|spike|review|notes?|findings|capture)\b/i)).toEqual([])
+  })
+
   it('references no knowledge base or planning document', () => {
     expect(hits(/knowledge-os|~\/kos\/|\bbrainstorms?\/|docs\/plans\//i)).toEqual([])
   })
