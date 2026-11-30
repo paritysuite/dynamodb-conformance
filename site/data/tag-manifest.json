@@ -190,6 +190,10 @@
         "delete-table",
         "control-plane"
       ],
+      "DeleteTable — the table description it answers with": [
+        "delete-table",
+        "control-plane"
+      ],
       "DeleteTable — validation": [
         "delete-table",
         "control-plane",
@@ -916,6 +920,11 @@
         "update-table",
         "control-plane",
         "negative-path"
+      ],
+      "UpdateTable — table class validation": [
+        "update-table",
+        "control-plane",
+        "negative-path"
       ]
     },
     "tests/tier1/updateTable/config.test.ts": {
@@ -1249,6 +1258,16 @@
         "resource-tags",
         "control-plane",
         "negative-path"
+      ],
+      "Tags — CreateTable validation": [
+        "resource-tags",
+        "create-table",
+        "control-plane",
+        "negative-path"
+      ],
+      "Tags — the 50-tag limit and reserved keys": [
+        "resource-tags",
+        "control-plane"
       ]
     },
     "tests/tier2/transactions/clientRequestToken.test.ts": {
@@ -1350,6 +1369,16 @@
         "control-plane"
       ],
       "TTL — validation": [
+        "ttl",
+        "control-plane",
+        "negative-path"
+      ],
+      "TTL — changes to a table with TTL enabled": [
+        "ttl",
+        "control-plane",
+        "negative-path"
+      ],
+      "TTL — refused changes to a table with TTL disabled": [
         "ttl",
         "control-plane",
         "negative-path"
@@ -2255,6 +2284,16 @@
     "tests/tier1/createTable/basic.test.ts": {
       "CreateTable — validation": {
         "rejects a GSI INCLUDE projection without NonKeyAttributes": [
+          "gsi"
+        ]
+      }
+    },
+    "tests/tier1/deleteTable/basic.test.ts": {
+      "DeleteTable — the table description it answers with": {
+        "leaves out the local secondary indexes of a table that has one": [
+          "lsi"
+        ],
+        "leaves out the global secondary indexes, and the table then goes": [
           "gsi"
         ]
       }

@@ -270,6 +270,25 @@ stored entry whether or not `ProjectionExpression` asks for it, and grows again
 when the results carry their vector. Verified against real AWS in eu-west-2
 and us-west-2.
 
+Time to live, tags and table settings have 36 more tests. UpdateTimeToLive
+refuses enabling TTL that is already enabled, disabling it when already
+disabled, disabling it straight after enabling, and any change naming another
+attribute, each with its own message; a 256-character attribute name and a
+specification with a member missing are refused ahead of a table that does not
+exist. TagResource reports 51 entries naming 50 keys as a repeated key, refuses
+a call that would take a table past 50 tags while accepting one that overwrites
+keys it holds, and reports too many tags or an `aws:` key ahead of a table that
+does not exist; CreateTable refuses the same faults in `Tags` and creates
+nothing. CreateTable refuses neither a billing mode nor throughput, a
+`StreamViewType` or `SSEType` outside its enum, `SSEType` `AES256`, and a
+`TableClass` outside its enum, which UpdateTable also refuses, leaving the table
+as it was. DeleteTable's description reports the table as `DELETING` with its
+billing mode, throughput, counts and deletion protection flag, and leaves out
+the key schema, attribute definitions, creation time and every index. The
+existing tag tests now wait out the few seconds after a tag change in which
+DynamoDB answers `LimitExceededException`. Verified against real AWS in
+eu-west-2 and us-west-2.
+
 ## 2026-11-22 (3.11.0)
 
 UpdateItem now caps the finished item at exactly 409,600 bytes, key included,

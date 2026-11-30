@@ -35,6 +35,11 @@ async function createSimpleTable(
   await waitUntilActive(name)
 }
 
+const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/** The whole message, not a part of it. */
+const exactly = (text: string): RegExp => new RegExp(`^${escapeRegExp(text)}$`)
+
 describe('UpdateTable — basic', { tags: ['update-table', 'control-plane'] }, () => {
   const tablesToCleanup: string[] = []
 
@@ -261,5 +266,52 @@ describe('UpdateTable — validation', { tags: ['update-table', 'control-plane',
 
     // Cleanup
     await Promise.all(tablesToCleanup.map(deleteTable))
+  })
+})
+
+// A TableClass that is not one of the two classes. Captured in eu-west-2 and
+// us-west-2, 2026-11-30.
+describe('UpdateTable — table class validation', { tags: ['update-table', 'control-plane', 'negative-path'] }, () => {
+  const INVALID_TABLE_CLASS =
+    'Invalid table-class parameter provided. Please try again with a valid table-class value: ' +
+    '[STANDARD, STANDARD_INFREQUENT_ACCESS].'
+
+  const tablesToCleanup: string[] = []
+
+  afterAll(async () => {
+    await Promise.all(tablesToCleanup.map(deleteTable))
+  })
+
+  const withTableClass = (TableName: string, TableClass: string) => () =>
+    ddb.send(
+      new UpdateTableCommand({
+        TableName,
+        // @ts-expect-error -- testing a TableClass outside the enum
+        TableClass,
+      }),
+    )
+
+  it('rejects a TableClass outside the enum and leaves the table as it was', async () => {
+    const name = uniqueTableName('ut_bad_class')
+    tablesToCleanup.push(name)
+    await createSimpleTable(name, 'PAY_PER_REQUEST')
+
+    await expectDynamoError(withTableClass(name, 'BOGUS'), 'ValidationException', exactly(INVALID_TABLE_CLASS))
+    // The value is matched as written: a valid class in lower case is not one.
+    await expectDynamoError(withTableClass(name, 'standard'), 'ValidationException', exactly(INVALID_TABLE_CLASS))
+
+    const desc = await ddb.send(new DescribeTableCommand({ TableName: name }))
+    expect(desc.Table!.TableStatus).toBe('ACTIVE')
+    // STANDARD may be reported explicitly or by omission.
+    expect(desc.Table!.TableClassSummary?.TableClass ?? 'STANDARD').toBe('STANDARD')
+  })
+
+  // The class is checked before the table is looked for.
+  it('reports a TableClass outside the enum ahead of a table that does not exist', async () => {
+    await expectDynamoError(
+      withTableClass(absentTableName('nonexistent_table'), 'BOGUS'),
+      'ValidationException',
+      exactly(INVALID_TABLE_CLASS),
+    )
   })
 })
