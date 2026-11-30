@@ -724,6 +724,12 @@
         "data-plane",
         "gsi",
         "lsi"
+      ],
+      "Scan — LSI: attributes fetched from the base table": [
+        "scan",
+        "data-plane",
+        "gsi",
+        "lsi"
       ]
     },
     "tests/tier1/scan/lsiPagination.test.ts": {
@@ -1091,6 +1097,10 @@
       "PartiQL - OR reads in one partition: paging": [
         "partiql",
         "data-plane"
+      ],
+      "PartiQL - OR branches that each name a whole key": [
+        "partiql",
+        "data-plane"
       ]
     },
     "tests/tier2/partiql/readCapacity.test.ts": {
@@ -1099,6 +1109,10 @@
         "data-plane"
       ],
       "PartiQL - read capacity of a partition key that cannot be a key": [
+        "partiql",
+        "data-plane"
+      ],
+      "PartiQL - read capacity of OR pairs that each name the sort key": [
         "partiql",
         "data-plane"
       ]

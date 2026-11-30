@@ -9,6 +9,8 @@ import {
   uniqueTableName,
   waitUntilActive,
   deleteTable,
+  expectDynamoError,
+  waitForReadsToSettle,
 } from '../../../src/helpers.js'
 
 declareTables(compositeTableDef)
@@ -37,6 +39,86 @@ async function read(Statement: string, ConsistentRead?: boolean) {
     nextToken: res.NextToken,
     cu: res.ConsumedCapacity?.CapacityUnits,
   }
+}
+
+interface Page { keys: string[]; token: boolean; cu: number | undefined }
+
+const page = (keys: string[], token: boolean, cu: number): Page => ({ keys, token, cu })
+
+/** Follow a statement under a Limit to its end, recording each page's sort keys, token and cost. */
+async function pages(Statement: string, Limit: number, ConsistentRead?: boolean): Promise<Page[]> {
+  const out: Page[] = []
+  let NextToken: string | undefined
+  // More pages than any read here takes, so a token that never ends still stops.
+  for (let i = 0; i < 8; i++) {
+    const res = await ddb.send(new ExecuteStatementCommand({
+      Statement, Limit, ConsistentRead, NextToken, ReturnConsumedCapacity: 'TOTAL',
+    }))
+    out.push({
+      keys: (res.Items ?? []).map((it) => it.sk.S!),
+      token: res.NextToken !== undefined,
+      cu: res.ConsumedCapacity?.CapacityUnits,
+    })
+    NextToken = res.NextToken
+    if (!NextToken) break
+  }
+  return out
+}
+
+// The last two describes read a table of their own: three rows under one
+// partition key, row-1 to row-3 with x set to 1 to 3, and nothing else. What
+// they pin is the cost of reading a whole table, which only holds still on a
+// table nothing else writes to. It is created once, by whichever describe
+// runs first, and deleted when the file is done.
+const OWN = uniqueTableName('pqUnkeyable')
+let ownTable: Promise<void> | undefined
+
+function ownTableReady(): Promise<void> {
+  ownTable ??= (async () => {
+    await ddb.send(new CreateTableCommand({
+      TableName: OWN,
+      BillingMode: 'PAY_PER_REQUEST',
+      AttributeDefinitions: [
+        { AttributeName: 'pk', AttributeType: 'S' },
+        { AttributeName: 'sk', AttributeType: 'S' },
+      ],
+      KeySchema: [
+        { AttributeName: 'pk', KeyType: 'HASH' },
+        { AttributeName: 'sk', KeyType: 'RANGE' },
+      ],
+    }))
+    await waitUntilActive(OWN)
+    for (const n of [1, 2, 3]) {
+      await ddb.send(new PutItemCommand({
+        TableName: OWN,
+        Item: { pk: { S: 'k' }, sk: { S: `row-${n}` }, x: { N: String(n) } },
+      }))
+    }
+    // Half the reads below are eventually consistent and assert the rows.
+    await waitForReadsToSettle({ tableName: OWN, partitionKey: { name: 'pk', value: { S: 'k' } }, expectedCount: 3 })
+  })()
+  ownTable.catch(() => {})
+  return ownTable
+}
+
+afterAll(async () => {
+  if (ownTable) await deleteTable(OWN)
+})
+
+/**
+ * The canary the other PartiQL files run, against the shared table. A read of
+ * this file's own table before it exists can leave PartiQL reporting it missing
+ * for a while after it is created.
+ */
+async function partiqlSupported(): Promise<boolean> {
+  try {
+    await ddb.send(new ExecuteStatementCommand({
+      Statement: `SELECT * FROM "${compositeTableDef.name}" WHERE pk = 'partiql-unkeyable-canary'`,
+    }))
+  } catch (e: unknown) {
+    if (isUnsupportedFault(e) || (e instanceof Error && e.name === 'UnrecognizedClientException')) return false
+  }
+  return true
 }
 
 describe('PartiQL - read capacity of OR and IN on the sort key', { tags: ['partiql', 'data-plane'] }, () => {
@@ -262,7 +344,7 @@ describe('PartiQL - read capacity of OR and IN on the sort key', { tags: ['parti
 // costs more, which is why the test has a table of its own.
 describe('PartiQL - read capacity of a partition key that cannot be a key', { tags: ['partiql', 'data-plane'] }, () => {
   let supported = true
-  const T = uniqueTableName('pqUnkeyable')
+  const T = OWN
   let ready: Promise<void> = Promise.resolve()
 
   const RANGES = [
@@ -272,46 +354,11 @@ describe('PartiQL - read capacity of a partition key that cannot be a key', { ta
   ]
 
   beforeAll(async () => {
-    try {
-      // The canary the other PartiQL files run, against the shared table. A
-      // read of this file's own table before it exists can leave PartiQL
-      // reporting it missing for a while after it is created.
-      await ddb.send(new ExecuteStatementCommand({
-        Statement: `SELECT * FROM "${compositeTableDef.name}" WHERE pk = 'partiql-unkeyable-canary'`,
-      }))
-    } catch (e: unknown) {
-      if (isUnsupportedFault(e) || (e instanceof Error && e.name === 'UnrecognizedClientException')) {
-        supported = false
-        return
-      }
-    }
+    supported = await partiqlSupported()
     // Started here and awaited before each case, so a table that never becomes
     // ACTIVE fails every case as a failed observation instead of skipping them
     // all.
-    ready = (async () => {
-      await ddb.send(new CreateTableCommand({
-        TableName: T,
-        BillingMode: 'PAY_PER_REQUEST',
-        AttributeDefinitions: [
-          { AttributeName: 'pk', AttributeType: 'S' },
-          { AttributeName: 'sk', AttributeType: 'S' },
-        ],
-        KeySchema: [
-          { AttributeName: 'pk', KeyType: 'HASH' },
-          { AttributeName: 'sk', KeyType: 'RANGE' },
-        ],
-      }))
-      await waitUntilActive(T)
-      for (const sk of ['row-1', 'row-2', 'row-3']) {
-        await ddb.send(new PutItemCommand({ TableName: T, Item: { pk: { S: 'k' }, sk: { S: sk } } }))
-      }
-    })()
-    ready.catch(() => {})
-  })
-
-  afterAll(async () => {
-    if (!supported) return
-    await deleteTable(T)
+    if (supported) ready = ownTableReady()
   })
 
   beforeEach(async ({ skip }) => {
@@ -338,5 +385,143 @@ describe('PartiQL - read capacity of a partition key that cannot be a key', { ta
     expect(consistent.keys).toEqual([])
     expect(consistent.nextToken).toBeUndefined()
     expect(consistent.cu).toBe(4)
+  })
+
+  // Captured in eu-west-2 and us-west-2, 2026-11-30, the same on every walk.
+  //
+  // Under a Limit the read pages exactly as a SELECT of the whole table does,
+  // with every page empty: the Limit counts the rows read, not the rows
+  // returned. The table holds three rows, so Limit 1 takes a page for each and
+  // one more to find the end, and a Limit of four or more reaches the end in
+  // one. The first page carries the cost of reaching the rows, and each later
+  // page costs half a unit, or one under ConsistentRead.
+  it.each([
+    { label: 'pk = true beside one closed range', where: `pk = true AND ${RANGES[0]}` },
+    { label: 'pk = true beside three closed ranges', where: `pk = true AND ${RANGES[2]}` },
+    { label: 'pk = true beside a range over the rows', where: `pk = true AND (sk >= 'row-1' AND sk <= 'row-2')` },
+    { label: 'pk = 1 beside one closed range', where: `pk = 1 AND ${RANGES[0]}` },
+  ])('$label pages under a Limit like a read of the whole table, returning nothing', async ({ where }) => {
+    const Statement = `SELECT * FROM "${T}" WHERE ${where}`
+    const empty = (token: boolean, cu: number) => page([], token, cu)
+
+    expect(await pages(Statement, 1)).toEqual([empty(true, 2), empty(true, 0.5), empty(true, 0.5), empty(false, 0.5)])
+    expect(await pages(Statement, 2)).toEqual([empty(true, 2), empty(false, 0.5)])
+    expect(await pages(Statement, 3)).toEqual([empty(true, 2), empty(false, 0.5)])
+    expect(await pages(Statement, 4)).toEqual([empty(false, 2)])
+
+    expect(await pages(Statement, 1, true)).toEqual([empty(true, 4), empty(true, 1), empty(true, 1), empty(false, 1)])
+    expect(await pages(Statement, 2, true)).toEqual([empty(true, 4), empty(false, 1)])
+    expect(await pages(Statement, 4, true)).toEqual([empty(false, 4)])
+  })
+
+  // The read of the whole table those pages are measured against.
+  it('a SELECT of the whole table pages the same way, with the rows on its pages', async () => {
+    const Statement = `SELECT * FROM "${T}"`
+    expect(await pages(Statement, 1, true)).toEqual([
+      page(['row-1'], true, 4), page(['row-2'], true, 1), page(['row-3'], true, 1), page([], false, 1),
+    ])
+    expect(await pages(Statement, 2, true)).toEqual([page(['row-1', 'row-2'], true, 4), page(['row-3'], false, 1)])
+    expect(await pages(Statement, 3, true)).toEqual([page(['row-1', 'row-2', 'row-3'], true, 4), page([], false, 1)])
+    expect(await pages(Statement, 4, true)).toEqual([page(['row-1', 'row-2', 'row-3'], false, 4)])
+  })
+
+  // The same range written with BETWEEN is a key condition DynamoDB checks the
+  // partition key against, and the statement is refused, Limit or no Limit.
+  it.each(['true', '1'])('pk = %s beside a BETWEEN on the sort key is refused', async (literal) => {
+    const Statement = `SELECT * FROM "${T}" WHERE pk = ${literal} AND sk BETWEEN 'row-1' AND 'row-2'`
+    await expectDynamoError(() => ddb.send(new ExecuteStatementCommand({ Statement })), 'ValidationException')
+    await expectDynamoError(() => ddb.send(new ExecuteStatementCommand({ Statement, Limit: 1 })), 'ValidationException')
+  })
+})
+
+// Captured in eu-west-2 and us-west-2, 2026-11-30, the same on every read and
+// every walk.
+//
+// Two or more ANDed pairs that each offer a different sort key value, or a
+// filter instead, are accepted beside the partition key. The read is not
+// confined to that partition's keys: it costs what reading the whole table
+// costs and pages the way that does, returning the rows that pass every pair.
+describe('PartiQL - read capacity of OR pairs that each name the sort key', { tags: ['partiql', 'data-plane'] }, () => {
+  let supported = true
+  const T = OWN
+  let ready: Promise<void> = Promise.resolve()
+
+  beforeAll(async () => {
+    supported = await partiqlSupported()
+    if (supported) ready = ownTableReady()
+  })
+
+  beforeEach(async ({ skip }) => {
+    if (!supported) skip()
+    await ready
+  })
+
+  // row-1 passes the first pair on its sort key and the second on x, and row-2
+  // the other way round. row-3 passes neither.
+  const TWO_ROWS = `pk = 'k' AND (sk = 'row-1' OR x = 2) AND (sk = 'row-2' OR x = 1)`
+  // Only row-3 passes both pairs, each on x.
+  const LAST_ROW = `pk = 'k' AND (sk = 'row-3' OR x = 9) AND (sk = 'row-9' OR x = 3)`
+
+  it('two pairs return the rows that pass both, for 2, or 4 consistently', async () => {
+    const Statement = `SELECT * FROM "${T}" WHERE ${TWO_ROWS}`
+
+    const eventual = await read(Statement)
+    expect(eventual.keys).toEqual(['row-1', 'row-2'])
+    expect(eventual.nextToken).toBeUndefined()
+    expect(eventual.cu).toBe(2)
+
+    const consistent = await read(Statement, true)
+    expect(consistent.keys).toEqual(['row-1', 'row-2'])
+    expect(consistent.nextToken).toBeUndefined()
+    expect(consistent.cu).toBe(4)
+  })
+
+  it('three pairs cost the same as two', async () => {
+    const r = await read(`SELECT * FROM "${T}" WHERE ${TWO_ROWS} AND (sk = 'row-7' OR x < 3)`, true)
+    expect(r.keys).toEqual(['row-1', 'row-2'])
+    expect(r.nextToken).toBeUndefined()
+    expect(r.cu).toBe(4)
+  })
+
+  it('under a Limit each row is returned on the page that reads it', async () => {
+    const Statement = `SELECT * FROM "${T}" WHERE ${TWO_ROWS}`
+    expect(await pages(Statement, 1, true)).toEqual([
+      page(['row-1'], true, 4), page(['row-2'], true, 1), page([], true, 1), page([], false, 1),
+    ])
+    expect(await pages(Statement, 2, true)).toEqual([page(['row-1', 'row-2'], true, 4), page([], false, 1)])
+    expect(await pages(Statement, 4, true)).toEqual([page(['row-1', 'row-2'], false, 4)])
+    expect(await pages(Statement, 1)).toEqual([
+      page(['row-1'], true, 2), page(['row-2'], true, 0.5), page([], true, 0.5), page([], false, 0.5),
+    ])
+  })
+
+  it('a row the read reaches last comes after the empty pages for the rows before it', async () => {
+    const Statement = `SELECT * FROM "${T}" WHERE ${LAST_ROW}`
+    expect(await pages(Statement, 1, true)).toEqual([
+      page([], true, 4), page([], true, 1), page(['row-3'], true, 1), page([], false, 1),
+    ])
+    expect(await pages(Statement, 2, true)).toEqual([page([], true, 4), page(['row-3'], false, 1)])
+    expect(await pages(Statement, 3, true)).toEqual([page(['row-3'], true, 4), page([], false, 1)])
+  })
+
+  // The partition key condition does not make this a read of one partition as
+  // far as ORDER BY is concerned either.
+  it('ORDER BY the sort key is refused', async () => {
+    await expectDynamoError(
+      () => ddb.send(new ExecuteStatementCommand({ Statement: `SELECT * FROM "${T}" WHERE ${TWO_ROWS} ORDER BY sk DESC` })),
+      'ValidationException',
+    )
+  })
+
+  // One pair on its own, or two that offer the same sort key value, is refused
+  // rather than read.
+  it.each([
+    ['a single pair', `pk = 'k' AND (sk = 'row-1' OR x = 2)`],
+    ['two pairs on the same sort key value', `pk = 'k' AND (sk = 'row-1' OR x = 2) AND (sk = 'row-1' OR x = 3)`],
+  ])('%s is refused', async (_label, where) => {
+    await expectDynamoError(
+      () => ddb.send(new ExecuteStatementCommand({ Statement: `SELECT * FROM "${T}" WHERE ${where}` })),
+      'ValidationException',
+    )
   })
 })

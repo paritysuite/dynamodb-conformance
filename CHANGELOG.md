@@ -289,6 +289,25 @@ existing tag tests now wait out the few seconds after a tag change in which
 DynamoDB answers `LimitExceededException`. Verified against real AWS in
 eu-west-2 and us-west-2.
 
+PartiQL reads and local index reads have 144 more tests. A partition key that
+cannot be a key, such as `pk = true`, beside closed ranges is read as the whole
+table, paging under a `Limit` exactly as `SELECT *` does with the rows removed,
+and is refused beside a `BETWEEN` on the sort key. OR branches that each name a
+whole key return their rows in partition key order whatever order the branches
+are written in, at half a unit for each key, found or not; ANDed pairs of OR
+conditions on the sort key read the whole table. An unquoted word as a key, or
+nested as a value, in an INSERT literal is refused and nothing is stored, while
+`true`, `false` and `null` are values at any depth in either case. `SELECT a, a`
+is refused, comparing paths by their last step, as is a path beside its own
+prefix. On a KEYS_ONLY global index, an unprojected attribute filtered inside
+an OR branch returns the other branch's rows first and refuses the next page.
+A Query of a KEYS_ONLY local index refuses a filter on an unprojected attribute
+however it is asked; a read that fetches from the base table is billed for
+every item it fetches and ends its page on the fetched item that crosses 1 MB,
+and a Scan of the index does the same, sees the fetched value when its filter
+names one and an absent attribute when it fetches nothing. Verified against
+real AWS in eu-west-2 and us-west-2.
+
 ## 2026-11-22 (3.11.0)
 
 UpdateItem now caps the finished item at exactly 409,600 bytes, key included,

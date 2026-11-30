@@ -15,6 +15,7 @@ import {
   uniqueTableName,
   waitUntilActive,
   deleteTable,
+  expectDynamoError,
 } from '../../../src/helpers.js'
 
 declareTables(compositeIndexedTableDef)
@@ -136,6 +137,18 @@ describe('ConsumedCapacity — an index read is billed on what the index holds',
     payload: { S: 'x'.repeat(bytes - FIXED_BYTES) },
   }))
 
+  // A second partition for the page-size cases at the end: 16 items of 77,824
+  // bytes, 19 blocks each. Thirteen come to 1,011,712 bytes, 36,864 short of
+  // 1 MB, and fourteen to 1,089,536, 40,960 past it. They carry no `gpk`, so
+  // neither GSI holds them. They do carry `lsk`, which puts their keys in
+  // `lsi-keys` and a full copy of each in `lsi-all`. Fixed bytes: pk 2 + 3,
+  // sk 2 + 3, lsk 3 + 3, and 7 for the name of the payload.
+  const BIG_BYTES = 77_824
+  const bigItems = Array.from({ length: 16 }, (_, i) => {
+    const k = `k${String(i + 1).padStart(2, '0')}`
+    return { pk: { S: 'big' }, sk: { S: k }, lsk: { S: k }, payload: { S: 'x'.repeat(BIG_BYTES - 23) } }
+  })
+
   beforeAll(async () => {
     await ddb.send(
       new CreateTableCommand({
@@ -184,7 +197,7 @@ describe('ConsumedCapacity — an index read is billed on what the index holds',
       }),
     )
     await waitUntilActive(tableName)
-    for (const Item of items) await ddb.send(new PutItemCommand({ TableName: tableName, Item }))
+    for (const Item of [...items, ...bigItems]) await ddb.send(new PutItemCommand({ TableName: tableName, Item }))
   })
 
   afterAll(async () => {
@@ -217,16 +230,17 @@ describe('ConsumedCapacity — an index read is billed on what the index holds',
   // A GSI is written after the table, and any read that is not strongly
   // consistent may reach a replica the writes have not reached yet. Either way
   // the read is billed for what it found, so it is repeated until it returns
-  // all three items and the figure is taken from that response.
-  async function settled(read: () => Promise<QueryCommandOutput>): Promise<QueryCommandOutput> {
+  // all three items, or the `count` a Limit or a filter leaves it, and the
+  // figure is taken from that response.
+  async function settled(read: () => Promise<QueryCommandOutput>, count = 3): Promise<QueryCommandOutput> {
     const deadline = Date.now() + 30_000
     for (;;) {
       const res = await read()
-      if (res.Count === 3) return res
+      if (res.Count === count) return res
       if (Date.now() >= deadline) {
         throw new IndeterminateError(
           'read-settle-timeout',
-          `Timeout waiting for a read of ${tableName} to return its three items; the last one returned ${res.Count}`,
+          `Timeout waiting for a read of ${tableName} to return ${count} items; the last one returned ${res.Count}`,
         )
       }
       await new Promise((r) => setTimeout(r, 250))
@@ -362,5 +376,120 @@ describe('ConsumedCapacity — an index read is billed on what the index holds',
       Table: { CapacityUnits: 1 },
       LocalSecondaryIndexes: { 'lsi-keys': { CapacityUnits: 1 } },
     })
+  })
+
+  // The rest of this describe was measured in eu-west-2 and us-west-2
+  // (2026-11-30), with the same answer on every read.
+  const lsiKeys = (extra: Partial<QueryCommandInput> = {}) => byPartition({ IndexName: 'lsi-keys', ...extra })
+  const capacity = (total: number, table: number, index: number) => ({
+    TableName: tableName,
+    CapacityUnits: total,
+    Table: { CapacityUnits: table },
+    LocalSecondaryIndexes: { 'lsi-keys': { CapacityUnits: index } },
+  })
+
+  // The fetch is of the whole item, whichever of its attributes was named:
+  // `gpk` is two bytes and costs what `payload` costs.
+  it('naming one small unprojected attribute on a KEYS_ONLY LSI fetches, and bills, the whole of each item', async () => {
+    const res = await lsiKeys({ ConsistentRead: true, ProjectionExpression: 'gpk' })
+    expect(res.Items).toEqual(items.map(({ gpk }) => ({ gpk })))
+    expect(res.ConsumedCapacity).toEqual(capacity(7, 6, 1))
+  })
+
+  it('Limit 2 on a fetching KEYS_ONLY LSI read bills the two items it fetched', { timeout: 60_000 }, async () => {
+    const strong = await lsiKeys({ ConsistentRead: true, ProjectionExpression: 'payload', Limit: 2 })
+    expect(strong.Items).toEqual(items.slice(0, 2).map(({ payload }) => ({ payload })))
+    expect(strong.LastEvaluatedKey).toEqual({ pk: { S: 'idx' }, sk: { S: '1' }, lsk: { S: '1' } })
+    // One block and two blocks from the table, and the one block of the index.
+    expect(strong.ConsumedCapacity).toEqual(capacity(4, 3, 1))
+
+    const eventual = await settled(() => lsiKeys({ ProjectionExpression: 'payload', Limit: 2 }), 2)
+    expect(eventual.ConsumedCapacity).toEqual(capacity(2, 1.5, 0.5))
+  })
+
+  // A Query filters on what the index holds, and does not fetch an attribute
+  // in order to filter on it, even when the same request fetches that
+  // attribute to return it.
+  it.each([
+    ['with nothing else asked for', {}],
+    ['with the attribute projected', { ProjectionExpression: 'payload' }],
+    ['with Select ALL_ATTRIBUTES', { Select: 'ALL_ATTRIBUTES' }],
+    ['with Select COUNT', { Select: 'COUNT' }],
+  ] as const)('a FilterExpression on an unprojected attribute of a KEYS_ONLY LSI is refused %s', async (_label, extra) => {
+    await expectDynamoError(
+      () => lsiKeys({
+        ...extra,
+        ConsistentRead: true,
+        FilterExpression: 'size(payload) > :n',
+        ExpressionAttributeValues: { ':p': { S: 'idx' }, ':n': { N: '2000' } },
+      }),
+      'ValidationException',
+    )
+  })
+
+  // A filter on a table key is one the index can answer. It runs after the
+  // fetch: all three items are read and billed, and two are returned.
+  it('a filter the index can answer does not reduce what a fetching read is billed', { timeout: 60_000 }, async () => {
+    const filter = {
+      FilterExpression: 'sk > :z',
+      ExpressionAttributeValues: { ':p': { S: 'idx' }, ':z': { S: '0' } },
+    }
+    const strong = await lsiKeys({ ...filter, ConsistentRead: true, ProjectionExpression: 'payload' })
+    expect(strong.Count).toBe(2)
+    expect(strong.ScannedCount).toBe(3)
+    expect(strong.Items).toEqual(items.slice(1).map(({ payload }) => ({ payload })))
+    expect(strong.ConsumedCapacity).toEqual(capacity(7, 6, 1))
+
+    const all = await lsiKeys({ ...filter, ConsistentRead: true, Select: 'ALL_ATTRIBUTES' })
+    expect(all.Items).toEqual(items.slice(1))
+    expect(all.ConsumedCapacity).toEqual(capacity(7, 6, 1))
+
+    const total = await lsiKeys({ ...filter, ConsistentRead: true, ProjectionExpression: 'payload', ReturnConsumedCapacity: 'TOTAL' })
+    expect(total.ConsumedCapacity).toEqual({ TableName: tableName, CapacityUnits: 7 })
+
+    const eventual = await settled(() => lsiKeys({ ...filter, ProjectionExpression: 'payload' }), 2)
+    expect(eventual.ScannedCount).toBe(3)
+    expect(eventual.ConsumedCapacity).toEqual(capacity(3.5, 3, 0.5))
+
+    // The same filter with nothing to fetch stays in the index.
+    const unfetched = await lsiKeys({ ...filter, ConsistentRead: true })
+    expect(unfetched.Count).toBe(2)
+    expect(unfetched.ConsumedCapacity).toEqual(capacity(1, 0, 1))
+  })
+
+  // The 1 MB a page may hold is counted in what the read fetched, not in the
+  // index entries it walked. The sixteen entries of the second partition are a
+  // few hundred bytes of index; the items behind them are 1.2 MB.
+  const bigPartition = (extra: Partial<QueryCommandInput> = {}) =>
+    query({
+      IndexName: 'lsi-keys',
+      ConsistentRead: true,
+      KeyConditionExpression: 'pk = :p',
+      ExpressionAttributeValues: { ':p': { S: 'big' } },
+      ...extra,
+    })
+
+  it('a KEYS_ONLY LSI read that fetches nothing returns sixteen large items on one page', async () => {
+    const res = await bigPartition()
+    expect(res.Items).toEqual(bigItems.map(({ pk, sk, lsk }) => ({ pk, sk, lsk })))
+    expect(res.LastEvaluatedKey).toBeUndefined()
+    expect(res.ConsumedCapacity).toEqual(capacity(1, 0, 1))
+  })
+
+  it.each([
+    ['ProjectionExpression', { ProjectionExpression: 'payload' }],
+    ['Select ALL_ATTRIBUTES', { Select: 'ALL_ATTRIBUTES' }],
+  ] as const)('the same read fetching through %s ends its page on the item that crosses 1 MB', { timeout: 60_000 }, async (_label, extra) => {
+    const first = await bigPartition(extra)
+    expect(first.Count).toBe(14)
+    expect(first.ScannedCount).toBe(14)
+    expect(first.LastEvaluatedKey).toEqual({ pk: { S: 'big' }, sk: { S: 'k14' }, lsk: { S: 'k14' } })
+    // Fourteen items of 19 blocks each from the table, and one block of index.
+    expect(first.ConsumedCapacity).toEqual(capacity(267, 266, 1))
+
+    const second = await bigPartition({ ...extra, ExclusiveStartKey: first.LastEvaluatedKey })
+    expect(second.Count).toBe(2)
+    expect(second.LastEvaluatedKey).toBeUndefined()
+    expect(second.ConsumedCapacity).toEqual(capacity(39, 38, 1))
   })
 })
