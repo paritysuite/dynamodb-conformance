@@ -814,6 +814,14 @@
         "data-plane"
       ]
     },
+    "tests/tier1/updateItem/missingItemIndexed.test.ts": {
+      "UpdateItem — an update that stores nothing, on a table with secondary indexes": [
+        "update-item",
+        "data-plane",
+        "gsi",
+        "lsi"
+      ]
+    },
     "tests/tier1/updateItem/pathValidation.test.ts": {
       "UpdateItem — overlapping document paths": [
         "update-item",
@@ -1207,6 +1215,17 @@
         "negative-path",
         "gsi",
         "lsi"
+      ]
+    },
+    "tests/tier2/transactions/updateMissingItem.test.ts": {
+      "TransactWriteItems — Update on a key that holds no item": [
+        "transactions",
+        "data-plane"
+      ],
+      "TransactWriteItems — Update with a DELETE operand that is not a set": [
+        "transactions",
+        "data-plane",
+        "negative-path"
       ]
     },
     "tests/tier2/ttl/basic.test.ts": {
@@ -1702,6 +1721,13 @@
         "delete-item",
         "legacy",
         "data-plane"
+      ],
+      "Legacy API — Expected against a missing attribute": [
+        "put-item",
+        "update-item",
+        "delete-item",
+        "legacy",
+        "data-plane"
       ]
     },
     "tests/tier3/legacy-api/queryFilter.test.ts": {
@@ -2062,6 +2088,11 @@
         "negative-path"
       ],
       "UpdateItem — member errors beside a missing Key": [
+        "update-item",
+        "data-plane",
+        "negative-path"
+      ],
+      "UpdateItem — malformed placeholder keys": [
         "update-item",
         "data-plane",
         "negative-path"

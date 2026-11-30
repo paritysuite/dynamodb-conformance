@@ -684,7 +684,8 @@ tests/
                             # parallel, projection, select, validation
     updateItem/             # basic, concurrency, conditions, consumedCapacity,
                             # expressionHygiene, listIndexes, missingItem,
-                            # pathValidation, paths, validation
+                            # missingItemIndexed, pathValidation, paths,
+                            # validation
     updateTable/            # basic, config
   tier2/
     account/                # limits
@@ -704,7 +705,8 @@ tests/
     tableArn/               # controlPlane, dataPlane
     tags/                   # basic
     transactions/           # concurrency, consumedCapacity, transactGet,
-                            # transactWrite, transactWriteIndexKeys
+                            # transactWrite, transactWriteIndexKeys,
+                            # updateMissingItem
     ttl/                    # basic
     updateTable/            # gsi
     vectorSearch/           # consumedCapacity, lifecycle, partiql, search,

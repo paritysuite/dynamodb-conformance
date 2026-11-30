@@ -153,6 +153,21 @@ them beside the export and Kinesis files, because a restore of a three-item
 table has taken up to 14 minutes on real AWS. The on-demand describe that
 restores carries the `slow` tag.
 
+An update that has nothing to store has 21 more tests. A TransactWriteItems
+`Update` with only `REMOVE` or `DELETE` on a key that holds no item commits and
+creates nothing, as UpdateItem does, and creates the item once `SET` or `ADD`
+has a value to store. `DELETE` with an operand that is not a set is refused
+whatever the attribute holds, with the operand's type named; inside a
+transaction that is a top-level `ValidationException` and not a cancellation,
+where a set of another member type cancels the transaction. On a table with
+secondary indexes an UpdateItem that stores nothing is billed 1 unit on the
+table and nothing on any index, and still reports `ItemCollectionMetrics` for
+the partition under `SIZE`. The legacy `Expected` comparator `NOT_CONTAINS`
+refuses a write when the attribute or the item is missing, where the expression
+`NOT contains()` lets the same write through. With one malformed key in each of
+`ExpressionAttributeNames` and `ExpressionAttributeValues`, the name is the one
+reported. Verified against real AWS in eu-west-2 and us-west-2.
+
 ## 2026-11-22 (3.11.0)
 
 UpdateItem now caps the finished item at exactly 409,600 bytes, key included,
