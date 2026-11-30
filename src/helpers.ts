@@ -950,10 +950,11 @@ export const itemSizeCompositeTableDef: TestTableDef = {
 // key `pk`, which is two bytes, so nothing in the suite could separate the key
 // name's contribution to a figure from the key value's.
 //
-// UpdateItem is where that matters: it excludes the key attributes from the size
-// it measures against the 400KB gate, names included, so lengthening the name
-// buys back exactly the headroom that lengthening the value does. A def with a
-// 16-byte key name makes the two halves comparable at one keystroke.
+// UpdateItem is where that matters: it counts the key attributes, names
+// included, in the finished item it measures against the 400KB gate, so
+// lengthening the name costs exactly the headroom that lengthening the value
+// does. A def with a 16-byte key name makes the two halves comparable at one
+// keystroke.
 export const longKeyNameTableDef: TestTableDef = {
   name: uniqueTableName('longKeyName'),
   hashKey: { name: 'partitionKeyName', type: 'S' },

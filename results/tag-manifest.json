@@ -1938,7 +1938,27 @@
         "update-item",
         "data-plane"
       ],
+      "Item size limit by surface — UpdateItem sizes the finished item for every statement shape": [
+        "update-item",
+        "data-plane"
+      ],
       "Item size limit by surface — UpdateItem sizes what its SET clauses write": [
+        "update-item",
+        "data-plane"
+      ],
+      "Item size limit by surface — UpdateItem sizes a SET target by the names in its path": [
+        "update-item",
+        "data-plane"
+      ],
+      "Item size limit by surface — UpdateItem sizes a SET value as it is given": [
+        "update-item",
+        "data-plane"
+      ],
+      "Item size limit by surface — UpdateItem sizes its ADD clauses, and not REMOVE or DELETE": [
+        "update-item",
+        "data-plane"
+      ],
+      "Item size limit by surface — UpdateItem on an item already at the cap": [
         "update-item",
         "data-plane"
       ],
@@ -2343,6 +2363,16 @@
           "legacy"
         ],
         "Query refuses a duplicate in a key value, a filter value, ExclusiveStartKey and QueryFilter bare, with no wrapper": [
+          "legacy"
+        ]
+      }
+    },
+    "tests/tier3/limits/nestingDepth.test.ts": {
+      "Nesting depth — 32-level document limit": {
+        "accepts an AttributeUpdates PUT of a value nested 31 levels": [
+          "legacy"
+        ],
+        "rejects an AttributeUpdates PUT of a value nested 32 levels": [
           "legacy"
         ]
       }

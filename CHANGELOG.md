@@ -240,6 +240,22 @@ with a Query. PartiQL `ORDER BY` on the index partition key alone reads
 descending whichever direction it names. Verified against real AWS in
 eu-west-2 and us-west-2.
 
+UpdateItem's size limit has 43 more tests in `limits/itemSizeBySurface`, from
+a fresh measurement in eu-west-2 and us-west-2. Two limits apply, each 409,600
+bytes, with one refusal for both. The finished item, key included, may not pass
+it, and no clause, function, path or value type carries a charge of its own:
+19 statement shapes, from two SET clauses to an `ADD` on a set and a SET
+through list index 3, each finish at exactly 409,600. The statement may not
+pass it either, summed over its SET and `ADD` clauses: every attribute name in
+the target path, with aliases resolved and list indexes free, plus each value
+operand as given, so arithmetic and `ADD` count the number given rather than
+the result. `REMOVE` and `DELETE` clauses count nothing, and a statement that
+does not grow an item already at the cap is accepted. `limits/nestingDepth`
+has five more: a 33-level value used only in a condition is refused, an
+`AttributeUpdates` PUT is refused at 32 levels and accepted at 31, and a SET,
+directly or through `if_not_exists`, that would store a 32-level value is
+refused.
+
 ## 2026-11-22 (3.11.0)
 
 UpdateItem now caps the finished item at exactly 409,600 bytes, key included,

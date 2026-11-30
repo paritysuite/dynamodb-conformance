@@ -270,35 +270,77 @@ describe('Item size limit by surface — TransactWriteItems', { tags: ['transact
 // UpdateItem answers to two limits, and refuses whichever it breaks with the
 // update wording:
 //
-//   finished item                                        <= 409600
-//   sum over SET clauses of (target name + value given)  <= 409600
+//   finished item                                                   <= 409600
+//   sum over SET and ADD clauses of (target path names + values given)  <= 409600
 //
 // The first is the cap every surface above applies: the item as stored, key and
-// untouched attributes included.
+// untouched attributes included. It does not move with the statement's shape: a
+// second clause, a REMOVE, an ADD, a DELETE, a function, a document path or the
+// value's type adds nothing of its own.
 //
-// The second sizes what the statement's SET clauses would write if each value
-// landed. It counts each target's attribute name, with any alias resolved, plus
-// the value operand it is given, once for every use. It does not count the key,
-// an operand path, a placeholder's name, or a value used only in the condition.
-// So a statement can be refused while the item it would leave stays tiny, which
-// is what `SET c = if_not_exists(c, :v)` on an item already holding `c` shows.
-// It is checked before the ConditionExpression (see the last describe).
+// The second sizes what the statement's SET and ADD clauses are given. For each
+// clause it counts every attribute name in the target path, with any alias
+// resolved and a list index free, plus each value operand, once for every use.
+// A value is counted as it is given rather than as it lands: the list handed to
+// list_append with its own three bytes, the number added rather than the sum.
+// It does not count the key, an operand path or the value read through it, a
+// placeholder's name, a REMOVE or DELETE clause, or a value used only in the
+// condition. So a statement can be refused while the item it would leave stays
+// tiny, which is what `SET c = if_not_exists(c, :v)` on an item already holding
+// `c` shows. It is checked before the ConditionExpression (see the last
+// describe).
 //
 // Measured against eu-west-2 on 2026-11-21 by bisection, with every accepted
 // item read back. Until the week before, UpdateItem sized the statement
 // differently: the key was left out of the figure and every clause carried a
 // fixed charge, so at a short key the ceiling sat below 409,600. The
 // 2026-11-21 ground-truth sweep found every region that answered storing the
-// writes that rule refused.
+// writes that rule refused. Measured again in eu-west-2 and us-west-2 on
+// 2026-11-30, by bisection at a one-byte and at a 100-byte key, across the
+// statement shapes the describes below name: both regions gave the same figure
+// for every shape.
 
 /** A list's own bytes over its elements', as the 2026-10-09 capture measured. */
 const listBytes = (...elements: number[]) => 3 + elements.length + elements.reduce((a, b) => a + b, 0)
+
+/**
+ * A value's bytes, documents and sets included. `attributeValueBytes` stops at
+ * S, N and B. The rest were measured through the PutItem gate in eu-west-2 and
+ * us-west-2 on 2026-11-30: BOOL and NULL cost 1, a string set costs its
+ * elements and nothing more, a list costs 3 plus 1 for each element, and a map
+ * 3 plus 1 and the entry's name for each entry.
+ */
+function documentBytes(value: AttributeValue): number {
+  if (value.BOOL !== undefined || value.NULL !== undefined) return 1
+  if (value.SS !== undefined) return value.SS.reduce((total, element) => total + utf8Bytes(element), 0)
+  if (value.L !== undefined) return value.L.reduce((total, element) => total + 1 + documentBytes(element), 3)
+  if (value.M !== undefined) {
+    return Object.entries(value.M).reduce((total, [name, entry]) => total + utf8Bytes(name) + 1 + documentBytes(entry), 3)
+  }
+  return attributeValueBytes(value)
+}
+
+/** An item's size with document and set attributes counted. */
+const documentItemBytes = (item: Record<string, AttributeValue>) =>
+  Object.entries(item).reduce((total, [name, value]) => total + utf8Bytes(name) + documentBytes(value), 0)
+
+/** An item with its string sets in a fixed order, which a read does not promise. */
+const withSortedSets = (item: Record<string, AttributeValue>): Record<string, AttributeValue> =>
+  Object.fromEntries(
+    Object.entries(item).map(([name, value]) => [name, value.SS !== undefined ? { SS: [...value.SS].sort() } : value]),
+  )
+
+const readItem = async (k: Record<string, AttributeValue>): Promise<Record<string, AttributeValue>> => {
+  const got = await ddb.send(new GetItemCommand({ TableName: TABLE, Key: { ...k }, ConsistentRead: true }))
+  expect(got.Item).toBeDefined()
+  return got.Item as Record<string, AttributeValue>
+}
 
 const updateItem = (
   table: string,
   k: Record<string, AttributeValue>,
   expression: string,
-  values: Record<string, AttributeValue>,
+  values?: Record<string, AttributeValue>,
   names?: Record<string, string>,
 ) => ddb.send(new UpdateItemCommand({
   TableName: table,
@@ -429,39 +471,105 @@ describe('Item size limit by surface — UpdateItem sizes the finished item', { 
 })
 
 // no negative-path: acceptance-mixed (asserts accepted and rejected cases)
-describe('Item size limit by surface — UpdateItem sizes what its SET clauses write', { tags: ['update-item', 'data-plane'] }, () => {
-  // Every case leaves the stored item tiny: each target already holds a value,
-  // and `if_not_exists` keeps it. So the finished item never binds and the
-  // limit found is the statement's alone. `limit` is the largest padding
-  // accepted; one byte more is refused.
-  interface Shape {
-    expression: string
+describe('Item size limit by surface — UpdateItem sizes the finished item for every statement shape', { tags: ['update-item', 'data-plane'] }, () => {
+  // Each statement carries `padding` bytes that land in the item. Whatever else
+  // the statement holds, the padding that brings the stored item to exactly
+  // 409,600 is accepted and one byte more is refused: nothing is added for a
+  // second clause, a REMOVE, an ADD, a DELETE, a function, a document path or
+  // the value's type, and a target that already holds a value is sized as one
+  // that does not. Measured in eu-west-2 and us-west-2 on 2026-11-30 by
+  // bisection, at a one-byte and at a 100-byte key.
+  interface Grown {
+    title: string
     seed: Record<string, AttributeValue>
+    expression: string
     values: (padding: number) => Record<string, AttributeValue>
-    names?: Record<string, string>
-    limit: number
-    at?: (id: string) => Record<string, AttributeValue>
   }
 
-  let n = 0
-  async function statementLimitIs(shape: Shape): Promise<void> {
-    n += 1
-    const at = shape.at ?? ((id: string) => ({ pk: { S: id } }))
-    const accepted = at(`W${n}`)
-    const refused = at(`X${n}`)
-    keysToClean.push(accepted, refused)
+  const z = { S: 'z' }
+  const pad = (padding: number): AttributeValue => ({ S: asciiOfBytes(padding) })
+  const padded = (extra: Record<string, AttributeValue> = {}) =>
+    (padding: number) => ({ ':pad': pad(padding), ...extra })
+  const fourElements = { L: [{ S: 'a' }, { S: 'b' }, { S: 'c' }, { S: 'd' }] }
+
+  const shapes: Grown[] = [
+    { title: 'two SET clauses', seed: {}, expression: 'SET b = :pad, e = :one', values: padded({ ':one': z }) },
+    { title: 'a SET onto an attribute already present', seed: { b: z }, expression: 'SET b = :pad', values: padded() },
+    { title: 'if_not_exists onto an absent attribute', seed: {}, expression: 'SET b = if_not_exists(b, :pad)', values: padded() },
+    { title: 'a SET beside a REMOVE', seed: { w: { S: 'present' } }, expression: 'SET b = :pad REMOVE w', values: padded() },
+    { title: 'a SET beside an ADD to a number', seed: { n: { N: '0' } }, expression: 'SET b = :pad ADD n :one', values: padded({ ':one': { N: '1' } }) },
+    { title: 'a SET beside an ADD to a set', seed: { s: { SS: ['a'] } }, expression: 'SET b = :pad ADD s :more', values: padded({ ':more': { SS: ['bcdefghijk'] } }) },
+    { title: 'a SET beside a DELETE from a set', seed: { s: { SS: ['a', 'bcdefghijk'] } }, expression: 'SET b = :pad DELETE s :gone', values: padded({ ':gone': { SS: ['bcdefghijk'] } }) },
+    { title: 'a SET beside arithmetic', seed: { n: { N: '0' } }, expression: 'SET b = :pad, n = n + :one', values: padded({ ':one': { N: '1' } }) },
+    { title: 'a SET beside if_not_exists', seed: { f: z }, expression: 'SET b = :pad, f = if_not_exists(f, :one)', values: padded({ ':one': z }) },
+    { title: 'a SET beside list_append', seed: { l: { L: [z] } }, expression: 'SET b = :pad, l = list_append(l, :more)', values: padded({ ':more': { L: [z] } }) },
+    { title: 'a SET beside a SET through a nested path', seed: { m: { M: { x: z } } }, expression: 'SET b = :pad, m.x = :one', values: padded({ ':one': z }) },
+    { title: 'a SET of a binary value', seed: {}, expression: 'SET b = :pad', values: (padding) => ({ ':pad': { B: new Uint8Array(padding) } }) },
+    { title: 'a SET of a list value', seed: {}, expression: 'SET b = :pad', values: (padding) => ({ ':pad': { L: [pad(padding)] } }) },
+    { title: 'a SET of a map value', seed: {}, expression: 'SET b = :pad', values: (padding) => ({ ':pad': { M: { k: pad(padding) } } }) },
+    { title: 'a SET of a string set value', seed: {}, expression: 'SET b = :pad', values: (padding) => ({ ':pad': { SS: [asciiOfBytes(padding)] } }) },
+    { title: 'a SET beside BOOL and NULL values', seed: {}, expression: 'SET b = :pad, t = :true, u = :null', values: padded({ ':true': { BOOL: true }, ':null': { NULL: true } }) },
+    { title: 'a SET through list index 3', seed: { l: fourElements }, expression: 'SET l[3] = :pad', values: padded() },
+    { title: 'a SET through a list index past the end', seed: { l: { L: [z] } }, expression: 'SET l[3] = :pad', values: padded() },
+    { title: 'a list_append of a padded element', seed: { l: { L: [z] } }, expression: 'SET l = list_append(l, :pad)', values: (padding) => ({ ':pad': { L: [pad(padding)] } }) },
+  ]
+
+  it.each(shapes)('caps $title at exactly 409,600', async (shape) => {
+    const id = shapes.indexOf(shape)
+    const accepted = key(`grown-${id}-a`)
+    const refused = key(`grown-${id}-r`)
     const send = async (k: Record<string, AttributeValue>, padding: number) => {
       await ddb.send(new PutItemCommand({ TableName: TABLE, Item: { ...k, ...shape.seed } }))
-      await updateItem(TABLE, k, shape.expression, shape.values(padding), shape.names)
+      await updateItem(TABLE, k, shape.expression, shape.values(padding))
     }
 
-    await send(accepted, shape.limit)
-    const stored = await ddb.send(new GetItemCommand({ TableName: TABLE, Key: { ...accepted }, ConsistentRead: true }))
-    expect(stored.Item).toEqual({ ...accepted, ...shape.seed })
+    // One byte of padding shows what the rest of the finished item weighs.
+    await send(accepted, 1)
+    const padding = MAX_ITEM_BYTES - (documentItemBytes(await readItem(accepted)) - 1)
 
-    await expectDynamoError(() => send(refused, shape.limit + 1), 'ValidationException', UPDATE_WORDING)
+    await send(accepted, padding)
+    expect(documentItemBytes(await readItem(accepted))).toBe(MAX_ITEM_BYTES)
+
+    await expectDynamoError(() => send(refused, padding + 1), 'ValidationException', UPDATE_WORDING)
+    expect(withSortedSets(await readItem(refused))).toEqual({ ...refused, ...shape.seed })
+  })
+})
+
+// Every statement-limit case leaves the stored item small: the padded target
+// already holds a value, and `if_not_exists` keeps it. So the finished item
+// never binds and the limit found is the statement's alone. `limit` is the
+// largest padding accepted; one byte more is refused. `after` is what the
+// accepted statement leaves beside the key, where that is not the seed.
+interface Shape {
+  expression: string
+  seed: Record<string, AttributeValue>
+  values: (padding: number) => Record<string, AttributeValue>
+  names?: Record<string, string>
+  limit: number
+  at?: (id: string) => Record<string, AttributeValue>
+  after?: Record<string, AttributeValue>
+}
+
+let statementShapes = 0
+async function statementLimitIs(shape: Shape): Promise<void> {
+  statementShapes += 1
+  const at = shape.at ?? ((id: string) => ({ pk: { S: id } }))
+  const accepted = at(`W${statementShapes}`)
+  const refused = at(`X${statementShapes}`)
+  keysToClean.push(accepted, refused)
+  const send = async (k: Record<string, AttributeValue>, padding: number) => {
+    await ddb.send(new PutItemCommand({ TableName: TABLE, Item: { ...k, ...shape.seed } }))
+    await updateItem(TABLE, k, shape.expression, shape.values(padding), shape.names)
   }
 
+  await send(accepted, shape.limit)
+  expect(withSortedSets(await readItem(accepted))).toEqual({ ...accepted, ...(shape.after ?? shape.seed) })
+
+  await expectDynamoError(() => send(refused, shape.limit + 1), 'ValidationException', UPDATE_WORDING)
+}
+
+// no negative-path: acceptance-mixed (asserts accepted and rejected cases)
+describe('Item size limit by surface — UpdateItem sizes what its SET clauses write', { tags: ['update-item', 'data-plane'] }, () => {
   const x = { S: 'x' }
   const pad = (padding: number) => ({ S: asciiOfBytes(padding) })
 
@@ -529,6 +637,323 @@ describe('Item size limit by surface — UpdateItem sizes what its SET clauses w
       ExpressionAttributeValues: { ':s': x, ':v': pad(MAX_ITEM_BYTES + 100) },
     }))
     expect(await storedBytes(k)).toBe(itemBytes({ ...k, c: x, b: x }))
+  })
+})
+
+// The padded clause in the three describes below is always
+// `SET c = if_not_exists(c, :v)` on an item holding `c`, which costs the name
+// `c` and the padding. What stands beside it, or in place of its target or its
+// value, moves the limit by exactly what the statement's size counts for it.
+// Measured in eu-west-2 and us-west-2 on 2026-11-30 by bisection.
+const PADDED = 'SET c = if_not_exists(c, :v)'
+const held = { S: 'x' }
+const padOf = (padding: number): AttributeValue => ({ S: asciiOfBytes(padding) })
+const thousand = { S: 'w'.repeat(1_000) }
+const twentyByteNumber = { N: '12345678901234567890123456789012345678' }
+
+// no negative-path: acceptance-mixed (asserts accepted and rejected cases)
+describe('Item size limit by surface — UpdateItem sizes a SET target by the names in its path', { tags: ['update-item', 'data-plane'] }, () => {
+  const nested = (top: string, leaf: string) => ({
+    expression: `SET ${top}.${leaf} = if_not_exists(${top}.${leaf}, :v)`,
+    seed: { [top]: { M: { [leaf]: held } } },
+    values: (p: number) => ({ ':v': padOf(p) }),
+    limit: MAX_ITEM_BYTES - utf8Bytes(top) - utf8Bytes(leaf),
+  })
+
+  it('counts every attribute name in a nested path', async () => {
+    await statementLimitIs(nested('mmmmmmmmmm', 'x'))
+    await statementLimitIs(nested('m', 'xxxxxxxxxx'))
+  })
+
+  it('counts each level of a deeper path', async () => {
+    await statementLimitIs({
+      expression: 'SET m.y.x = if_not_exists(m.y.x, :v)',
+      seed: { m: { M: { y: { M: { x: held } } } } },
+      values: (p) => ({ ':v': padOf(p) }),
+      limit: MAX_ITEM_BYTES - 3,
+    })
+  })
+
+  it('counts the attributes the aliases in a path name, not the aliases', async () => {
+    await statementLimitIs({
+      expression: 'SET #aaaaaaaaaa.#bbbbbbbbbb = if_not_exists(#aaaaaaaaaa.#bbbbbbbbbb, :v)',
+      names: { '#aaaaaaaaaa': 'm', '#bbbbbbbbbb': 'x' },
+      seed: { m: { M: { x: held } } },
+      values: (p) => ({ ':v': padOf(p) }),
+      limit: MAX_ITEM_BYTES - utf8Bytes('m') - utf8Bytes('x'),
+    })
+  })
+
+  it('does not count a list index', async () => {
+    await statementLimitIs({
+      expression: 'SET l[3] = if_not_exists(l[3], :v)',
+      seed: { l: { L: [held, held, held, held] } },
+      values: (p) => ({ ':v': padOf(p) }),
+      limit: MAX_ITEM_BYTES - utf8Bytes('l'),
+    })
+    await statementLimitIs({
+      expression: 'SET m.l[0] = if_not_exists(m.l[0], :v)',
+      seed: { m: { M: { l: { L: [held] } } } },
+      values: (p) => ({ ':v': padOf(p) }),
+      limit: MAX_ITEM_BYTES - utf8Bytes('m') - utf8Bytes('l'),
+    })
+  })
+
+  // Both second clauses overwrite 1,000 bytes with 1,000 bytes, so the item
+  // stays where it was and only the statement's size moves.
+  it('counts a nested SET and an indexed SET as a second clause', async () => {
+    await statementLimitIs({
+      expression: `${PADDED}, m.x = :w`,
+      seed: { c: held, m: { M: { x: padOf(1_000) } } },
+      values: (p) => ({ ':v': padOf(p), ':w': thousand }),
+      limit: MAX_ITEM_BYTES - utf8Bytes('c') - utf8Bytes('m') - utf8Bytes('x') - 1_000,
+      after: { c: held, m: { M: { x: thousand } } },
+    })
+    await statementLimitIs({
+      expression: `${PADDED}, l[3] = :w`,
+      seed: { c: held, l: { L: [held, held, held, padOf(1_000)] } },
+      values: (p) => ({ ':v': padOf(p), ':w': thousand }),
+      limit: MAX_ITEM_BYTES - utf8Bytes('c') - utf8Bytes('l') - 1_000,
+      after: { c: held, l: { L: [held, held, held, thousand] } },
+    })
+  })
+})
+
+// no negative-path: acceptance-mixed (asserts accepted and rejected cases)
+describe('Item size limit by surface — UpdateItem sizes a SET value as it is given', { tags: ['update-item', 'data-plane'] }, () => {
+  const valueOf = (build: (p: number) => AttributeValue) => ({
+    expression: PADDED,
+    seed: { c: held },
+    values: (p: number) => ({ ':v': build(p) }),
+    // The value's bytes over its padding, taken from an empty build.
+    limit: MAX_ITEM_BYTES - utf8Bytes('c') - documentBytes(build(0)),
+  })
+
+  it('counts a list value and a map value with their own bytes', async () => {
+    await statementLimitIs(valueOf((p) => ({ L: [padOf(p)] })))
+    await statementLimitIs(valueOf((p) => ({ M: { k: padOf(p) } })))
+  })
+
+  it('counts a binary value and a string set value by their bytes', async () => {
+    await statementLimitIs(valueOf((p) => ({ B: new Uint8Array(p) })))
+    await statementLimitIs({
+      expression: PADDED,
+      seed: { c: held },
+      values: (p) => ({ ':v': { SS: [asciiOfBytes(p)] } }),
+      limit: MAX_ITEM_BYTES - utf8Bytes('c'),
+    })
+  })
+
+  it('counts a BOOL value and a NULL value as one byte each', async () => {
+    for (const flag of [{ BOOL: true }, { NULL: true }] as AttributeValue[]) {
+      await statementLimitIs({
+        expression: `${PADDED}, d = if_not_exists(d, :t)`,
+        seed: { c: held, d: held },
+        values: (p) => ({ ':v': padOf(p), ':t': flag }),
+        limit: MAX_ITEM_BYTES - utf8Bytes('c') - utf8Bytes('d') - 1,
+      })
+    }
+  })
+
+  it('counts the number given to arithmetic, not the result', async () => {
+    // 0 plus a 20-byte number, then a 20-byte number plus 0: the sum is the
+    // same 20 bytes both times, and only the first statement is charged them.
+    await statementLimitIs({
+      expression: `${PADDED}, n = n + :n`,
+      seed: { c: held, n: { N: '0' } },
+      values: (p) => ({ ':v': padOf(p), ':n': twentyByteNumber }),
+      limit: MAX_ITEM_BYTES - utf8Bytes('c') - utf8Bytes('n') - 20,
+      after: { c: held, n: twentyByteNumber },
+    })
+    await statementLimitIs({
+      expression: `${PADDED}, n = n + :n`,
+      seed: { c: held, n: twentyByteNumber },
+      values: (p) => ({ ':v': padOf(p), ':n': { N: '0' } }),
+      limit: MAX_ITEM_BYTES - utf8Bytes('c') - utf8Bytes('n') - 1,
+    })
+  })
+
+  it('counts the lists given to list_append, each with its own three bytes', async () => {
+    const big = { L: [thousand] }
+    const half = { L: [padOf(500)] }
+    await statementLimitIs({
+      expression: `${PADDED}, l = list_append(l, :big)`,
+      seed: { c: held, l: { L: [held] } },
+      values: (p) => ({ ':v': padOf(p), ':big': big }),
+      limit: MAX_ITEM_BYTES - utf8Bytes('c') - utf8Bytes('l') - listBytes(1_000),
+      after: { c: held, l: { L: [held, thousand] } },
+    })
+    await statementLimitIs({
+      expression: `${PADDED}, l = list_append(:big, :half)`,
+      seed: { c: held, l: { L: [held] } },
+      values: (p) => ({ ':v': padOf(p), ':big': big, ':half': half }),
+      limit: MAX_ITEM_BYTES - utf8Bytes('c') - utf8Bytes('l') - listBytes(1_000) - listBytes(500),
+      after: { c: held, l: { L: [thousand, padOf(500)] } },
+    })
+  })
+
+  it('does not count a value copied from another attribute', async () => {
+    await statementLimitIs({
+      expression: `${PADDED}, d = e`,
+      seed: { c: held, d: padOf(1_000), e: thousand },
+      values: (p) => ({ ':v': padOf(p) }),
+      limit: MAX_ITEM_BYTES - utf8Bytes('c') - utf8Bytes('d'),
+      after: { c: held, d: thousand, e: thousand },
+    })
+  })
+})
+
+// no negative-path: acceptance-mixed (asserts accepted and rejected cases)
+describe('Item size limit by surface — UpdateItem sizes its ADD clauses, and not REMOVE or DELETE', { tags: ['update-item', 'data-plane'] }, () => {
+  const e1000 = 'e'.repeat(1_000)
+
+  it('counts the name and the number given to an ADD, not the result', async () => {
+    await statementLimitIs({
+      expression: `${PADDED} ADD n :n`,
+      seed: { c: held, n: { N: '0' } },
+      values: (p) => ({ ':v': padOf(p), ':n': twentyByteNumber }),
+      limit: MAX_ITEM_BYTES - utf8Bytes('c') - utf8Bytes('n') - 20,
+      after: { c: held, n: twentyByteNumber },
+    })
+    await statementLimitIs({
+      expression: `${PADDED} ADD n :n`,
+      seed: { c: held, n: twentyByteNumber },
+      values: (p) => ({ ':v': padOf(p), ':n': { N: '0' } }),
+      limit: MAX_ITEM_BYTES - utf8Bytes('c') - utf8Bytes('n') - 1,
+    })
+  })
+
+  it('counts the elements given to an ADD on a set, not the set it leaves', async () => {
+    // An element the set already holds is charged in full, and a new 10-byte
+    // element is charged 10 bytes however large the set it joins.
+    await statementLimitIs({
+      expression: `${PADDED} ADD s :e`,
+      seed: { c: held, s: { SS: [e1000] } },
+      values: (p) => ({ ':v': padOf(p), ':e': { SS: [e1000] } }),
+      limit: MAX_ITEM_BYTES - utf8Bytes('c') - utf8Bytes('s') - 1_000,
+    })
+    await statementLimitIs({
+      expression: `${PADDED} ADD s :e`,
+      seed: { c: held, s: { SS: [e1000] } },
+      values: (p) => ({ ':v': padOf(p), ':e': { SS: ['bcdefghijk'] } }),
+      limit: MAX_ITEM_BYTES - utf8Bytes('c') - utf8Bytes('s') - 10,
+      after: { c: held, s: { SS: ['bcdefghijk', e1000] } },
+    })
+  })
+
+  it('counts the attribute an ADD alias names, not the alias', async () => {
+    await statementLimitIs({
+      expression: `${PADDED} ADD #nnnnnnnnnn :n`,
+      names: { '#nnnnnnnnnn': 'n' },
+      seed: { c: held, n: { N: '0' } },
+      values: (p) => ({ ':v': padOf(p), ':n': twentyByteNumber }),
+      limit: MAX_ITEM_BYTES - utf8Bytes('c') - utf8Bytes('n') - 20,
+      after: { c: held, n: twentyByteNumber },
+    })
+  })
+
+  it('does not count a REMOVE clause', async () => {
+    await statementLimitIs({
+      expression: `${PADDED} REMOVE w`,
+      seed: { c: held, w: thousand },
+      values: (p) => ({ ':v': padOf(p) }),
+      limit: MAX_ITEM_BYTES - utf8Bytes('c'),
+      after: { c: held },
+    })
+    await statementLimitIs({
+      expression: `${PADDED} REMOVE wwwwwwwwww`,
+      seed: { c: held },
+      values: (p) => ({ ':v': padOf(p) }),
+      limit: MAX_ITEM_BYTES - utf8Bytes('c'),
+    })
+  })
+
+  it('does not count a DELETE clause, whether or not it removes anything', async () => {
+    await statementLimitIs({
+      expression: `${PADDED} DELETE s :e`,
+      seed: { c: held, s: { SS: ['a'] } },
+      values: (p) => ({ ':v': padOf(p), ':e': { SS: [e1000] } }),
+      limit: MAX_ITEM_BYTES - utf8Bytes('c'),
+    })
+    await statementLimitIs({
+      expression: `${PADDED} DELETE s :e`,
+      seed: { c: held, s: { SS: ['a', e1000] } },
+      values: (p) => ({ ':v': padOf(p), ':e': { SS: [e1000] } }),
+      limit: MAX_ITEM_BYTES - utf8Bytes('c'),
+      after: { c: held, s: { SS: ['a'] } },
+    })
+  })
+})
+
+// no negative-path: acceptance-mixed (asserts accepted and rejected cases)
+describe('Item size limit by surface — UpdateItem on an item already at the cap', { tags: ['update-item', 'data-plane'] }, () => {
+  // Here the padding is in the stored item and the statement is small. A
+  // statement that leaves a 409,600-byte item no larger is accepted whatever
+  // its clauses, so no clause carries a charge of its own; one that grows the
+  // item is accepted up to the byte. Measured in eu-west-2 and us-west-2 on
+  // 2026-11-30.
+  //
+  // Every write to an item this size consumes 400 write units, and a new
+  // on-demand table throttles a long enough burst of them. So this describe
+  // sits apart from the other one that stores full items, with the
+  // statement-size describes between them.
+  interface Small {
+    title: string
+    seed: Record<string, AttributeValue>
+    expression: string
+    values?: Record<string, AttributeValue>
+  }
+
+  /** `k` and `seed` plus a padding attribute, `bytes` in all. */
+  const itemOf = (k: Record<string, AttributeValue>, seed: Record<string, AttributeValue>, bytes: number) => {
+    const item = { ...k, ...seed, p: { S: asciiOfBytes(bytes - documentItemBytes({ ...k, ...seed }) - utf8Bytes('p')) } }
+    expect(documentItemBytes(item)).toBe(bytes)
+    return item
+  }
+  const put = (item: Record<string, AttributeValue>) => ddb.send(new PutItemCommand({ TableName: TABLE, Item: item }))
+
+  const unchanged: Small[] = [
+    { title: 'a REMOVE of an absent attribute', seed: {}, expression: 'REMOVE ww' },
+    { title: 'an ADD of zero', seed: { n: { N: '0' } }, expression: 'ADD n :zero', values: { ':zero': { N: '0' } } },
+    { title: 'a DELETE of an absent element', seed: { s: { SS: ['a'] } }, expression: 'DELETE s :absent', values: { ':absent': { SS: ['q'] } } },
+    { title: 'arithmetic adding zero', seed: { n: { N: '0' } }, expression: 'SET n = n + :zero', values: { ':zero': { N: '0' } } },
+    { title: 'if_not_exists over a present attribute', seed: { c: { S: 'x' } }, expression: 'SET c = if_not_exists(c, :other)', values: { ':other': { S: 'yyyyy' } } },
+  ]
+
+  it.each(unchanged)('accepts $title on a 409,600-byte item', async (shape) => {
+    const k = key(`full-${unchanged.indexOf(shape)}`)
+    const item = itemOf(k, shape.seed, MAX_ITEM_BYTES)
+    await put(item)
+    await updateItem(TABLE, k, shape.expression, shape.values)
+    expect(await readItem(k)).toEqual(item)
+  })
+
+  // `grows` is what the statement adds to the item: a new number attribute is
+  // its name and the number, a set gains its new element, and 0 becoming 1
+  // gains a byte.
+  const growing: (Small & { grows: number })[] = [
+    { title: 'an ADD of 1 to an absent number', seed: {}, expression: 'ADD n :one', values: { ':one': { N: '1' } }, grows: 3 },
+    { title: 'an ADD of a 10-byte element to a set', seed: { s: { SS: ['a'] } }, expression: 'ADD s :more', values: { ':more': { SS: ['bcdefghijk'] } }, grows: 10 },
+    { title: 'arithmetic taking 0 to 1', seed: { n: { N: '0' } }, expression: 'SET n = n + :one', values: { ':one': { N: '1' } }, grows: 1 },
+  ]
+
+  it.each(growing)('accepts $title up to a finished item of 409,600', async (shape) => {
+    const id = growing.indexOf(shape)
+    const accepted = key(`grow-${id}-a`)
+    const refused = key(`grow-${id}-r`)
+
+    await put(itemOf(accepted, shape.seed, MAX_ITEM_BYTES - shape.grows))
+    await updateItem(TABLE, accepted, shape.expression, shape.values)
+    expect(documentItemBytes(await readItem(accepted))).toBe(MAX_ITEM_BYTES)
+
+    const oneMore = itemOf(refused, shape.seed, MAX_ITEM_BYTES - shape.grows + 1)
+    await put(oneMore)
+    await expectDynamoError(
+      () => updateItem(TABLE, refused, shape.expression, shape.values),
+      'ValidationException',
+      UPDATE_WORDING,
+    )
+    expect(await readItem(refused)).toEqual(oneMore)
   })
 })
 
