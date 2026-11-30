@@ -905,6 +905,12 @@
         "control-plane",
         "cloud-only",
         "slow"
+      ],
+      "Continuous backups — restore to a past time": [
+        "backups",
+        "control-plane",
+        "cloud-only",
+        "slow"
       ]
     },
     "tests/tier2/backups/onDemand.test.ts": {

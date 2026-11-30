@@ -195,6 +195,18 @@ GetShardIterator, each with its own `ResourceNotFoundException` message, and so
 is a shard asked for through the other stream's ARN. Verified against real AWS
 in eu-west-2 and us-west-2.
 
+Point-in-time recovery to a past moment has 10 more tests in
+`backups/continuous`. Straight after enabling, both ends of the restorable
+window report the second PITR was enabled. A `RestoreDateTime` before the
+earliest restorable time, even by half a second, or a minute in the future, is
+`InvalidRestoreTimeException`, and the time is checked before the target table
+name. A restore to a time between two rounds of writes holds the items exactly
+as they were then: the later write is absent, the later delete is undone and
+the later update is not applied. A restore to `EarliestRestorableDateTime`
+holds the items as they were when PITR was enabled. The two restores run side
+by side from one source table, in the integrations run. Verified against real
+AWS in eu-west-2 and us-west-2, one pair of restores in each.
+
 ## 2026-11-22 (3.11.0)
 
 UpdateItem now caps the finished item at exactly 409,600 bytes, key included,
