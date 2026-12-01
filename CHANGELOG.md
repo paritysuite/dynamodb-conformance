@@ -321,6 +321,19 @@ and a path beside its own prefix reports the two paths that overlap. Columns
 in the messages are worked out from the statement as sent. Verified against
 real AWS in eu-west-2 and us-west-2.
 
+`createTable/states` has 7 more tests on what DynamoDB answers while a table
+changes state. CreateTable of a name whose table is still being deleted is
+refused as `Table already exists`. DeleteTable while a throughput change is
+being applied is refused with a message naming the update. PutItem, GetItem and
+Query on a table that is still being created are refused with the bare
+not-found message. After DeleteTable, DescribeTable moves from `DELETING` to not
+found and PutItem from accepted to refused, each in one direction only, and no
+write is accepted once the table can no longer be described. A table created
+with a stream already names it, and DescribeStream reports that stream as
+`ENABLING` with no shards until the table is active. A target that never holds
+a table in the state being asked about skips the test. Verified against real
+AWS in eu-west-2 and us-west-2.
+
 ## 2026-11-22 (3.11.0)
 
 UpdateItem now caps the finished item at exactly 409,600 bytes, key included,

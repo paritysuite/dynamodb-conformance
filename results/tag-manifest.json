@@ -144,6 +144,30 @@
         "update-table",
         "control-plane",
         "negative-path"
+      ],
+      "Table states — deleting a table whose throughput is being updated": [
+        "update-table",
+        "delete-table",
+        "control-plane",
+        "negative-path"
+      ],
+      "Table states — item requests to a table that is being created": [
+        "put-item",
+        "get-item",
+        "query",
+        "data-plane",
+        "negative-path"
+      ],
+      "Table states — item writes to a table that is being deleted": [
+        "put-item",
+        "describe-table",
+        "delete-table",
+        "data-plane"
+      ],
+      "Table states — the stream of a table that is being created": [
+        "streams",
+        "create-table",
+        "control-plane"
       ]
     },
     "tests/tier1/deleteItem/basic.test.ts": {
