@@ -280,3 +280,67 @@ describe('Legacy API — AttributeUpdates (legacy UpdateExpression)', { tags: ['
     await cleanupItems(hashTableDef.name, [{ pk: { S: k } }])
   })
 })
+
+// AttributeUpdates against a key that holds no item follows the same rule as an
+// UpdateExpression: the item is created when an action has a value to store.
+// DELETE has none, with or without a Value, so on its own it creates nothing.
+//
+// Captured on real DynamoDB in eu-west-2 and us-west-2 (2026-11-29).
+describe('Legacy API — AttributeUpdates on a key that holds no item', { tags: ['update-item', 'legacy', 'data-plane'] }, () => {
+  const keys = ['delete', 'delete-value', 'add', 'put'].map((name) => ({ pk: { S: `attrupd-missing-${name}` } }))
+  const [deleted, deletedWithValue, added, put] = keys
+
+  afterAll(async () => {
+    await cleanupItems(hashTableDef.name, keys)
+  })
+
+  const stored = async (Key: (typeof keys)[number]) =>
+    (await ddb.send(new GetItemCommand({ TableName: hashTableDef.name, Key, ConsistentRead: true }))).Item
+
+  // ported from aws-emulator-evaluation-suite: dynamodb/attribute-updates-add-delete-on-absent-item
+  it('DELETE creates nothing, with or without a Value', async () => {
+    const bare = await ddb.send(
+      new UpdateItemCommand({
+        TableName: hashTableDef.name,
+        Key: deleted,
+        AttributeUpdates: { a: { Action: 'DELETE' } },
+        ReturnValues: 'ALL_NEW',
+      }),
+    )
+    expect(bare.Attributes).toBeUndefined()
+    expect(await stored(deleted)).toBeUndefined()
+
+    const withValue = await ddb.send(
+      new UpdateItemCommand({
+        TableName: hashTableDef.name,
+        Key: deletedWithValue,
+        AttributeUpdates: { a: { Action: 'DELETE', Value: { SS: ['x'] } } },
+        ReturnValues: 'ALL_NEW',
+      }),
+    )
+    expect(withValue.Attributes).toBeUndefined()
+    expect(await stored(deletedWithValue)).toBeUndefined()
+  })
+
+  it('ADD and PUT create the item with its key and the value', async () => {
+    const res = await ddb.send(
+      new UpdateItemCommand({
+        TableName: hashTableDef.name,
+        Key: added,
+        AttributeUpdates: { a: { Action: 'ADD', Value: { N: '1' } } },
+        ReturnValues: 'ALL_NEW',
+      }),
+    )
+    expect(res.Attributes).toEqual({ ...added, a: { N: '1' } })
+    expect(await stored(added)).toEqual({ ...added, a: { N: '1' } })
+
+    await ddb.send(
+      new UpdateItemCommand({
+        TableName: hashTableDef.name,
+        Key: put,
+        AttributeUpdates: { a: { Action: 'PUT', Value: { N: '1' } } },
+      }),
+    )
+    expect(await stored(put)).toEqual({ ...put, a: { N: '1' } })
+  })
+})

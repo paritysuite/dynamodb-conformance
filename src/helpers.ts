@@ -538,6 +538,38 @@ function describeExpectedError(name: string, message?: string | RegExp): string 
     : `${name} with a message matching ${String(message)}`
 }
 
+/** One request's outcome in a race: its response, or the error the target answered with. */
+export type RaceOutcome<T> =
+  | { ok: true; value: T }
+  | { ok: false; error: DynamoDBServiceException }
+
+/**
+ * Send requests at the same time and return each one's outcome, in request
+ * order.
+ *
+ * For tests that race writers on one item. Such a test judges the whole set of
+ * outcomes - one winner and the rest refused, say - so nothing can be asserted
+ * until every request has settled, and a refusal is an expected answer rather
+ * than a failure.
+ *
+ * A rejection that src/indeterminate.ts classifies as no answer (an exhausted
+ * throttle, a transport fault) is rethrown unchanged once everything has
+ * settled, so the run records a failed observation instead of a race with the
+ * wrong number of winners. Anything that is not a service error is rethrown
+ * too: it is a bug in the test, not an outcome.
+ */
+export async function raceRequests<T>(
+  requests: readonly (() => Promise<T>)[],
+): Promise<RaceOutcome<T>[]> {
+  const settled = await Promise.allSettled(requests.map((request) => request()))
+  return settled.map((result): RaceOutcome<T> => {
+    if (result.status === 'fulfilled') return { ok: true, value: result.value }
+    const error: unknown = result.reason
+    if (indeterminateFrom(error) || !(error instanceof DynamoDBServiceException)) throw error
+    return { ok: false, error }
+  })
+}
+
 /** Delete a batch of items by key, ignoring errors */
 export async function cleanupItems(
   tableName: string,
@@ -918,10 +950,11 @@ export const itemSizeCompositeTableDef: TestTableDef = {
 // key `pk`, which is two bytes, so nothing in the suite could separate the key
 // name's contribution to a figure from the key value's.
 //
-// UpdateItem is where that matters: it excludes the key attributes from the size
-// it measures against the 400KB gate, names included, so lengthening the name
-// buys back exactly the headroom that lengthening the value does. A def with a
-// 16-byte key name makes the two halves comparable at one keystroke.
+// UpdateItem is where that matters: it counts the key attributes, names
+// included, in the finished item it measures against the 400KB gate, so
+// lengthening the name costs exactly the headroom that lengthening the value
+// does. A def with a 16-byte key name makes the two halves comparable at one
+// keystroke.
 export const longKeyNameTableDef: TestTableDef = {
   name: uniqueTableName('longKeyName'),
   hashKey: { name: 'partitionKeyName', type: 'S' },

@@ -1,12 +1,13 @@
 import {
+  BatchGetItemCommand,
   BatchWriteItemCommand,
   GetItemCommand,
   PutItemCommand,
 } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
-import { declareTables, hashTableDef, compositeTableDef, cleanupItems } from '../../../src/helpers.js'
+import { declareTables, hashTableDef, hashNTableDef, compositeTableDef, cleanupItems } from '../../../src/helpers.js'
 
-declareTables(hashTableDef, compositeTableDef)
+declareTables(hashTableDef, hashNTableDef, compositeTableDef)
 
 describe('BatchWriteItem — basic', { tags: ['batch', 'data-plane'] }, () => {
   afterAll(async () => {
@@ -285,5 +286,39 @@ describe('BatchWriteItem — multiple tables', { tags: ['batch', 'data-plane'] }
     )
     expect(result.UnprocessedItems).toEqual({})
     await cleanupItems(hashTableDef.name, [{ pk: { S: 'bw-unproc' } }])
+  })
+
+  // ported from aws-emulator-evaluation-suite: dynamodb/batch-write-item-aggregate-25-item-limit-spans-every-table-in-the-call
+  it('writes 25 items shared between two tables, the most one request may hold', async () => {
+    // One write more, in either table, and the request is refused.
+    const stringKeys = Array.from({ length: 13 }, (_, i) => ({ pk: { S: `bw-spread-ok-${i}` } }))
+    const numberKeys = Array.from({ length: 12 }, (_, i) => ({ pk: { N: String(7400000 + i) } }))
+
+    try {
+      const result = await ddb.send(
+        new BatchWriteItemCommand({
+          RequestItems: {
+            [hashTableDef.name]: stringKeys.map((Item) => ({ PutRequest: { Item } })),
+            [hashNTableDef.name]: numberKeys.map((Item) => ({ PutRequest: { Item } })),
+          },
+        }),
+      )
+      expect(result.UnprocessedItems).toEqual({})
+
+      const stored = await ddb.send(
+        new BatchGetItemCommand({
+          RequestItems: {
+            [hashTableDef.name]: { Keys: stringKeys, ConsistentRead: true },
+            [hashNTableDef.name]: { Keys: numberKeys, ConsistentRead: true },
+          },
+        }),
+      )
+      expect(stored.UnprocessedKeys).toEqual({})
+      expect(stored.Responses?.[hashTableDef.name]).toHaveLength(13)
+      expect(stored.Responses?.[hashNTableDef.name]).toHaveLength(12)
+    } finally {
+      await cleanupItems(hashTableDef.name, stringKeys)
+      await cleanupItems(hashNTableDef.name, numberKeys)
+    }
   })
 })

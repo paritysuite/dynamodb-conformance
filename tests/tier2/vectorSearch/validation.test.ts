@@ -1,6 +1,7 @@
-import { CreateTableCommand, SearchVectorsCommand, type CreateTableCommandInput } from '@aws-sdk/client-dynamodb'
+import { CreateTableCommand, PutItemCommand, SearchVectorsCommand, type AttributeValue, type CreateTableCommandInput, type SearchVectorsCommandInput } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
 import {
+  absentTableName,
   uniqueTableName,
   deleteTable,
   expectDynamoError,
@@ -10,6 +11,7 @@ import {
   skipUnlessVectorSearch,
   supportsVectorSearch,
   waitForVectorIndexSearchable,
+  waitForVectorSearchable,
 } from '../../../src/vector.js'
 
 // Request-model-layer rejections (the "N validation errors detected" family)
@@ -17,6 +19,11 @@ import {
 // wording live in tests/tier3/error-messages/{vectorIndexes,searchVectors}.test.ts;
 // this file covers the cells whose messages come from the request model, plus
 // the not-found shape, asserted at error-code level.
+//
+// The search-condition cases at the end are the exception: they assert whole
+// messages. Every refusal of a SearchConditionExpression is a
+// ValidationException, so the error name cannot tell one comparator rule from
+// another, and the message is the only thing that can.
 
 function vectorTableInput(name: string): CreateTableCommandInput {
   return {
@@ -65,31 +72,111 @@ describe('CreateTable — vector index request validation', { tags: ['create-tab
   })
 })
 
+// The table the SearchVectors cases share. `vix` is the plain index the
+// request-model cases use. `filters` carries a search schema with one HASH
+// attribute and three INLINE_FILTER attributes, one String and two Number: what
+// a comparator may do depends on which kind of element it lands on and, for a
+// filter attribute, on the attribute's type.
+const tableName = uniqueTableName('vec_sval')
+const S = (value: string): AttributeValue => ({ S: value })
+const N = (value: number): AttributeValue => ({ N: String(value) })
+const vec = (...ns: number[]): AttributeValue[] => ns.map(N)
+const QUERY = vec(1, 0, 0)
+
+function searchTableInput(): CreateTableCommandInput {
+  const input = vectorTableInput(tableName)
+  return {
+    ...input,
+    AttributeDefinitions: [
+      ...input.AttributeDefinitions!,
+      { AttributeName: 'tenant', AttributeType: 'S' },
+      { AttributeName: 'category', AttributeType: 'S' },
+      { AttributeName: 'price', AttributeType: 'N' },
+      { AttributeName: 'rating', AttributeType: 'N' },
+    ],
+    VectorIndexes: [
+      ...input.VectorIndexes!,
+      {
+        IndexName: 'filters',
+        VectorAttribute: { AttributeName: 'embedding' },
+        Dimensions: 3,
+        DistanceFunction: 'COSINE',
+        Projection: { ProjectionType: 'ALL' },
+        SearchSchema: [
+          { AttributeName: 'tenant', SearchSchemaElementType: 'HASH' },
+          { AttributeName: 'category', SearchSchemaElementType: 'INLINE_FILTER' },
+          { AttributeName: 'price', SearchSchemaElementType: 'INLINE_FILTER' },
+          { AttributeName: 'rating', SearchSchemaElementType: 'INLINE_FILTER' },
+        ],
+      },
+    ],
+  }
+}
+
+// pk -> tenant, category, price, rating, embedding. Four items in tenant t1,
+// spread so that each range below keeps some of them and drops others. p5 would
+// pass every one of those ranges and sits in tenant t2, so a result that
+// includes it has ignored the HASH attribute.
+const ITEMS: Record<string, [string, string, number, number, number[]]> = {
+  p1: ['t1', 'c1', 10, 1, [1, 0, 0]],
+  p2: ['t1', 'c1', 20, 2, [0, 1, 0]],
+  p3: ['t1', 'c2', 30, 3, [0, 0, 1]],
+  p4: ['t1', 'c2', 40, 4, [0.6, 0.8, 0]],
+  p5: ['t2', 'c1', 20, 2, [1, 0, 0]],
+}
+
+let created = false
+
+beforeAll(async () => {
+  if (!(await supportsVectorSearch())) return
+  // Registered before the create so a partial setup still gets torn down.
+  created = true
+  await ddb.send(new CreateTableCommand(searchTableInput()))
+  // Searchable, not merely ACTIVE. The not-found cases below assert on "does
+  // not have the specified index", which is also the wording a freshly ACTIVE
+  // index answers while the search endpoint is still catching up, so waiting
+  // on the description alone could pass those cases for the wrong reason.
+  await waitForVectorIndexSearchable({ tableName, indexName: 'vix', searchVector: QUERY })
+  await waitForVectorIndexSearchable({
+    tableName,
+    indexName: 'filters',
+    searchVector: QUERY,
+    searchConditionExpression: 'tenant = :t',
+    expressionAttributeValues: { ':t': S('probe') },
+  })
+  for (const [pk, [tenant, category, price, rating, embedding]] of Object.entries(ITEMS)) {
+    await ddb.send(
+      new PutItemCommand({
+        TableName: tableName,
+        Item: {
+          pk: S(pk),
+          tenant: S(tenant),
+          category: S(category),
+          price: N(price),
+          rating: N(rating),
+          embedding: { L: vec(...embedding) },
+        },
+      }),
+    )
+  }
+  // Positive evidence that the index holds tenant t1 before any case reads a
+  // result as the answer to its condition.
+  await waitForVectorSearchable({
+    tableName,
+    indexName: 'filters',
+    searchVector: QUERY,
+    expectedCount: 4,
+    searchConditionExpression: 'tenant = :t',
+    expressionAttributeValues: { ':t': S('t1') },
+  })
+})
+
+afterAll(async () => {
+  if (created) await deleteTable(tableName)
+})
+
 describe('SearchVectors — request validation', { tags: ['search-vectors', 'data-plane', 'vector', 'negative-path'] }, () => {
   skipUnlessVectorSearch()
-
-  const tableName = uniqueTableName('vec_sval')
-  let created = false
-
-  beforeAll(async () => {
-    if (!(await supportsVectorSearch())) return
-    // Registered before the create so a partial setup still gets torn down.
-    created = true
-    await ddb.send(new CreateTableCommand(vectorTableInput(tableName)))
-    // Searchable, not merely ACTIVE. The not-found case below asserts on "does
-    // not have the specified index", which is also the wording a freshly ACTIVE
-    // index answers while the search endpoint is still catching up, so waiting
-    // on the description alone could pass that case for the wrong reason.
-    await waitForVectorIndexSearchable({
-      tableName,
-      indexName: 'vix',
-      searchVector: [{ N: '1' }, { N: '0' }, { N: '0' }],
-    })
-  })
-
-  afterAll(async () => {
-    if (created) await deleteTable(tableName)
-  })
 
   it('rejects TopK of 0 at the request model layer', async () => {
     await expectDynamoError(
@@ -123,4 +210,177 @@ describe('SearchVectors — request validation', { tags: ['search-vectors', 'dat
     )
   })
 
+})
+
+/** A condition and the values its placeholders name. */
+type Condition = [expression: string, values: Record<string, AttributeValue>]
+
+/**
+ * A search of the `filters` index under a condition. It returns the input, not
+ * the command, so that only the tests themselves send SearchVectors.
+ */
+function filtered([expression, values]: Condition, over: Partial<SearchVectorsCommandInput> = {}): SearchVectorsCommandInput {
+  return {
+    TableName: tableName,
+    IndexName: 'filters',
+    SearchVector: QUERY,
+    TopK: 10,
+    SearchConditionExpression: expression,
+    ExpressionAttributeValues: values,
+    ...over,
+  }
+}
+
+/** The whole of a message, where expectDynamoError would otherwise match a fragment of it. */
+const exactly = (message: string) => new RegExp(`^${message.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`)
+
+// The three comparator rules, in the order real DynamoDB checks them (eu-west-2
+// and us-west-2, 2026-11-30, identical in both and on repeats):
+//
+// 1. The HASH attribute has to appear in the expression. If it does not, that is
+//    the answer, whatever the rest of the expression compares.
+// 2. The HASH attribute takes = and nothing else. A range operator on it is this
+//    fault even beside a valid equality on the same attribute.
+// 3. An INLINE_FILTER attribute takes a range operator only if it is a Number.
+//    The message names the first offending operator in the order the expression
+//    is written.
+//
+// Whether the table and the index exist is settled before any of the three.
+describe('SearchVectors — search condition comparators', { tags: ['search-vectors', 'data-plane', 'vector', 'negative-path'] }, () => {
+  skipUnlessVectorSearch()
+
+  const HASH_MISSING = 'SearchConditionExpression must have all HASH attributes in configured SearchSchema'
+  const HASH_NOT_EQUALITY =
+    'SearchConditionExpression must use = on the HASH attribute, not inside OR or NOT; HASH attribute: tenant'
+  const numberOnly = (operator: string) =>
+    `SearchConditionExpression allows this operator only on Number (N) attributes; operator: ${operator}, attribute: category, attribute type: S`
+
+  const refuses = (condition: Condition, message: string) =>
+    expectDynamoError(() => ddb.send(new SearchVectorsCommand(filtered(condition))), 'ValidationException', exactly(message))
+
+  it('refuses a condition that leaves out the HASH attribute, whatever else it compares', async () => {
+    const conditions: Condition[] = [
+      ['category < :c', { ':c': S('c2') }],
+      [':c < category', { ':c': S('c2') }],
+      ['category = :c', { ':c': S('c2') }],
+      ['price > :lo AND rating < :hi', { ':lo': N(15), ':hi': N(4) }],
+      ['rating < :hi AND price > :lo', { ':lo': N(15), ':hi': N(4) }],
+    ]
+    for (const condition of conditions) await refuses(condition, HASH_MISSING)
+  })
+
+  it('refuses a range comparison on the HASH attribute written value-first', async () => {
+    await refuses([':t < tenant', { ':t': S('t1') }], HASH_NOT_EQUALITY)
+  })
+
+  it('refuses = and a range operator together on the HASH attribute, in either order', async () => {
+    const values = { ':t': S('t1'), ':u': S('t2') }
+    await refuses(['tenant = :t AND tenant < :u', values], HASH_NOT_EQUALITY)
+    await refuses(['tenant < :u AND tenant = :t', values], HASH_NOT_EQUALITY)
+  })
+
+  it('reports a range on the HASH attribute before one on a String filter attribute, in either order', async () => {
+    const values = { ':t': S('t1'), ':c': S('c2') }
+    await refuses(['tenant < :t AND category < :c', values], HASH_NOT_EQUALITY)
+    await refuses(['category < :c AND tenant < :t', values], HASH_NOT_EQUALITY)
+  })
+
+  // The operator in the message is the one written, not the one the comparison
+  // amounts to once the operands are put the usual way round.
+  it('names the operator as written when a String filter attribute is compared value-first', async () => {
+    await refuses(['tenant = :t AND :c < category', { ':t': S('t1'), ':c': S('c2') }], numberOnly('<'))
+  })
+
+  it('names the first range operator written when a String filter attribute takes two', async () => {
+    const values = { ':t': S('t1'), ':c': S('c2'), ':d': S('c0') }
+    await refuses(['tenant = :t AND category < :c AND category > :d', values], numberOnly('<'))
+    await refuses(['tenant = :t AND category > :d AND category < :c', values], numberOnly('>'))
+  })
+
+  it('refuses a range operator on a String filter attribute that also has an equality, in either order', async () => {
+    const values = { ':t': S('t1'), ':c': S('c2'), ':d': S('c9') }
+    await refuses(['tenant = :t AND category = :c AND category < :d', values], numberOnly('<'))
+    await refuses(['tenant = :t AND category < :d AND category = :c', values], numberOnly('<'))
+  })
+
+  it('refuses a String filter attribute’s range beside a Number one’s, in either order', async () => {
+    const values = { ':t': S('t1'), ':c': S('c2'), ':lo': N(15) }
+    await refuses(['tenant = :t AND category < :c AND price > :lo', values], numberOnly('<'))
+    await refuses(['tenant = :t AND price > :lo AND category < :c', values], numberOnly('<'))
+  })
+
+  // Conditions that each break one of the three rules on the real index. Sent
+  // to a table or an index that is not there, none of them is reached.
+  const BROKEN: Condition[] = [
+    ['category < :c', { ':c': S('c2') }],
+    ['tenant < :t', { ':t': S('t1') }],
+    ['tenant = :t AND tenant < :u', { ':t': S('t1'), ':u': S('t2') }],
+    ['tenant = :t AND category < :c', { ':t': S('t1'), ':c': S('c2') }],
+    [':c < category', { ':c': S('c2') }],
+  ]
+
+  // ported from aws-emulator-evaluation-suite: dynamodb/search-vectors-not-found
+  it('answers that the table is missing before reading the condition', async () => {
+    const absent = { TableName: absentTableName('vec_sval_absent') }
+    const requests = [
+      new SearchVectorsCommand({ ...absent, IndexName: 'filters', SearchVector: QUERY, TopK: 10 }),
+      ...BROKEN.map((condition) => new SearchVectorsCommand(filtered(condition, absent))),
+    ]
+    for (const request of requests) {
+      await expectDynamoError(
+        () => ddb.send(request),
+        'ResourceNotFoundException',
+        exactly('Requested resource not found'),
+      )
+    }
+  })
+
+  it('answers that the index is missing before reading the condition', async () => {
+    for (const condition of BROKEN) {
+      await expectDynamoError(
+        () => ddb.send(new SearchVectorsCommand(filtered(condition, { IndexName: 'no-such-index' }))),
+        'ValidationException',
+        exactly('The table does not have the specified index: no-such-index'),
+      )
+    }
+  })
+})
+
+// The accepted side of the same rules. A Number filter attribute takes range
+// operators freely: two of them, on one attribute or on two, in any order,
+// written either way round, and beside an equality on the same attribute. Every
+// comparison in the expression applies, so the result is what passes all of
+// them within the one tenant.
+describe('SearchVectors — comparisons on Number filter attributes', { tags: ['search-vectors', 'data-plane', 'vector'] }, () => {
+  skipUnlessVectorSearch()
+
+  /** The keys a condition returns, sorted: these cases are about which items pass, not their order. */
+  async function matching(condition: Condition): Promise<string[]> {
+    const res = await ddb.send(new SearchVectorsCommand(filtered(condition)))
+    return (res.SearchResults ?? []).map((r) => r.Item!.pk!.S!).sort()
+  }
+
+  it('applies range comparisons on two Number filter attributes, in any order', async () => {
+    const values = { ':t': S('t1'), ':lo': N(15), ':hi': N(4) }
+    expect(await matching(['tenant = :t AND price > :lo AND rating < :hi', values])).toEqual(['p2', 'p3'])
+    expect(await matching(['tenant = :t AND rating < :hi AND price > :lo', values])).toEqual(['p2', 'p3'])
+    expect(await matching(['price > :lo AND rating < :hi AND tenant = :t', values])).toEqual(['p2', 'p3'])
+  })
+
+  it('applies two range comparisons on one Number filter attribute, in either order', async () => {
+    const values = { ':t': S('t1'), ':lo': N(15), ':hi': N(35) }
+    expect(await matching(['tenant = :t AND price > :lo AND price < :hi', values])).toEqual(['p2', 'p3'])
+    expect(await matching(['tenant = :t AND price < :hi AND price > :lo', values])).toEqual(['p2', 'p3'])
+  })
+
+  it('applies a comparison written value-first as the comparison it states', async () => {
+    expect(await matching(['tenant = :t AND :lo < price', { ':t': S('t1'), ':lo': N(15) }])).toEqual(['p2', 'p3', 'p4'])
+    expect(await matching([':t = tenant AND :p = price', { ':t': S('t1'), ':p': N(20) }])).toEqual(['p2'])
+  })
+
+  it('applies = and a range operator on one Number filter attribute together, in either order', async () => {
+    const values = { ':t': S('t1'), ':p': N(20), ':hi': N(35) }
+    expect(await matching(['tenant = :t AND price = :p AND price < :hi', values])).toEqual(['p2'])
+    expect(await matching(['tenant = :t AND price < :hi AND price = :p', values])).toEqual(['p2'])
+  })
 })

@@ -8,6 +8,7 @@ import {
   compositeNTableDef,
   cleanupItems,
   waitForReadsToSettle,
+  expectDynamoError,
 } from '../../../src/helpers.js'
 
 declareTables(compositeTableDef, compositeNTableDef)
@@ -321,6 +322,194 @@ describe('PartiQL - OR reads in one partition: paging', { tags: ['partiql', 'dat
       // However many pages it takes, the walk has to end.
       expect(pages.at(-1)?.token).toBe(false)
       expect(rowsWalked(pages)).toEqual(expected)
+    })
+  })
+})
+
+// OR branches that each name a whole key, or a range of one partition, and may
+// name different partitions. Captured in eu-west-2 and us-west-2, 2026-11-30,
+// with the same answer on every read and every walk.
+//
+// The rows come back in the order of their partition key values, compared byte
+// by byte, and by sort key inside a partition. That is neither the order the
+// branches are written in nor the order a Scan returns the partitions in. Each
+// key is charged as a read of its own, found or not: half a unit eventually
+// consistent and one unit under ConsistentRead with rows this small.
+describe('PartiQL - OR branches that each name a whole key', { tags: ['partiql', 'data-plane'] }, () => {
+  let supported = true
+  let settled: Promise<unknown> = Promise.resolve()
+
+  // Named so that byte order (0, B, a, z) is not alphabetical order ignoring
+  // case, and is not the order any statement below lists them in.
+  const ZERO = 'or-key-0'
+  const UPPER = 'or-key-B'
+  const LOWER = 'or-key-a'
+  const LAST = 'or-key-z'
+  const ITEMS: Record<string, AttributeValue>[] = [ZERO, UPPER, LOWER, LAST].flatMap(fourRows)
+
+  interface KeyPage { rows: string[]; token: boolean; cu: number | undefined }
+  const keyPage = (rows: string[], token: boolean, cu: number): KeyPage => ({ rows, token, cu })
+
+  /** Walk a statement page by page, recording each page's rows as `pk/sk`, in the order returned. */
+  async function walkKeys(
+    where: string,
+    opts: { Limit?: number; Parameters?: AttributeValue[]; ConsistentRead?: boolean } = {},
+  ): Promise<KeyPage[]> {
+    const pages: KeyPage[] = []
+    let NextToken: string | undefined
+    for (let i = 0; i < MAX_PAGES; i++) {
+      const res = await ddb.send(new ExecuteStatementCommand({
+        Statement: `SELECT * FROM "${T}" WHERE ${where}`, ...opts, NextToken, ReturnConsumedCapacity: 'TOTAL',
+      }))
+      pages.push({
+        rows: (res.Items ?? []).map((it) => `${it.pk.S}/${it.sk.S}`),
+        token: res.NextToken !== undefined,
+        cu: res.ConsumedCapacity?.CapacityUnits,
+      })
+      NextToken = res.NextToken
+      if (!NextToken) break
+    }
+    return pages
+  }
+
+  const key = (pk: string, sk: string) => `(pk = '${pk}' AND sk = '${sk}')`
+  const IN_KEY_ORDER = [`${ZERO}/row-1`, `${UPPER}/row-1`, `${LOWER}/row-1`, `${LAST}/row-1`]
+
+  beforeAll(async () => {
+    try {
+      await ddb.send(new ExecuteStatementCommand({
+        Statement: `SELECT * FROM "${T}" WHERE pk = 'partiql-or-keys-canary'`,
+      }))
+    } catch (e: unknown) {
+      // The same canary the other PartiQL files run: a target signalling the
+      // operation is unimplemented skips rather than failing every case.
+      if (isUnsupportedFault(e) || (e instanceof Error && e.name === 'UnrecognizedClientException')) {
+        supported = false
+        return
+      }
+    }
+    for (const Item of ITEMS) await ddb.send(new PutItemCommand({ TableName: T, Item }))
+    settled = Promise.all([ZERO, UPPER, LOWER, LAST].map((pk) => settle(T, pk, 4)))
+    settled.catch(() => {})
+  })
+
+  beforeEach(async ({ skip }) => {
+    if (!supported) skip()
+    await settled
+  })
+
+  afterAll(async () => {
+    await cleanupItems(T, ITEMS.map(({ pk, sk }) => ({ pk, sk })))
+  })
+
+  describe('in one partition', () => {
+    it.each([
+      ['the lower key first', `${key(LOWER, 'row-1')} OR ${key(LOWER, 'row-2')}`],
+      ['the higher key first', `${key(LOWER, 'row-2')} OR ${key(LOWER, 'row-1')}`],
+    ])('two keys come back in sort key order on one page, written with %s', async (_label, where) => {
+      const rows = [`${LOWER}/row-1`, `${LOWER}/row-2`]
+      expect(await walkKeys(where)).toEqual([keyPage(rows, false, 1)])
+      expect(await walkKeys(where, { ConsistentRead: true })).toEqual([keyPage(rows, false, 2)])
+    })
+
+    it('ORDER BY the sort key DESC reverses them', async () => {
+      expect(await walkKeys(`${key(LOWER, 'row-1')} OR ${key(LOWER, 'row-2')} ORDER BY sk DESC`)).toEqual([
+        keyPage([`${LOWER}/row-2`, `${LOWER}/row-1`], false, 1),
+      ])
+    })
+  })
+
+  describe('across partitions', () => {
+    it.each([
+      ['in one order', [LAST, LOWER, ZERO, UPPER]],
+      ['in another order', [UPPER, LAST, LOWER, ZERO]],
+    ])('four keys come back in partition key order, with the branches %s', async (_label, order) => {
+      const where = order.map((pk) => key(pk, 'row-1')).join(' OR ')
+      expect(await walkKeys(where)).toEqual([keyPage(IN_KEY_ORDER, false, 2)])
+      expect(await walkKeys(where, { ConsistentRead: true })).toEqual([keyPage(IN_KEY_ORDER, false, 4)])
+    })
+
+    it('the same keys given as parameters come back in the same order', async () => {
+      const order = [LAST, LOWER, ZERO, UPPER]
+      expect(await walkKeys(
+        order.map(() => '(pk = ? AND sk = ?)').join(' OR '),
+        { Parameters: order.flatMap((pk) => [{ S: pk }, { S: 'row-1' }]) },
+      )).toEqual([keyPage(IN_KEY_ORDER, false, 2)])
+    })
+
+    it('a partition key IN beside one sort key reads the same keys in the same order', async () => {
+      const where = `pk IN ['${LAST}', '${LOWER}', '${ZERO}', '${UPPER}'] AND sk = 'row-1'`
+      expect(await walkKeys(where)).toEqual([keyPage(IN_KEY_ORDER, false, 2)])
+      expect(await walkKeys(where, { ConsistentRead: true })).toEqual([keyPage(IN_KEY_ORDER, false, 4)])
+    })
+
+    it('a partition key IN beside a sort key IN reads every pair, partition by partition', async () => {
+      const where = `pk IN ['${LAST}', '${ZERO}'] AND sk IN ['row-2', 'row-1']`
+      const rows = [`${ZERO}/row-1`, `${ZERO}/row-2`, `${LAST}/row-1`, `${LAST}/row-2`]
+      expect(await walkKeys(where)).toEqual([keyPage(rows, false, 2)])
+      expect(await walkKeys(where, { ConsistentRead: true })).toEqual([keyPage(rows, false, 4)])
+    })
+
+    it('a key that finds nothing is charged like one that finds a row', async () => {
+      const where = `${key(LAST, 'row-9')} OR ${key(ZERO, 'row-1')}`
+      expect(await walkKeys(where)).toEqual([keyPage([`${ZERO}/row-1`], false, 1)])
+      expect(await walkKeys(where, { ConsistentRead: true })).toEqual([keyPage([`${ZERO}/row-1`], false, 2)])
+    })
+
+    it('two keys that find nothing give one empty page with no token, even under Limit 1', async () => {
+      const where = `${key(LAST, 'row-9')} OR ${key(ZERO, 'row-9')}`
+      expect(await walkKeys(where)).toEqual([keyPage([], false, 1)])
+      expect(await walkKeys(where, { Limit: 1 })).toEqual([keyPage([], false, 1)])
+    })
+
+    it('a range in each of two partitions returns the lower partition key first', async () => {
+      const where = `(pk = '${LAST}' AND sk >= 'row-3') OR (pk = '${ZERO}' AND sk <= 'row-2')`
+      const rows = [`${ZERO}/row-1`, `${ZERO}/row-2`, `${LAST}/row-3`, `${LAST}/row-4`]
+      expect(await walkKeys(where)).toEqual([keyPage(rows, false, 1)])
+      expect(await walkKeys(where, { ConsistentRead: true })).toEqual([keyPage(rows, false, 2)])
+    })
+
+    it('three keys under Limit 1 take a page each in partition key order, the last with no token', async () => {
+      expect(await walkKeys(`${key(LAST, 'row-1')} OR ${key(ZERO, 'row-1')} OR ${key(LOWER, 'row-1')}`, { Limit: 1 })).toEqual([
+        keyPage([`${ZERO}/row-1`], true, 0.5),
+        keyPage([`${LOWER}/row-1`], true, 0.5),
+        keyPage([`${LAST}/row-1`], false, 0.5),
+      ])
+    })
+
+    it('four keys under Limit 3 take a page of three and a page of one', async () => {
+      const where = [LAST, LOWER, ZERO, UPPER].map((pk) => key(pk, 'row-1')).join(' OR ')
+      expect(await walkKeys(where, { Limit: 3 })).toEqual([
+        keyPage(IN_KEY_ORDER.slice(0, 3), true, 1.5),
+        keyPage(IN_KEY_ORDER.slice(3), false, 0.5),
+      ])
+    })
+
+    it('a missing key in the last partition keeps the token for an empty half-unit page', async () => {
+      expect(await walkKeys(`${key(LAST, 'row-9')} OR ${key(ZERO, 'row-1')}`, { Limit: 1 })).toEqual([
+        keyPage([`${ZERO}/row-1`], true, 0.5),
+        keyPage([], false, 0.5),
+      ])
+    })
+
+    // A whole partition beside a single key of another. How many pages a
+    // Limit takes, and what the last one costs, varied between walks, so only
+    // the rows and their order are pinned.
+    it('a whole partition beside one key of another returns the partition first when its key is lower', async () => {
+      const where = `pk = '${ZERO}' OR ${key(LAST, 'row-2')}`
+      const rows = [`${ZERO}/row-1`, `${ZERO}/row-2`, `${ZERO}/row-3`, `${ZERO}/row-4`, `${LAST}/row-2`]
+      expect((await walkKeys(where)).flatMap((p) => p.rows)).toEqual(rows)
+      const pages = await walkKeys(where, { Limit: 2 })
+      expect(pages.at(-1)?.token).toBe(false)
+      expect(pages.flatMap((p) => p.rows)).toEqual(rows)
+    })
+
+    // A sort order across partitions has to name the partition key.
+    it('ORDER BY the sort key alone is refused', async () => {
+      await expectDynamoError(
+        () => walkKeys(`${key(ZERO, 'row-1')} OR ${key(LAST, 'row-1')} ORDER BY sk DESC`),
+        'ValidationException',
+      )
     })
   })
 })

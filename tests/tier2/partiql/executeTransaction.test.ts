@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import {
   ExecuteTransactionCommand,
   ExecuteStatementCommand,
@@ -230,5 +231,255 @@ describe('ExecuteTransaction — PartiQL', { tags: ['partiql', 'data-plane'] }, 
       })),
       'ValidationException',
     )
+  })
+
+  // A ClientRequestToken is tied to the request it was first sent with. Sent
+  // again unchanged, the request is a replay: DynamoDB applies nothing and
+  // answers from what the first one wrote. Sent again with something changed,
+  // it is refused with IdempotentParameterMismatchException.
+  //
+  // These tests settle what counts as a change. ReturnConsumedCapacity does,
+  // although it alters only the response, with one exception: leaving it out
+  // is the same request as sending NONE. Another spelling of the same number,
+  // in a parameter or in the statement text, is the same request, and so is
+  // the same statement with different spacing or keyword case.
+  //
+  // Every case but the two INSERTs adds to a counter seeded at 0, so a replay
+  // leaves it at 1 and a second application would leave it at 2.
+  //
+  // Captured in eu-west-2 and us-west-2, 2026-11-30.
+  describe('ClientRequestToken sent again with a changed request', () => {
+    const TABLE = hashTableDef.name
+    const MISMATCH = /^Specified idempotent token was used with different request parameters within the idempotency window$/
+
+    let attempt = 0
+
+    /** A partition key no earlier case or attempt has written. */
+    function freshPk(label: string): string {
+      const pk = `txn-crt-${label}-${attempt++}`
+      keysToCleanup.push({ pk: { S: pk } })
+      return pk
+    }
+
+    /** A fresh key holding a counter at 0. */
+    async function seededPk(label: string): Promise<string> {
+      const pk = freshPk(label)
+      await ddb.send(new PutItemCommand({ TableName: TABLE, Item: { pk: { S: pk }, n: { N: '0' } } }))
+      return pk
+    }
+
+    async function read(pk: string) {
+      const res = await ddb.send(new GetItemCommand({ TableName: TABLE, Key: { pk: { S: pk } }, ConsistentRead: true }))
+      return res.Item
+    }
+
+    const counter = async (pk: string) => (await read(pk))?.n?.N
+
+    type Setting = 'INDEXES' | 'TOTAL' | 'NONE' | 'absent'
+
+    /** The request member for a setting. 'absent' leaves ReturnConsumedCapacity out of the request. */
+    const capacity = (setting: Setting) => (setting === 'absent' ? {} : { ReturnConsumedCapacity: setting })
+
+    /**
+     * What a response reports under a setting, for one item under 1 KB on a
+     * table with no index: 2 write units for the transactional write, or 2 read
+     * units for the replay that reads it back. INDEXES repeats the figure in a
+     * Table line, and NONE or no setting reports nothing.
+     */
+    function reported(setting: Setting, units: 'WriteCapacityUnits' | 'ReadCapacityUnits') {
+      if (setting === 'TOTAL') return [{ TableName: TABLE, CapacityUnits: 2, [units]: 2 }]
+      if (setting === 'INDEXES') {
+        return [{ TableName: TABLE, CapacityUnits: 2, [units]: 2, Table: { CapacityUnits: 2, [units]: 2 } }]
+      }
+      return undefined
+    }
+
+    it.each<[Setting, Setting]>([
+      ['INDEXES', 'TOTAL'],
+      ['INDEXES', 'NONE'],
+      ['INDEXES', 'absent'],
+      ['TOTAL', 'INDEXES'],
+      ['TOTAL', 'NONE'],
+      ['TOTAL', 'absent'],
+      ['NONE', 'INDEXES'],
+      ['NONE', 'TOTAL'],
+      ['absent', 'INDEXES'],
+      ['absent', 'TOTAL'],
+    ])('refuses a replay whose ReturnConsumedCapacity changes from %s to %s', async (from, to) => {
+      const pk = await seededPk(`rcc-${from}-${to}`)
+      const token = randomUUID()
+      const send = (setting: Setting) =>
+        ddb.send(new ExecuteTransactionCommand({
+          ClientRequestToken: token,
+          ...capacity(setting),
+          TransactStatements: [{ Statement: `UPDATE "${TABLE}" SET n = n + 1 WHERE pk = '${pk}'` }],
+        }))
+
+      const first = await send(from)
+      await expectDynamoError(() => send(to), 'IdempotentParameterMismatchException', MISMATCH)
+      // The refusal leaves the token where it was: the first request, sent
+      // again, is still answered as a replay, in the shape it asked for.
+      const again = await send(from)
+
+      expect(first.ConsumedCapacity).toEqual(reported(from, 'WriteCapacityUnits'))
+      expect(again.ConsumedCapacity).toEqual(reported(from, 'ReadCapacityUnits'))
+      expect(await counter(pk)).toBe('1')
+    })
+
+    it.each<[Setting, Setting]>([
+      ['NONE', 'absent'],
+      ['absent', 'NONE'],
+    ])('accepts a replay whose ReturnConsumedCapacity changes from %s to %s', async (from, to) => {
+      const pk = await seededPk(`rcc-${from}-${to}`)
+      const token = randomUUID()
+      const send = (setting: Setting) =>
+        ddb.send(new ExecuteTransactionCommand({
+          ClientRequestToken: token,
+          ...capacity(setting),
+          TransactStatements: [{ Statement: `UPDATE "${TABLE}" SET n = n + 1 WHERE pk = '${pk}'` }],
+        }))
+
+      const first = await send(from)
+      const replay = await send(to)
+
+      expect(first.ConsumedCapacity).toBeUndefined()
+      expect(replay.ConsumedCapacity).toBeUndefined()
+      expect(await counter(pk)).toBe('1')
+    })
+
+    it.each([
+      ['1', '1.0'],
+      ['1.0', '1'],
+      ['1', '1e0'],
+    ])('accepts a replay whose number parameter is the same number, spelt %s then %s', async (firstSpelling, secondSpelling) => {
+      const pk = await seededPk('parameter')
+      const token = randomUUID()
+      const send = (amount: string) =>
+        ddb.send(new ExecuteTransactionCommand({
+          ClientRequestToken: token,
+          ReturnConsumedCapacity: 'TOTAL',
+          TransactStatements: [{
+            Statement: `UPDATE "${TABLE}" SET n = n + ? WHERE pk = ?`,
+            Parameters: [{ N: amount }, { S: pk }],
+          }],
+        }))
+
+      const first = await send(firstSpelling)
+      const replay = await send(secondSpelling)
+
+      expect(first.ConsumedCapacity).toEqual(reported('TOTAL', 'WriteCapacityUnits'))
+      expect(replay.ConsumedCapacity).toEqual(reported('TOTAL', 'ReadCapacityUnits'))
+      expect(await counter(pk)).toBe('1')
+    })
+
+    it.each([
+      ['1', '1.0'],
+      ['1.0', '1'],
+      ['1', '1e0'],
+    ])('accepts a replay whose number literal is the same number, spelt %s then %s', async (firstSpelling, secondSpelling) => {
+      const pk = await seededPk('literal')
+      const token = randomUUID()
+      const send = (amount: string) =>
+        ddb.send(new ExecuteTransactionCommand({
+          ClientRequestToken: token,
+          ReturnConsumedCapacity: 'TOTAL',
+          TransactStatements: [{ Statement: `UPDATE "${TABLE}" SET n = n + ${amount} WHERE pk = '${pk}'` }],
+        }))
+
+      const first = await send(firstSpelling)
+      const replay = await send(secondSpelling)
+
+      expect(first.ConsumedCapacity).toEqual(reported('TOTAL', 'WriteCapacityUnits'))
+      expect(replay.ConsumedCapacity).toEqual(reported('TOTAL', 'ReadCapacityUnits'))
+      expect(await counter(pk)).toBe('1')
+    })
+
+    it.each([
+      ['number parameter', (amount: string, pk: string) => ({
+        Statement: `UPDATE "${TABLE}" SET n = n + ? WHERE pk = ?`,
+        Parameters: [{ N: amount }, { S: pk }],
+      })],
+      ['number literal', (amount: string, pk: string) => ({
+        Statement: `UPDATE "${TABLE}" SET n = n + ${amount} WHERE pk = '${pk}'`,
+      })],
+    ])('refuses a replay whose %s is a different number', async (_label, statement) => {
+      const pk = await seededPk('number-changed')
+      const token = randomUUID()
+      const send = (amount: string) =>
+        ddb.send(new ExecuteTransactionCommand({ ClientRequestToken: token, TransactStatements: [statement(amount, pk)] }))
+
+      await send('1')
+      await expectDynamoError(() => send('2'), 'IdempotentParameterMismatchException', MISMATCH)
+
+      expect(await counter(pk)).toBe('1')
+    })
+
+    it('accepts a replay whose statement differs only in spacing and keyword case', async () => {
+      const pk = await seededPk('respelt')
+      const token = randomUUID()
+      const send = (Statement: string) =>
+        ddb.send(new ExecuteTransactionCommand({
+          ClientRequestToken: token,
+          ReturnConsumedCapacity: 'TOTAL',
+          TransactStatements: [{ Statement }],
+        }))
+
+      const first = await send(`UPDATE "${TABLE}" SET n = n + 1 WHERE pk = '${pk}'`)
+      const respaced = await send(`UPDATE "${TABLE}"  SET n = n + 1 WHERE pk = '${pk}'`)
+      const lowerCase = await send(`update "${TABLE}" set n = n + 1 where pk = '${pk}'`)
+
+      expect(first.ConsumedCapacity).toEqual(reported('TOTAL', 'WriteCapacityUnits'))
+      expect(respaced.ConsumedCapacity).toEqual(reported('TOTAL', 'ReadCapacityUnits'))
+      expect(lowerCase.ConsumedCapacity).toEqual(reported('TOTAL', 'ReadCapacityUnits'))
+      expect(await counter(pk)).toBe('1')
+    })
+
+    // ported from aws-emulator-evaluation-suite: dynamodb/execute-transaction-client-token-idempotent-mismatch-rejected
+    it('refuses a replay with a different parameter value and leaves the first write in place', async () => {
+      const pk = freshPk('insert-value')
+      const token = randomUUID()
+      const send = (value: string) =>
+        ddb.send(new ExecuteTransactionCommand({
+          ClientRequestToken: token,
+          TransactStatements: [{
+            Statement: `INSERT INTO "${TABLE}" VALUE {'pk': ?, 'val': ?}`,
+            Parameters: [{ S: pk }, { S: value }],
+          }],
+        }))
+
+      await send('v1')
+      // A second INSERT of this key would be cancelled as a duplicate. The
+      // replay is accepted because it does not run.
+      await send('v1')
+      expect(await read(pk)).toEqual({ pk: { S: pk }, val: { S: 'v1' } })
+
+      await expectDynamoError(() => send('v2'), 'IdempotentParameterMismatchException', MISMATCH)
+      expect(await read(pk)).toEqual({ pk: { S: pk }, val: { S: 'v1' } })
+    })
+
+    // ported from aws-emulator-evaluation-suite: dynamodb/execute-transaction-idempotency
+    it('refuses a replay that names a different key and writes nothing under it', async () => {
+      const pk = freshPk('insert-key')
+      const otherPk = freshPk('insert-other-key')
+      const token = randomUUID()
+      const send = (key: string) =>
+        ddb.send(new ExecuteTransactionCommand({
+          ClientRequestToken: token,
+          ReturnConsumedCapacity: 'TOTAL',
+          TransactStatements: [{
+            Statement: `INSERT INTO "${TABLE}" VALUE {'pk': ?, 'v': ?}`,
+            Parameters: [{ S: key }, { N: '1' }],
+          }],
+        }))
+
+      const first = await send(pk)
+      const replay = await send(pk)
+      expect(first.ConsumedCapacity).toEqual(reported('TOTAL', 'WriteCapacityUnits'))
+      expect(replay.ConsumedCapacity).toEqual(reported('TOTAL', 'ReadCapacityUnits'))
+      expect(await read(pk)).toEqual({ pk: { S: pk }, v: { N: '1' } })
+
+      await expectDynamoError(() => send(otherPk), 'IdempotentParameterMismatchException', MISMATCH)
+      expect(await read(otherPk)).toBeUndefined()
+    })
   })
 })

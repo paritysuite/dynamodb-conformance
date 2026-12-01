@@ -8,6 +8,346 @@ section its date and version, so several branches can write ahead of one.
 
 ## Unreleased
 
+The suite now races requests against each other. Until now every write test
+sent one request at a time, so a target that lost an update or let two
+conditional writes through the same guard could still pass. 23 new tests send up
+to 16 requests at one item together and assert what has to hold whichever order
+they land in: every `ADD` and `list_append` is applied, `SET`s that each write
+their own map key and list element all land, a version guard lets one writer
+through per round, each refused writer is handed the winner's item under
+`ReturnValuesOnConditionCheckFailure`, and colliding puts and deletes return
+each old item exactly once. For transactions they assert that a cancelled
+transaction writes nothing, that an increment is counted if and only if its
+request was accepted, that one `ClientRequestToken` submitted eight times at once
+applies once, and that `TransactGetItems` never sees half of a transfer. Two
+PartiQL tests and one for six concurrent `CreateTable` calls on one name round it
+off. Verified against real AWS in eu-west-2 and us-west-2.
+
+`ConsumedCapacity` figures are now pinned to the byte. 53 new tests put items
+either side of a rounding step and assert the units charged: a read steps at
+4,096 and 4,097 bytes and a write at 1,024 and 1,025, with Number, Binary,
+Boolean, Null, List and Map members sized exactly; an eventually consistent read
+costs half; a projection saves nothing; a key that holds no item costs the
+minimum; an overwrite, a shrinking update and a delete are billed on the larger
+image; and a refused conditional delete reports no capacity. Query rounds the
+bytes it read once, where BatchGetItem and BatchWriteItem round each item first.
+An index read is billed on what the index holds, plus each base item it has to
+fetch for an unprojected attribute. Transactions cost twice the plain operation
+at every size tested, and list one entry per table. Measured on real AWS in
+eu-west-2 and us-west-2, with the same figures in both.
+
+Query and Scan pages are now pinned at the 1 MB limit. A page ends on the item
+that takes the data read past 1 MB, and that item is returned with its key as
+the `LastEvaluatedKey`. 20 tests in `limits/pageBoundary` assert it for even and
+uneven item sizes, for bytes held in attribute names, in both directions, from
+an `ExclusiveStartKey`, and under a filter that matches nothing, a projection
+and `Select: COUNT`, none of which moves the cut. The cut is not at a fixed
+byte on real AWS: the same items under two partition keys of one table were cut
+up to 10 KB short of 1 MB and 7 KB apart, so the fixtures keep 24,576 bytes clear
+on each side. 23 tests of `Limit` and `ExclusiveStartKey` on Query and Scan and
+one on ListTables go with them: walking a partition at several page sizes,
+resuming from a key that was never written or has since been deleted, and the
+refusals for a start key of the wrong type, shape or partition. A Query whose
+`Limit` equals the number of matching items may or may not return a
+`LastEvaluatedKey` on real AWS, by partition, so that test accepts either.
+Verified in eu-west-2 and us-west-2.
+
+UpdateItem through a list index is now covered edge by edge, in 49 tests. `SET`
+at an index past the end appends, wherever the index points, and `REMOVE` past
+the end does nothing. Every clause of one expression reads the list as it stood
+before the update, so `SET l[0] = l[1], l[1] = l[0]` swaps two elements and two
+`REMOVE` indexes are both resolved against the original positions. `UPDATED_OLD`
+and `UPDATED_NEW` return only the elements a clause touched, rebuilt inside
+their parents, and no `Attributes` when the write was an append. `ADD` and
+`DELETE` work through an index or a nested path. The refusals are pinned with
+their messages: two clauses naming one path or a path and its parent, a list
+index on something that is not a list, a path through a scalar or a missing
+parent, a negative or non-decimal index, and an index above 2147483647. A nested
+`SET` or `ADD` on an item that does not exist is refused and creates nothing,
+where `REMOVE` and `DELETE` are accepted and also create nothing. Verified
+against real AWS in eu-west-2 and us-west-2.
+
+A table's ARN is accepted wherever `TableName` is, and the suite now says so in
+29 tests under `tier2/tableArn`. Items written by name are read by ARN and the
+other way round, across the single-item operations, Query, Scan, the batch
+operations and transactions, and a transaction naming one item by both
+spellings is refused as a duplicate. `ConsumedCapacity.TableName` and the
+BatchGetItem `Responses` key come back in the spelling the request used.
+DescribeTable, UpdateTable, DeleteTable and the time-to-live operations take
+the ARN too, and CreateTable given an ARN creates the table it names. An ARN
+for another Region, for an index or a stream, or with a segment missing is
+refused with its own message, and PartiQL does not accept an ARN as a table
+name at all. Verified against real AWS in eu-west-2 and us-west-2.
+
+UpdateItem on a key that holds no item creates the item only when the update
+has a value to store. Eight tests pin it: `REMOVE` and `DELETE` on their own are
+accepted, return no `Attributes` under any `ReturnValues` and leave the key
+empty, alone, together or under a condition that holds; `ADD`, and a `SET`
+beside a `REMOVE`, create the item; and a `DELETE` whose operand is not a set is
+refused with its message and creates nothing. Two of the tests are the legacy
+`AttributeUpdates` form of the same rule. Verified against real AWS in eu-west-2
+and us-west-2.
+
+An index added to a table that already holds items is now followed through its
+whole build, in 19 tests, 18 of which share one build. UpdateTable answers with the
+table `UPDATING` and the index `CREATING`, not yet backfilling. While the index
+is being created a Query or Scan of it is refused as an index the table does
+not have, a second create of the same name is `ResourceInUseException`, and a
+write that gives the index key the wrong type is still accepted. DeleteTable is
+refused with `ResourceInUseException` as well, and leaves the table and its
+index in place; that test uses a table of its own. Once it is
+`ACTIVE` the index holds every item that was there before, and the one written
+during the build, and leaves out the items whose index key is missing or of the
+wrong type. A left-out item cannot be updated at all until the update fixes its
+key. Entries hold only the keys and the projected attributes, reads that name
+an unprojected attribute are refused, and an entry moves when its key changes,
+goes when the key or the item is removed, and stays put when a conditional
+write is refused. The four tests of the creating phase skip on a target whose
+index is `ACTIVE` at once, since the first test already records that. A target
+that answers one of them with the "Only 1 online index can be created or deleted
+simultaneously" refusal is marked wrong, not unobserved, although that refusal
+is a `LimitExceededException`. Ten more
+tests pin what UpdateTable refuses in the request: more than one index create
+or delete in a call (counted before the indexes are looked up), throughput
+missing on a provisioned table or present on an on-demand one, an `INCLUDE`
+projection with no attributes and a `KEYS_ONLY` one with some, a key schema
+with no `HASH` element, an attribute defined twice, and an `Update` of an index
+the table does not have. One build took between 10 and 17 minutes. Verified
+against real AWS in eu-west-2 and us-west-2.
+
+A table that is still being created, or is being deleted, now has three tests.
+UpdateTable and DeleteTable sent straight after CreateTable are refused with
+`ResourceInUseException`, "Table is being created", and a second DeleteTable
+sent while the first is still running is refused with "Table is being deleted".
+Each test asks again of a fresh table, up to three times, when the table had
+already left the state, and skips on a target whose tables are `ACTIVE` at once
+or gone at once. Verified against real AWS in eu-west-2 and us-west-2.
+
+The control-plane operations that only a cloud target answers have 77 more
+tests. Resource policies (18): each `PutResourcePolicy` that changes the
+document returns a new `RevisionId` and the same document returns the same one,
+`ExpectedRevisionId` and its reserved `NO_POLICY` value are refused with their
+exact messages when they do not hold, the stored document comes back compacted
+and reordered, and the 20,480-byte limit is counted on the document as sent.
+On-demand backups (20): what `DescribeBackup`, `ListBackups` and `DeleteBackup`
+say about a backup before and after it is deleted, the refusals for a backup or
+table that does not exist, `BackupInUseException` while a restore is running,
+and a restored table that takes its key schema, billing mode and items from the
+backup and starts without the source's tags, stream, TTL and deletion
+protection. Continuous backups (16): the refusals around `UpdateContinuousBackups`
+and `RestoreTableToPointInTime`, and one restore to the latest restorable time
+followed until the table is `ACTIVE` and holds the source's items. Exports and
+imports (12): one export and one import followed to `COMPLETED`, a replayed
+`ClientToken`, and the refusals for an invalid export time, format or ARN.
+Kinesis streaming destinations (7): a table with no destination reports an
+empty list, a second Enable sent before the first has settled is refused, and
+the refusals for a table or destination that does not exist. Contributor
+insights (4): the refusals for a table that does not exist. The on-demand backup teardown
+now deletes its tables before its backups, because a backup that is still being
+restored from cannot be deleted and was being left behind. Verified against
+real AWS in eu-west-2 and us-west-2.
+
+The two backups files have moved off the gating run. `test:gating` now leaves
+out `backups/onDemand` and `backups/continuous`, and `test:integrations` runs
+them beside the export and Kinesis files, because a restore of a three-item
+table has taken up to 14 minutes on real AWS. The on-demand describe that
+restores carries the `slow` tag.
+
+An update that has nothing to store has 21 more tests. A TransactWriteItems
+`Update` with only `REMOVE` or `DELETE` on a key that holds no item commits and
+creates nothing, as UpdateItem does, and creates the item once `SET` or `ADD`
+has a value to store. `DELETE` with an operand that is not a set is refused
+whatever the attribute holds, with the operand's type named; inside a
+transaction that is a top-level `ValidationException` and not a cancellation,
+where a set of another member type cancels the transaction. On a table with
+secondary indexes an UpdateItem that stores nothing is billed 1 unit on the
+table and nothing on any index, and still reports `ItemCollectionMetrics` for
+the partition under `SIZE`. The legacy `Expected` comparator `NOT_CONTAINS`
+refuses a write when the attribute or the item is missing, where the expression
+`NOT contains()` lets the same write through. With one malformed key in each of
+`ExpressionAttributeNames` and `ExpressionAttributeValues`, the name is the one
+reported. Verified against real AWS in eu-west-2 and us-west-2.
+
+A `ClientRequestToken` sent again with something about the request changed has
+51 more tests, for TransactWriteItems and ExecuteTransaction. Changing
+`ReturnConsumedCapacity` between `INDEXES`, `TOTAL` and off is refused with
+`IdempotentParameterMismatchException` in every direction; only `NONE` and an
+absent setting are interchangeable, and the same holds for
+`ReturnItemCollectionMetrics`. A refusal leaves the token as it was: the first
+request sent a third time is still a replay. A number spelt another way (`1`,
+`1.0`, `1e0`), as a parameter, an `ExpressionAttributeValues` operand or a
+literal in the statement, is the same request, and so is a statement that
+differs only in spacing or keyword case; a different number is not. A table
+named by its ARN in one request and by its name in the other is a replay, and
+the replay's `ConsumedCapacity` spells `TableName` the way the replay did. An
+exact replay on a table with indexes reports a read of the table and no index
+lines. Verified against real AWS in eu-west-2 and us-west-2.
+
+A stream that is disabled and enabled again now has 12 tests, in
+`streams/history`. Enabling again gives the table a new stream ARN, and the new
+stream starts empty: read to the end of every shard, it holds only what was
+written after it was enabled. The earlier stream still describes, as `DISABLED`
+with every shard closed, and still returns its own records; reading each of its
+shards ends the shard, and an iterator taken before the disable ends the same
+way. ListStreams with `TableName` lists both streams, newest first. A stream
+ARN whose label the table never had is refused by DescribeStream and by
+GetShardIterator, each with its own `ResourceNotFoundException` message, and so
+is a shard asked for through the other stream's ARN. Verified against real AWS
+in eu-west-2 and us-west-2.
+
+Point-in-time recovery to a past moment has 10 more tests in
+`backups/continuous`. Straight after enabling, both ends of the restorable
+window report the second PITR was enabled. A `RestoreDateTime` before the
+earliest restorable time, even by half a second, or a minute in the future, is
+`InvalidRestoreTimeException`, and the time is checked before the target table
+name. A restore to a time between two rounds of writes holds the items exactly
+as they were then: the later write is absent, the later delete is undone and
+the later update is not applied. A restore to `EarliestRestorableDateTime`
+holds the items as they were when PITR was enabled. The two restores run side
+by side from one source table, in the integrations run. Verified against real
+AWS in eu-west-2 and us-west-2, one pair of restores in each.
+
+Batches and table ARNs have 43 more tests. BatchGetItem counts its 100 keys,
+and BatchWriteItem its 25 writes, across every table in the request: 100 and 25
+shared between two tables are accepted and one more is refused. Each refusal is
+placed against a second fault in the same request. An unknown enum and a
+malformed table name are reported ahead of the count, as are a duplicate key
+and a `ProjectionExpression` that does not parse on BatchGetItem; a key that
+does not fit its table and a table that does not exist are not.
+`ReturnItemCollectionMetrics: 'SIZE'` on BatchWriteItem reports one entry for
+each item collection touched, a delete that removes nothing included, and
+leaves out a table with no local secondary index. That map, like
+`ConsumedCapacity` and `Responses`, is keyed the way the request named the
+table, by name or by ARN. The ARN of a table in another account is
+`AccessDeniedException` on every item, batch, transaction and table operation
+tried. The other segments of the ARN, an unknown `ReturnConsumedCapacity` and
+an expression that does not parse are judged first, except on BatchWriteItem,
+which checks the account ahead of everything; a fault that needs the table's
+key schema is never reached; and a request naming tables of two accounts is
+refused as such. ListStreams does not take a table ARN. Verified against real
+AWS in eu-west-2 and us-west-2.
+
+The order of rows tied on an index key has 36 more tests. Rows tied on an
+index's own key are told apart by the table key attributes the index key does
+not hold. Where one is left out, the ties come back in the order a Scan walks
+partitions keyed on that attribute's values, not in the order of the values:
+for String, Number and Binary keys, on a global index, a local index and a
+table with no sort key. Where a global index leaves out both, the order is
+fixed but not one the tests can state, so they pin that every such index over
+the same rows agrees. In every case descending is the exact reverse, a paged
+read equals an unpaged one, and a Scan and a PartiQL read of the index agree
+with a Query. PartiQL `ORDER BY` on the index partition key alone reads
+descending whichever direction it names. Verified against real AWS in
+eu-west-2 and us-west-2.
+
+UpdateItem's size limit has 43 more tests in `limits/itemSizeBySurface`, from
+a fresh measurement in eu-west-2 and us-west-2. Two limits apply, each 409,600
+bytes, with one refusal for both. The finished item, key included, may not pass
+it, and no clause, function, path or value type carries a charge of its own:
+19 statement shapes, from two SET clauses to an `ADD` on a set and a SET
+through list index 3, each finish at exactly 409,600. The statement may not
+pass it either, summed over its SET and `ADD` clauses: every attribute name in
+the target path, with aliases resolved and list indexes free, plus each value
+operand as given, so arithmetic and `ADD` count the number given rather than
+the result. `REMOVE` and `DELETE` clauses count nothing, and a statement that
+does not grow an item already at the cap is accepted. `limits/nestingDepth`
+has five more: a 33-level value used only in a condition is refused, an
+`AttributeUpdates` PUT is refused at 32 levels and accepted at 31, and a SET,
+directly or through `if_not_exists`, that would store a 32-level value is
+refused.
+
+SearchVectors has 18 more tests. In `vectorSearch/validation`, a condition is
+checked for the table and then the index before its comparators: a missing
+table is `ResourceNotFoundException` and a missing index names the index,
+whatever the condition says. A range comparison on the HASH attribute, a range
+on a String filter attribute and a condition that leaves out the HASH
+attribute are each refused with their own message, the operator named as
+written and the first one written when there are two. On a Number filter
+attribute, two ranges, a range beside `=` and a comparison written value-first
+are accepted and applied. In `vectorSearch/consumedCapacity`,
+`VectorSearchRequestBytes` is floored at 1024, grows by each further result's
+stored entry whether or not `ProjectionExpression` asks for it, and grows again
+when the results carry their vector. Verified against real AWS in eu-west-2
+and us-west-2.
+
+Time to live, tags and table settings have 36 more tests. UpdateTimeToLive
+refuses enabling TTL that is already enabled, disabling it when already
+disabled, disabling it straight after enabling, and any change naming another
+attribute, each with its own message; a 256-character attribute name and a
+specification with a member missing are refused ahead of a table that does not
+exist. TagResource reports 51 entries naming 50 keys as a repeated key, refuses
+a call that would take a table past 50 tags while accepting one that overwrites
+keys it holds, and reports too many tags or an `aws:` key ahead of a table that
+does not exist; CreateTable refuses the same faults in `Tags` and creates
+nothing. CreateTable refuses neither a billing mode nor throughput, a
+`StreamViewType` or `SSEType` outside its enum, `SSEType` `AES256`, and a
+`TableClass` outside its enum, which UpdateTable also refuses, leaving the table
+as it was. DeleteTable's description reports the table as `DELETING` with its
+billing mode, throughput, counts and deletion protection flag, and leaves out
+the key schema, attribute definitions, creation time and every index. The
+existing tag tests now wait out the few seconds after a tag change in which
+DynamoDB answers `LimitExceededException`. Verified against real AWS in
+eu-west-2 and us-west-2.
+
+PartiQL reads and local index reads have 144 more tests. A partition key that
+cannot be a key, such as `pk = true`, beside closed ranges is read as the whole
+table, paging under a `Limit` exactly as `SELECT *` does with the rows removed,
+and is refused beside a `BETWEEN` on the sort key. OR branches that each name a
+whole key return their rows in partition key order whatever order the branches
+are written in, at half a unit for each key, found or not; ANDed pairs of OR
+conditions on the sort key read the whole table. An unquoted word as a key, or
+nested as a value, in an INSERT literal is refused and nothing is stored, while
+`true`, `false` and `null` are values at any depth in either case. `SELECT a, a`
+is refused, comparing paths by their last step, as is a path beside its own
+prefix. On a KEYS_ONLY global index, an unprojected attribute filtered inside
+an OR branch returns the other branch's rows first and refuses the next page.
+A Query of a KEYS_ONLY local index refuses a filter on an unprojected attribute
+however it is asked; a read that fetches from the base table is billed for
+every item it fetches and ends its page on the fetched item that crosses 1 MB,
+and a Scan of the index does the same, sees the fetched value when its filter
+names one and an absent attribute when it fetches nothing. Verified against
+real AWS in eu-west-2 and us-west-2.
+
+The PartiQL refusals that `partiql/grammar` pins by name now have their exact
+messages pinned too, in 43 more tests in `error-messages/partiqlGrammar`. An
+unquoted word as a key of an INSERT literal is refused with a message that
+depends on the word: one keyword per message class, and for any other token
+`Tuple keys must be of type String` with its type and its position in the
+statement. A bare word as a value, at the top level or nested at any path, is
+`Unsupported data type` naming the path, and a bare word alone in a set has a
+message of its own. A select list naming an attribute twice is
+`Duplicate identifiers in select clause`, comparing paths by their last step,
+and a path beside its own prefix reports the two paths that overlap. Columns
+in the messages are worked out from the statement as sent. Verified against
+real AWS in eu-west-2 and us-west-2.
+
+`createTable/states` has 7 more tests on what DynamoDB answers while a table
+changes state. CreateTable of a name whose table is still being deleted is
+refused as `Table already exists`. DeleteTable while a throughput change is
+being applied is refused with a message naming the update. PutItem, GetItem and
+Query on a table that is still being created are refused with the bare
+not-found message. After DeleteTable, DescribeTable moves from `DELETING` to not
+found and PutItem from accepted to refused, each in one direction only, and no
+write is accepted once the table can no longer be described. A table created
+with a stream already names it, and DescribeStream reports that stream as
+`ENABLING` with no shards until the table is active. A target that never holds
+a table in the state being asked about skips the test. Verified against real
+AWS in eu-west-2 and us-west-2.
+
+`limits/itemSizeBySurface` has 13 more tests on which routes answer to
+UpdateItem's statement limit. An Update inside TransactWriteItems meets it to
+the byte, and is refused with a plain `ValidationException` before the
+transaction runs, so a Put beside it is not written. The limit applies to each
+Update on its own, not to the transaction. AttributeUpdates meets it too: an
+ADD whose number cancels the stored one is sized by the 20 bytes given, not the
+1-byte zero it leaves. A PartiQL UPDATE does not, on ExecuteStatement,
+BatchExecuteStatement or ExecuteTransaction: an unused default of 409,600 bytes
+passed as a parameter is accepted, and only the finished item is capped at
+409,600, each route refusing in its own form. A default written into the
+statement is refused first for the statement's length, which is capped at
+8,192 characters, not bytes. Verified against real AWS in eu-west-2 and
+us-west-2.
+
 ## 2026-11-22 (3.11.0)
 
 UpdateItem now caps the finished item at exactly 409,600 bytes, key included,

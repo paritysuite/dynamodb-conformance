@@ -412,7 +412,7 @@ describe('index test timeouts', () => {
         expect(opened).toBeGreaterThan(0)
         expect(all.filter((t) => t.file === file)).toHaveLength(opened)
       }
-      expect(all).toHaveLength(17)
+      expect(all).toHaveLength(46)
     })
 
     it.each(all.map((t) => [t.title, t] as const))('gives "%s" a timeout a minute longer than its waits', (_title, t) => {
@@ -441,6 +441,14 @@ describe('index test timeouts', () => {
         ceilings.tableActiveMs,
       ],
       'rejects removing a non-existent GSI': [ceilings.tableActiveMs],
+      // The shared index build, then the index settling after each of three writes.
+      'moves the entry when the index key changes': [
+        ceilings.tableActiveMs,
+        ceilings.indexBackfillMs,
+        ceilings.gsiConsistencyMs,
+        ceilings.gsiConsistencyMs,
+        ceilings.gsiConsistencyMs,
+      ],
     }
 
     it.each(Object.entries(expected))('counts every wait in "%s"', (title, waits) => {

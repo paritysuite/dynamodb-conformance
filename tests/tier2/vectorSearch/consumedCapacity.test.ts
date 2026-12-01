@@ -28,7 +28,8 @@ import {
 // flat 4 bytes per dimension, held to a 1024-byte floor. Every term is derivable
 // from the request, which is what separates it from the search figure. That one
 // is non-deterministic - five identical 512-dimension searches reported 14214,
-// 13903, 14214, 14214 and 14518 - and stays asserted shape-only below.
+// 13903, 14214, 14214 and 14518 - so beyond its shape it is asserted only where
+// it holds still: at the floor, and in how it grows.
 //
 // The fixture carries four indexes so each term of the write formula can be
 // moved on its own. Two sit on the same attribute and differ only in projection,
@@ -168,6 +169,133 @@ describe('SearchVectors — ConsumedCapacity shape', { tags: ['search-vectors', 
       }),
     )
     expect(res.ConsumedCapacity).toBeUndefined()
+  })
+})
+
+// What VectorSearchRequestBytes counts, from captures in eu-west-2 and us-west-2
+// on 2026-11-30 across TopK, item count, projection, item size and dimensions:
+//
+//   figure = the larger of 1024 and (a fixed part + a cost for each result returned)
+//
+// A result costs 66 bytes plus the entry the index stores for it: each stored
+// attribute at its value's size plus 2 bytes, or 3 for a value of a few hundred
+// bytes, whatever the attribute is called and whether or not
+// ProjectionExpression asks for it. Asking for the vector adds 4 bytes per
+// dimension, and 1 more, to each result. Those terms were exact in both regions.
+// TopK beyond the results returned, the values in the search vector, the number
+// of items in the index (5 to 100) and the entries a filter rejects add nothing.
+//
+// The fixed part is what keeps an absolute figure from being asserted above the
+// floor. It grows with the index's dimensions, between 18 and 32 bytes for each
+// in these captures, and the request does not settle the rest: it was different
+// in the two regions for the same table and the same search, different twenty
+// minutes later on an index nothing had written to, and at times different
+// between two HASH values in one index and between two identical searches, by a
+// few bytes at 3 and 6 dimensions and by hundreds at 256. So the cases below
+// assert the floor, which is exact, and differences too wide for the fixed part
+// to decide.
+describe('SearchVectors — VectorSearchRequestBytes', { tags: ['search-vectors', 'data-plane', 'vector'] }, () => {
+  skipUnlessVectorSearch()
+
+  const FLOOR = 1024
+  /** Lifts one result clear of the floor on its own, so every figure below is a measured one. */
+  const FILLER = 1_000
+  /** Room for a result's 66 bytes and its other stored attributes, and for the fixed part to move. */
+  const SLACK = 150
+
+  // Three items in the six-dimension ALL index and in no other, close together
+  // and far from anything else the file writes, so a search for the first
+  // returns them in this order.
+  const NEAREST = ['q1', 'q2', 'q3']
+  const NEAR: number[][] = [
+    [0, 0, 1, 0, 0, 0],
+    [0, 0, 1, 0.1, 0, 0],
+    [0, 0, 1, 0.3, 0, 0],
+  ]
+
+  beforeAll(async () => {
+    if (!(await supportsVectorSearch())) return
+    for (const [i, pk] of NEAREST.entries()) {
+      await ddb.send(
+        new PutItemCommand({
+          TableName: tableName,
+          Item: { pk: { S: pk }, [SIX_DIM]: { L: vec(...NEAR[i]) }, filler: { S: 'x'.repeat(FILLER) } },
+        }),
+      )
+    }
+    await waitForVectorSearchable({
+      tableName,
+      indexName: 'vdims',
+      searchVector: vec(...NEAR[0]),
+      expectedCount: NEAREST.length,
+    })
+  })
+
+  /** Search the six-dimension index for the first item and return the keys and the figure. */
+  async function nearest(topK: number, projectionExpression?: string): Promise<{ pks: string[]; bytes: number }> {
+    const res = await ddb.send(
+      new SearchVectorsCommand({
+        TableName: tableName,
+        IndexName: 'vdims',
+        SearchVector: vec(...NEAR[0]),
+        TopK: topK,
+        ProjectionExpression: projectionExpression,
+        ReturnConsumedCapacity: 'TOTAL',
+      }),
+    )
+    return {
+      pks: (res.SearchResults ?? []).map((r) => r.Item!.pk!.S!),
+      bytes: res.ConsumedCapacity!.VectorSearchRequestBytes!,
+    }
+  }
+
+  // The KEYS_ONLY index holds a key of a few bytes per item, so one result or
+  // five come to a few hundred bytes with the fixed part included.
+  // ported from aws-emulator-evaluation-suite: dynamodb/search-vectors-consumed-capacity-is-vector-bytes-only-floored-and-scales
+  it('reports the 1024 floor for a search that comes to less', async () => {
+    for (const topK of [1, 5]) {
+      const res = await ddb.send(
+        new SearchVectorsCommand({
+          TableName: tableName,
+          IndexName: 'vkeys',
+          SearchVector: vec(1, 0, 0),
+          TopK: topK,
+          ReturnConsumedCapacity: 'TOTAL',
+        }),
+      )
+      expect(res.SearchResults!.length).toBeGreaterThan(0)
+      expect(res.ConsumedCapacity?.VectorSearchRequestBytes).toBe(FLOOR)
+    }
+  })
+
+  // ported from aws-emulator-evaluation-suite: dynamodb/search-vectors-consumed-capacity-is-vector-bytes-only-floored-and-scales
+  it('grows by each further result’s stored entry once past the floor', async () => {
+    const one = await nearest(1)
+    const two = await nearest(2)
+    const three = await nearest(3)
+    expect([one.pks, two.pks, three.pks]).toEqual([NEAREST.slice(0, 1), NEAREST.slice(0, 2), NEAREST])
+
+    expect(one.bytes).toBeGreaterThan(FLOOR)
+    for (const step of [two.bytes - one.bytes, three.bytes - two.bytes]) {
+      expect(step).toBeGreaterThan(FILLER)
+      expect(step).toBeLessThan(FILLER + SLACK)
+    }
+  })
+
+  it('counts a result’s stored entry whether or not ProjectionExpression asks for it', async () => {
+    const whole = await nearest(3)
+    const keysOnly = await nearest(3, 'pk')
+    expect(keysOnly.pks).toEqual(NEAREST)
+    expect(Math.abs(keysOnly.bytes - whole.bytes)).toBeLessThan(SLACK)
+  })
+
+  // ported from aws-emulator-evaluation-suite: dynamodb/search-vectors-consumed-capacity-is-vector-bytes-only-floored-and-scales
+  it('adds to the figure when the results carry their vector', async () => {
+    const without = await nearest(3, 'pk')
+    const withVector = await nearest(3, `pk, ${SIX_DIM}`)
+    expect(withVector.pks).toEqual(NEAREST)
+    expect(withVector.bytes).toBeGreaterThan(without.bytes)
+    expect(withVector.bytes - without.bytes).toBeLessThan(SLACK)
   })
 })
 

@@ -2,9 +2,10 @@ import {
   PutItemCommand,
   GetItemCommand,
   UpdateItemCommand,
+  type AttributeValue,
 } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
-import { declareTables, hashTableDef, cleanupItems } from '../../../src/helpers.js'
+import { declareTables, hashTableDef, cleanupItems, expectDynamoError } from '../../../src/helpers.js'
 
 declareTables(hashTableDef)
 
@@ -710,6 +711,83 @@ describe('UpdateItem — DELETE', { tags: ['update-item', 'data-plane'] }, () =>
     // output is a one-member set, not a removed attribute.
     expect(result.Item!.tags.SS).toEqual([''])
     await cleanupItems(hashTableDef.name, [{ pk: { S: 'upd-del-ss-to-empty' } }])
+  })
+
+  // DELETE takes a set. An operand of any other type is a fault in the
+  // expression itself, found before the item is read, so the refusal is the
+  // same whether the attribute holds a set, holds something else or is absent.
+  // tests/tier1/updateItem/missingItem.test.ts pins it on a key with no item.
+  // The message names the operand's type in upper case for every type but
+  // binary, which is spelled "Binary". Captured on real DynamoDB in eu-west-2
+  // and us-west-2 (2026-11-30).
+  const notASet = (type: string) =>
+    `Invalid UpdateExpression: Incorrect operand type for operator or function; operator: DELETE, operand type: ${type}, typeSet: ALLOWED_FOR_DELETE_OPERAND`
+
+  it('refuses a DELETE with a string operand, whatever the attribute holds', async () => {
+    const states: [string, Record<string, AttributeValue>][] = [
+      ['string-set', { tags: { SS: ['x'] } }],
+      ['number-set', { tags: { NS: ['1'] } }],
+      ['string', { tags: { S: 'x' } }],
+      ['absent', { other: { S: 'o' } }],
+    ]
+    const keys = states.map(([name]) => ({ pk: { S: `upd-del-string-operand-${name}` } }))
+    for (const [i, [, attributes]] of states.entries()) {
+      const before = { ...keys[i], ...attributes }
+      await ddb.send(new PutItemCommand({ TableName: hashTableDef.name, Item: before }))
+      await expectDynamoError(
+        () =>
+          ddb.send(new UpdateItemCommand({
+            TableName: hashTableDef.name,
+            Key: keys[i],
+            UpdateExpression: 'DELETE tags :v',
+            ExpressionAttributeValues: { ':v': { S: 'x' } },
+          })),
+        'ValidationException',
+        notASet('STRING'),
+      )
+      const result = await ddb.send(new GetItemCommand({
+        TableName: hashTableDef.name,
+        Key: keys[i],
+        ConsistentRead: true,
+      }))
+      expect(result.Item).toEqual(before)
+    }
+    await cleanupItems(hashTableDef.name, keys)
+  })
+
+  it('names the type of each DELETE operand that is not a set', async () => {
+    const key = { pk: { S: 'upd-del-operand-types' } }
+    const before = { ...key, tags: { SS: ['x'] } }
+    await ddb.send(new PutItemCommand({ TableName: hashTableDef.name, Item: before }))
+
+    const operands: [string, AttributeValue][] = [
+      ['NUMBER', { N: '1' }],
+      ['Binary', { B: new Uint8Array([1]) }],
+      ['BOOL', { BOOL: true }],
+      ['NULL', { NULL: true }],
+      ['LIST', { L: [{ S: 'x' }] }],
+      ['MAP', { M: { k: { S: 'x' } } }],
+    ]
+    for (const [type, operand] of operands) {
+      await expectDynamoError(
+        () =>
+          ddb.send(new UpdateItemCommand({
+            TableName: hashTableDef.name,
+            Key: key,
+            UpdateExpression: 'DELETE tags :v',
+            ExpressionAttributeValues: { ':v': operand },
+          })),
+        'ValidationException',
+        notASet(type),
+      )
+    }
+    const result = await ddb.send(new GetItemCommand({
+      TableName: hashTableDef.name,
+      Key: key,
+      ConsistentRead: true,
+    }))
+    expect(result.Item).toEqual(before)
+    await cleanupItems(hashTableDef.name, [key])
   })
 })
 
