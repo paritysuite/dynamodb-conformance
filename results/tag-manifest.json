@@ -2041,6 +2041,10 @@
         "update-item",
         "data-plane"
       ],
+      "Item size limit by surface — TransactWriteItems sizes an Update statement as UpdateItem does": [
+        "transactions",
+        "data-plane"
+      ],
       "Item size limit by surface — UpdateItem on an item already at the cap": [
         "update-item",
         "data-plane"
@@ -2052,6 +2056,10 @@
       ],
       "Item size limit by surface — UpdateItem checks the charge before the condition": [
         "update-item",
+        "data-plane"
+      ],
+      "Item size limit by surface — PartiQL UPDATE sizes the finished item, not the statement": [
+        "partiql",
         "data-plane"
       ]
     },

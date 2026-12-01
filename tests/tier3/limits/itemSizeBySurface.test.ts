@@ -1,7 +1,7 @@
 // Kept on one line on purpose: the tag-coverage guard skips an import's opening
 // line only, so a marker symbol on a continuation line reads as the whole file
 // sending that command. See scripts/lib/tag-content.mjs.
-import { ExecuteStatementCommand } from '@aws-sdk/client-dynamodb'
+import { BatchExecuteStatementCommand, ExecuteStatementCommand, ExecuteTransactionCommand } from '@aws-sdk/client-dynamodb'
 import {
   BatchWriteItemCommand,
   GetItemCommand,
@@ -37,16 +37,22 @@ declareTables(itemSizeTableDef, itemSizeCompositeTableDef, longKeyNameTableDef)
 // back, so every figure below is a stored size rather than a predicted one.
 // UpdateItem was re-measured on 2026-11-21.
 //
-// All seven cap the finished item at exactly 409,600, key included. Standalone
-// UpdateItem also sizes what its SET clauses write, which can refuse a
-// statement whose finished item is small; see the note above its describes.
+// All seven cap the finished item at exactly 409,600, key included. UpdateItem,
+// and an Update inside TransactWriteItems, also size what the update
+// expression's SET and ADD clauses are given, which can refuse a statement
+// whose finished item is small; see the note above the UpdateItem describes.
+// UpdateItem's legacy AttributeUpdates is sized the same way. PartiQL UPDATE is
+// not.
 //
 // The reporting split follows whether the size can be known from the request
 // alone. A put's can, so a transacted Put over the limit is a plain
-// ValidationException raised before the transaction opens. An update's depends
-// on the stored item, so a transacted Update can only fail once the transaction
-// is running and surfaces as a cancellation. That is an outcome rather than
-// wording, and an engine validating everything up front diverges on it.
+// ValidationException raised before the transaction opens. So can an update
+// expression's own size, and a transacted Update over that limit is refused
+// the same way. The finished item of an update depends on the stored item, so
+// a transacted Update over the finished-item cap can only fail once the
+// transaction is running and surfaces as a cancellation. That is an outcome
+// rather than wording, and an engine validating everything up front diverges
+// on it.
 //
 // The wording split is coarser: the put path says the item has exceeded the
 // size, the update path says the item *to update* has. Asserted on the
@@ -287,8 +293,13 @@ describe('Item size limit by surface — TransactWriteItems', { tags: ['transact
 // placeholder's name, a REMOVE or DELETE clause, or a value used only in the
 // condition. So a statement can be refused while the item it would leave stays
 // tiny, which is what `SET c = if_not_exists(c, :v)` on an item already holding
-// `c` shows. It is checked before the ConditionExpression (see the last
-// describe).
+// `c` shows. It is checked before the ConditionExpression (see the describe
+// on the condition).
+//
+// An Update inside TransactWriteItems answers to the same statement limit, to
+// the byte, and so do AttributeUpdates' PUT and ADD actions. A PartiQL UPDATE
+// does not, on any of its three routes: there only the finished item is
+// capped (see the PartiQL describe at the end).
 //
 // Measured against eu-west-2 on 2026-11-21 by bisection, with every accepted
 // item read back. Until the week before, UpdateItem sized the statement
@@ -548,6 +559,8 @@ interface Shape {
   limit: number
   at?: (id: string) => Record<string, AttributeValue>
   after?: Record<string, AttributeValue>
+  /** The route that sends the statement, UpdateItem unless named. */
+  update?: (...args: Parameters<typeof updateItem>) => Promise<unknown>
 }
 
 let statementShapes = 0
@@ -559,7 +572,7 @@ async function statementLimitIs(shape: Shape): Promise<void> {
   keysToClean.push(accepted, refused)
   const send = async (k: Record<string, AttributeValue>, padding: number) => {
     await ddb.send(new PutItemCommand({ TableName: TABLE, Item: { ...k, ...shape.seed } }))
-    await updateItem(TABLE, k, shape.expression, shape.values(padding), shape.names)
+    await (shape.update ?? updateItem)(TABLE, k, shape.expression, shape.values(padding), shape.names)
   }
 
   await send(accepted, shape.limit)
@@ -886,6 +899,82 @@ describe('Item size limit by surface — UpdateItem sizes its ADD clauses, and n
 })
 
 // no negative-path: acceptance-mixed (asserts accepted and rejected cases)
+describe('Item size limit by surface — TransactWriteItems sizes an Update statement as UpdateItem does', { tags: ['transactions', 'data-plane'] }, () => {
+  // An Update inside TransactWriteItems answers to the same statement limit as
+  // UpdateItem, to the byte. The statement's size is known from the request
+  // alone, so the refusal is a plain ValidationException raised before the
+  // transaction opens, not the cancellation an Update over the finished-item
+  // cap gets. Measured in eu-west-2 and us-west-2 on 2026-11-30.
+  skipUnlessSupported(() => ddb.send(new TransactWriteItemsCommand({ TransactItems: [] })))
+
+  const transactUpdate: Shape['update'] = (table, k, expression, values, names) =>
+    ddb.send(new TransactWriteItemsCommand({
+      TransactItems: [{
+        Update: {
+          TableName: table,
+          Key: { ...k },
+          UpdateExpression: expression,
+          ExpressionAttributeValues: values,
+          ExpressionAttributeNames: names,
+        },
+      }],
+    }))
+
+  it('counts the target name with the value it is given', async () => {
+    for (const name of ['c', 'cccccccccc']) {
+      await statementLimitIs({
+        expression: `SET ${name} = if_not_exists(${name}, :v)`,
+        seed: { [name]: held },
+        values: (p) => ({ ':v': padOf(p) }),
+        limit: MAX_ITEM_BYTES - utf8Bytes(name),
+        update: transactUpdate,
+      })
+    }
+  })
+
+  // Two Updates each under the limit are accepted together although their
+  // statements sum to more than 409,600: the limit is per action.
+  it('applies the limit to each Update, not to the transaction', async () => {
+    const first = key('txn-stmt-first')
+    const second = key('txn-stmt-second')
+    const half = MAX_ITEM_BYTES / 2 + 1_000
+    for (const k of [first, second]) await ddb.send(new PutItemCommand({ TableName: TABLE, Item: { ...k, c: held } }))
+    await ddb.send(new TransactWriteItemsCommand({
+      TransactItems: [first, second].map((k) => ({
+        Update: { TableName: TABLE, Key: { ...k }, UpdateExpression: PADDED, ExpressionAttributeValues: { ':v': padOf(half) } },
+      })),
+    }))
+    for (const k of [first, second]) expect(await readItem(k)).toEqual({ ...k, c: held })
+  })
+
+  it('refuses the statement before the transaction runs, so a Put beside it is not written', async () => {
+    const updated = key('txn-stmt-update')
+    const beside = key('txn-stmt-beside')
+    await ddb.send(new PutItemCommand({ TableName: TABLE, Item: { ...updated, c: held } }))
+    await expectDynamoError(
+      () => ddb.send(new TransactWriteItemsCommand({
+        TransactItems: [
+          { Put: { TableName: TABLE, Item: { ...beside, q: held } } },
+          {
+            Update: {
+              TableName: TABLE,
+              Key: { ...updated },
+              UpdateExpression: PADDED,
+              ExpressionAttributeValues: { ':v': padOf(MAX_ITEM_BYTES) },
+            },
+          },
+        ],
+      })),
+      'ValidationException',
+      UPDATE_WORDING,
+    )
+    const got = await ddb.send(new GetItemCommand({ TableName: TABLE, Key: { ...beside }, ConsistentRead: true }))
+    expect(got.Item).toBeUndefined()
+    expect(await readItem(updated)).toEqual({ ...updated, c: held })
+  })
+})
+
+// no negative-path: acceptance-mixed (asserts accepted and rejected cases)
 describe('Item size limit by surface — UpdateItem on an item already at the cap', { tags: ['update-item', 'data-plane'] }, () => {
   // Here the padding is in the stored item and the statement is small. A
   // statement that leaves a 409,600-byte item no larger is accepted whatever
@@ -959,9 +1048,18 @@ describe('Item size limit by surface — UpdateItem on an item already at the ca
 
 // no negative-path: acceptance-mixed (asserts accepted and rejected cases)
 describe('Item size limit by surface — AttributeUpdates sizes the finished item', { tags: ['update-item', 'legacy', 'data-plane'] }, () => {
-  // The legacy parameter is sized by the finished item alone, key and untouched
-  // attributes included, exactly 409,600.
-  // Captured in eu-west-2 on 2026-10-09 with and without an untouched attribute.
+  // The legacy parameter caps the finished item at exactly 409,600, key and
+  // untouched attributes included. Captured in eu-west-2 on 2026-10-09 with and
+  // without an untouched attribute.
+  //
+  // It also answers to the statement limit UpdateItem applies to an update
+  // expression, to the byte: a PUT or an ADD costs the attribute's name and the
+  // value it is given. Almost every legacy request stores everything it is
+  // given, so the finished item binds first and the two limits look the same.
+  // An ADD whose number cancels the one stored is the exception: it is given 20
+  // bytes and leaves a 1-byte zero. Measured in eu-west-2 and us-west-2 on
+  // 2026-11-30 and 2026-12-01 against `SET b = :pad ADD n :x`, which gave the
+  // same edge.
   for (const [label, untouched] of [['alone', {}], ['beside an untouched attribute', { u: { S: 'y'.repeat(10) } }]] as const) {
     it(`caps the finished item at exactly 409,600 ${label}`, async () => {
       const accepted = key(`au-${label.length}-at`)
@@ -984,6 +1082,36 @@ describe('Item size limit by surface — AttributeUpdates sizes the finished ite
       await expectDynamoError(() => send(refused, padding(refused) + 1), 'ValidationException', UPDATE_WORDING)
     })
   }
+
+  it('sizes a PUT and an ADD by the names and values given, as UpdateItem sizes an expression', async () => {
+    const accepted = { pk: { S: 'N' } }
+    const refused = { pk: { S: 'O' } }
+    keysToClean.push(accepted, refused)
+    const negative = { N: `-${twentyByteNumber.N}` }
+    const send = async (k: Record<string, AttributeValue>, padding: number) => {
+      await ddb.send(new PutItemCommand({ TableName: TABLE, Item: { ...k, n: negative } }))
+      await ddb.send(new UpdateItemCommand({
+        TableName: TABLE,
+        Key: { ...k },
+        AttributeUpdates: {
+          b: { Action: 'PUT', Value: padOf(padding) },
+          n: { Action: 'ADD', Value: twentyByteNumber },
+        },
+      }))
+    }
+    // Each action costs its name and its value: `b` and the padding, `n` and 20.
+    const limit = MAX_ITEM_BYTES - utf8Bytes('b') - utf8Bytes('n') - 20
+
+    await send(accepted, limit)
+    expect(await readItem(accepted)).toEqual({ ...accepted, b: padOf(limit), n: { N: '0' } })
+
+    // One byte more is refused, though the item it would leave is well under
+    // the cap.
+    const finished = itemBytes({ ...refused, b: padOf(limit + 1), n: { N: '0' } })
+    expect(finished).toBeLessThan(MAX_ITEM_BYTES)
+    await expectDynamoError(() => send(refused, limit + 1), 'ValidationException', UPDATE_WORDING)
+    expect(await readItem(refused)).toEqual({ ...refused, n: negative })
+  })
 })
 
 // no negative-path: acceptance-mixed (asserts accepted and rejected cases)
@@ -1014,4 +1142,162 @@ describe('Item size limit by surface — UpdateItem checks the charge before the
     await expectDynamoError(() => send(key('order-passes'), 'attribute_exists(c)'), 'ValidationException', UPDATE_WORDING)
     await expectDynamoError(() => send(key('order-none')), 'ValidationException', UPDATE_WORDING)
   })
+})
+
+// ── PartiQL UPDATE ────────────────────────────────────────────────────────────
+//
+// The three PartiQL routes each probe their own command, since a target can
+// implement one without the others. Each sends a statement and its parameters
+// and reports the outcome as it is, so a refusal is asserted in that route's
+// own form: ExecuteStatement throws ValidationException, BatchExecuteStatement
+// answers 200 with a ValidationError on the statement's response, and
+// ExecuteTransaction cancels with a ValidationError reason.
+interface PartiqlRoute {
+  name: string
+  /** Where a request-validation message says the statement sits. */
+  statementPath: string
+  send: (statement: string, parameters?: AttributeValue[]) => Promise<unknown>
+  /** Statement accepted: for BatchExecuteStatement that means no Error on its response. */
+  accepts: (statement: string, parameters?: AttributeValue[]) => Promise<void>
+  refusesForSize: (statement: string, parameters?: AttributeValue[]) => Promise<void>
+}
+
+// no negative-path: acceptance-mixed (asserts accepted and rejected cases)
+describe('Item size limit by surface — PartiQL UPDATE sizes the finished item, not the statement', { tags: ['partiql', 'data-plane'] }, () => {
+  // `SET c = if_not_exists(c, ?)` on an item holding `c`, with the default
+  // passed as a parameter, is accepted on all three routes however large the
+  // unused default: 409,600 bytes for a one-byte name, which UpdateItem and a
+  // transacted Update refuse, and also 409,700 and 1,000,000 bytes when
+  // measured. No larger figure was tried. The item is left as it was. Only the
+  // finished item is capped, at the same 409,600: the same statement on an
+  // item without `c` lands the default and is refused one byte past it.
+  // Measured in eu-west-2 and us-west-2 on 2026-11-30.
+  const partiqlRoutes: PartiqlRoute[] = [
+    {
+      name: 'ExecuteStatement',
+      statementPath: 'statement',
+      send: (Statement, Parameters) => ddb.send(new ExecuteStatementCommand({ Statement, Parameters })),
+      accepts: async (Statement, Parameters) => {
+        await ddb.send(new ExecuteStatementCommand({ Statement, Parameters }))
+      },
+      refusesForSize: (Statement, Parameters) => expectDynamoError(
+        () => ddb.send(new ExecuteStatementCommand({ Statement, Parameters })),
+        'ValidationException',
+        UPDATE_WORDING,
+      ),
+    },
+    {
+      name: 'BatchExecuteStatement',
+      statementPath: 'statements.1.member.statement',
+      send: (Statement, Parameters) => ddb.send(new BatchExecuteStatementCommand({ Statements: [{ Statement, Parameters }] })),
+      accepts: async (Statement, Parameters) => {
+        const res = await ddb.send(new BatchExecuteStatementCommand({ Statements: [{ Statement, Parameters }] }))
+        expect(res.Responses?.[0]?.Error).toBeUndefined()
+      },
+      refusesForSize: async (Statement, Parameters) => {
+        const res = await ddb.send(new BatchExecuteStatementCommand({ Statements: [{ Statement, Parameters }] }))
+        expect(res.Responses?.[0]?.Error?.Code).toBe('ValidationError')
+        expect(res.Responses?.[0]?.Error?.Message).toContain(UPDATE_WORDING)
+      },
+    },
+    {
+      name: 'ExecuteTransaction',
+      statementPath: 'transactStatements.1.member.statement',
+      send: (Statement, Parameters) => ddb.send(new ExecuteTransactionCommand({ TransactStatements: [{ Statement, Parameters }] })),
+      accepts: async (Statement, Parameters) => {
+        await ddb.send(new ExecuteTransactionCommand({ TransactStatements: [{ Statement, Parameters }] }))
+      },
+      refusesForSize: async (Statement, Parameters) => {
+        let thrown: unknown
+        try {
+          await ddb.send(new ExecuteTransactionCommand({ TransactStatements: [{ Statement, Parameters }] }))
+        } catch (e: unknown) {
+          thrown = e
+        }
+        expect(thrown).toBeInstanceOf(TransactionCanceledException)
+        const cancelled = thrown as TransactionCanceledException
+        expect(cancelled.CancellationReasons?.[0]?.Code).toBe('ValidationError')
+        expect(cancelled.CancellationReasons?.[0]?.Message).toContain(UPDATE_WORDING)
+      },
+    },
+  ]
+
+  /** Probe each route with a read, and skip the tests of any route the target does not implement. */
+  function partiqlSupport(): Record<string, boolean> {
+    const supported: Record<string, boolean> = {}
+    beforeAll(async () => {
+      for (const route of partiqlRoutes) {
+        supported[route.name] = true
+        try {
+          await route.send(`SELECT * FROM "${TABLE}" WHERE pk = 'size-canary'`)
+        } catch (e: unknown) {
+          if (isUnsupportedFault(e) || (e instanceof Error && e.name === 'UnrecognizedClientException')) {
+            supported[route.name] = false
+          }
+        }
+      }
+    })
+    return supported
+  }
+
+  const supported = partiqlSupport()
+  const statement = `UPDATE "${TABLE}" SET c = if_not_exists(c, ?) WHERE pk = ?`
+
+  for (const route of partiqlRoutes) {
+    it(`${route.name} accepts an unused default of 409,600 bytes, which UpdateItem refuses`, async ({ skip }) => {
+      if (!supported[route.name]) return skip()
+      const k = key(`pql-stmt-${route.name}`)
+      await ddb.send(new PutItemCommand({ TableName: TABLE, Item: { ...k, c: held } }))
+      await route.accepts(statement, [padOf(MAX_ITEM_BYTES), k.pk])
+      expect(await readItem(k)).toEqual({ ...k, c: held })
+    })
+  }
+
+  for (const route of partiqlRoutes) {
+    it(`${route.name} caps the default it lands at a finished item of 409,600`, async ({ skip }) => {
+      if (!supported[route.name]) return skip()
+      const accepted = key(`pql-fin-${route.name}-at`)
+      const refused = key(`pql-fin-${route.name}-over`)
+      const padding = (k: Record<string, AttributeValue>) => MAX_ITEM_BYTES - itemBytes(k) - utf8Bytes('c')
+      for (const k of [accepted, refused]) await ddb.send(new PutItemCommand({ TableName: TABLE, Item: { ...k } }))
+
+      await route.accepts(statement, [padOf(padding(accepted)), accepted.pk])
+      expect(await storedBytes(accepted)).toBe(MAX_ITEM_BYTES)
+
+      await route.refusesForSize(statement, [padOf(padding(refused) + 1), refused.pk])
+      expect(await readItem(refused)).toEqual({ ...refused })
+    })
+  }
+
+  // Written into the statement as a literal, the default never reaches either
+  // size limit. The statement text is capped at 8,192 characters, so a literal
+  // of 409,599 bytes is refused for its length alone, with a top-level
+  // ValidationException on all three routes that echoes the whole statement
+  // and names the route's own path to it. Pinned at 8,192 and 8,193 rather
+  // than with a 400KB literal, since the answer is the same and the request
+  // far smaller. The literal carries 100 two-byte characters, so the accepted
+  // statement is 8,292 bytes: the cap counts characters, not bytes.
+  for (const route of partiqlRoutes) {
+    it(`${route.name} accepts a statement with its default inline up to 8,192 characters`, async ({ skip }) => {
+      if (!supported[route.name]) return skip()
+      const k = key(`pql-text-${route.name}`)
+      await ddb.send(new PutItemCommand({ TableName: TABLE, Item: { ...k, c: held } }))
+      const inline = (length: number) => {
+        const shell = (fill: string) => `UPDATE "${TABLE}" SET c = if_not_exists(c, '${fill}') WHERE pk = '${k.pk.S}'`
+        const text = shell('é'.repeat(100) + 'v'.repeat(length - shell('').length - 100))
+        expect(text).toHaveLength(length)
+        expect(utf8Bytes(text)).toBe(length + 100)
+        return text
+      }
+
+      await route.accepts(inline(8_192))
+      expect(await readItem(k)).toEqual({ ...k, c: held })
+
+      await expectDynamoError(
+        () => route.send(inline(8_193)),
+        'ValidationException',
+        new RegExp(`^1 validation error detected: Value '.*' at '${route.statementPath.replace(/\./g, '\\.')}' failed to satisfy constraint: Member must have length less than or equal to 8192$`, 's'),
+      )
+    })
+  }
 })

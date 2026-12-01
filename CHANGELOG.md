@@ -334,6 +334,20 @@ with a stream already names it, and DescribeStream reports that stream as
 a table in the state being asked about skips the test. Verified against real
 AWS in eu-west-2 and us-west-2.
 
+`limits/itemSizeBySurface` has 13 more tests on which routes answer to
+UpdateItem's statement limit. An Update inside TransactWriteItems meets it to
+the byte, and is refused with a plain `ValidationException` before the
+transaction runs, so a Put beside it is not written. The limit applies to each
+Update on its own, not to the transaction. AttributeUpdates meets it too: an
+ADD whose number cancels the stored one is sized by the 20 bytes given, not the
+1-byte zero it leaves. A PartiQL UPDATE does not, on ExecuteStatement,
+BatchExecuteStatement or ExecuteTransaction: an unused default of 409,600 bytes
+passed as a parameter is accepted, and only the finished item is capped at
+409,600, each route refusing in its own form. A default written into the
+statement is refused first for the statement's length, which is capped at
+8,192 characters, not bytes. Verified against real AWS in eu-west-2 and
+us-west-2.
+
 ## 2026-11-22 (3.11.0)
 
 UpdateItem now caps the finished item at exactly 409,600 bytes, key included,
