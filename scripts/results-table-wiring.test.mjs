@@ -65,6 +65,28 @@ describe('the results table is not published past failing tooling tests', () => 
     expect(push.env?.BOT_TOKEN).toBe('${{ steps.app-token.outputs.token }}')
   })
 
+  it('refuses a board when main changed outside its own paths after the tests ran', () => {
+    // The tests ran on the board as built on BASE. A rebase onto a main that
+    // has since changed other files gives a tree they never saw, so the push
+    // stops and asks for a fresh dispatch. A change inside results/ or
+    // README.md still rebases.
+    const push = publish.steps.find(runs('git push'))
+    const body = push.run.replace(/^\s*#.*$/gm, '')
+    const pull = body.indexOf('if git pull --rebase; then')
+    const diff = body.indexOf(
+      `moved=$(git diff --name-only "$BASE" origin/main -- . ':!results/' ':!README.md')`,
+    )
+    const refusal = body.indexOf('if [ -n "$moved" ]; then', diff)
+    const pushAt = body.indexOf('if git push; then pushed=1; break; fi')
+    expect(pull, 'the pull is no longer its own check').toBeGreaterThan(-1)
+    expect(diff).toBeGreaterThan(pull)
+    expect(refusal).toBeGreaterThan(diff)
+    expect(pushAt).toBeGreaterThan(refusal)
+    const branch = body.slice(refusal, pushAt)
+    expect(branch).toMatch(/echo "::error title=Results table::[^"]*Dispatch Update Results Table again/)
+    expect(branch).toMatch(/exit 1\s*fi\s*$/)
+  })
+
   it('runs them whenever the board is published', () => {
     // The step must run under the same condition as the commit, or a skipped
     // test step leaves the commit ungated.

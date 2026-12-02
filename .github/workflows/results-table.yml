@@ -360,7 +360,18 @@ jobs:
             # A conflicted `git pull --rebase` leaves the rebase in progress and
             # every later pull refuses while one is.
             git rebase --abort 2>/dev/null || true
-            if git pull --rebase && git push; then pushed=1; break; fi
+            if git pull --rebase; then
+              # The tooling tests ran on the board as built on BASE. If main
+              # has since changed anything outside the board's own paths, the
+              # rebased tree is one they did not test, so it is refused. A
+              # change inside those paths, such as a health rebuild, rebases.
+              moved=$(git diff --name-only "$BASE" origin/main -- . ':!results/' ':!README.md')
+              if [ -n "$moved" ]; then
+                echo "::error title=Results table::main changed outside results/ and README.md after the board was built and tested, so it was not pushed. Dispatch Update Results Table again to rebuild it on the current main. Changed: $moved"
+                exit 1
+              fi
+              if git push; then pushed=1; break; fi
+            fi
             echo "push attempt $i failed; retrying"
             sleep 5
           done
