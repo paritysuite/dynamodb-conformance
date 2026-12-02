@@ -484,23 +484,37 @@ async function runBatch({ first, batchUnits, batchTests, planned, label, cwd, en
   }
 }
 
+const FLAGS = new Set(['--results', '--job-start', '--budget-ms'])
+
+// A budget that is not a positive number would never stop a batch (NaN
+// compares false), so it is refused rather than read.
+function budgetFrom(text, source) {
+  const ms = Number(text)
+  if (text.trim() === '' || !Number.isFinite(ms) || ms <= 0) {
+    throw new Error(`${source} must be a positive number of milliseconds, not "${text}"`)
+  }
+  return ms
+}
+
 export function parseArgs(argv, env = process.env) {
   const args = { jobStartMs: env.CONFORMANCE_JOB_STARTED_AT ? Number(env.CONFORMANCE_JOB_STARTED_AT) : null }
-  if (env.CONFORMANCE_RERUN_BUDGET_MS) args.budgetMs = Number(env.CONFORMANCE_RERUN_BUDGET_MS)
+  if (env.CONFORMANCE_RERUN_BUDGET_MS) {
+    args.budgetMs = budgetFrom(env.CONFORMANCE_RERUN_BUDGET_MS, 'CONFORMANCE_RERUN_BUDGET_MS')
+  }
   for (let i = 0; i < argv.length; i++) {
     const flag = argv[i]
+    if (!FLAGS.has(flag)) throw new Error(`unknown argument ${flag}`)
     const value = argv[++i]
-    if (value === undefined) throw new Error(`${flag} needs a value`)
+    if (value === undefined || value.startsWith('--')) throw new Error(`${flag} needs a value`)
     if (flag === '--results') args.resultsFile = value
     else if (flag === '--job-start') args.jobStartMs = Number(value)
-    else if (flag === '--budget-ms') args.budgetMs = Number(value)
-    else throw new Error(`unknown argument ${flag}`)
+    else args.budgetMs = budgetFrom(value, '--budget-ms')
   }
   return args
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  run(parseArgs(process.argv.slice(2))).catch((e) => {
+  Promise.resolve().then(() => run(parseArgs(process.argv.slice(2)))).catch((e) => {
     // The first results are still in place; the step is allowed to fail, and
     // this says why in the log.
     console.log(`::warning title=Re-run of unanswered tests::${oneLine(e.message)}`)

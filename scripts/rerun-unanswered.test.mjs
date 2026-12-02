@@ -706,4 +706,23 @@ describe('parseArgs', () => {
     expect(() => parseArgs(['--results'])).toThrow(/needs a value/)
     expect(() => parseArgs(['--nope', '1'])).toThrow(/unknown argument/)
   })
+
+  it('refuses a flag whose value is missing because the next flag took its place', () => {
+    expect(() => parseArgs(['--results', '--job-start', '5'], {})).toThrow(/--results needs a value/)
+    expect(() => parseArgs(['--budget-ms', '--results', 'x.json'], {})).toThrow(/--budget-ms needs a value/)
+  })
+
+  it('refuses an unknown flag even when it is given a value or comes last', () => {
+    expect(() => parseArgs(['--results', 'x.json', '--budget'], {})).toThrow(/unknown argument --budget/)
+    expect(() => parseArgs(['--verbose'], {})).toThrow(/unknown argument --verbose/)
+  })
+
+  it.each(['abc', '0', '-5', 'NaN', 'Infinity', ' '])('refuses a budget of "%s" from the flag and from the environment', (bad) => {
+    expect(() => parseArgs(['--budget-ms', bad], {})).toThrow(/--budget-ms must be a positive number of milliseconds/)
+    expect(() => parseArgs([], { CONFORMANCE_RERUN_BUDGET_MS: bad })).toThrow(/CONFORMANCE_RERUN_BUDGET_MS must be a positive number/)
+  })
+
+  it('reads an empty CONFORMANCE_RERUN_BUDGET_MS as unset', () => {
+    expect(parseArgs([], { CONFORMANCE_RERUN_BUDGET_MS: '' })).toEqual({ jobStartMs: null })
+  })
 })
