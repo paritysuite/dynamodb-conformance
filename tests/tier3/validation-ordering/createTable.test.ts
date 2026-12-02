@@ -169,19 +169,10 @@ describe('CreateTable — validation ordering', { tags: ['create-table', 'contro
 // constraint. The "1 validation error detected: " envelope and the list of
 // allowed values after "enum value set" are left out, so a target is not held
 // to the order it lists the values in.
-describe('CreateTable — missing ProvisionedThroughput beside another fault', { tags: ['create-table', 'gsi', 'lsi', 'control-plane', 'negative-path'] }, () => {
-  const THROUGHPUT = 'ReadCapacityUnits and WriteCapacityUnits must both be specified when BillingMode is PROVISIONED'
-  const faults: [string, Record<string, unknown>, string[]][] = [
-    ['an unknown StreamViewType', { StreamSpecification: { StreamEnabled: true, StreamViewType: 'BOGUS' } }, ["Value 'BOGUS' at 'streamSpecification.streamViewType' failed to satisfy constraint: Member must satisfy enum value set"]],
-    ['an unknown SSEType', { SSESpecification: { Enabled: true, SSEType: 'BOGUS' } }, ["Value 'BOGUS' at 'sSESpecification.sSEType' failed to satisfy constraint: Member must satisfy enum value set"]],
-    ['51 tags', { Tags: Array.from({ length: 51 }, (_, i) => ({ Key: `k${i}`, Value: 'v' })) }, ['Number of Tags exceed the current limit for the provided ResourceArn']],
-    ['OnDemandThroughput', { OnDemandThroughput: { MaxReadRequestUnits: 5 } }, [THROUGHPUT]],
-    ['an empty GlobalSecondaryIndexes', { GlobalSecondaryIndexes: [] }, [THROUGHPUT]],
-    ['an empty LocalSecondaryIndexes', { LocalSecondaryIndexes: [] }, [THROUGHPUT]],
-    ['an attribute definition no key uses', { AttributeDefinitions: [{ AttributeName: 'pk', AttributeType: 'S' }, { AttributeName: 'unused', AttributeType: 'S' }] }, [THROUGHPUT]],
-    ['a disabled stream with a view type', { StreamSpecification: { StreamEnabled: false, StreamViewType: 'NEW_IMAGE' } }, [THROUGHPUT]],
-  ]
+const THROUGHPUT = 'ReadCapacityUnits and WriteCapacityUnits must both be specified when BillingMode is PROVISIONED'
 
+/** One test per fault, with BillingMode sent as PROVISIONED and with it left out. */
+function throughputOrderTests(faults: [string, Record<string, unknown>, string[]][]): void {
   for (const [mode, billing] of [['sent as PROVISIONED', { BillingMode: 'PROVISIONED' }], ['left out', {}]] as const) {
     for (const [fault, extra, fragments] of faults) {
       it(`reports ${fragments[0] === THROUGHPUT ? 'the missing throughput' : fault} when BillingMode is ${mode} and the request has ${fault}`, async () => {
@@ -209,6 +200,25 @@ describe('CreateTable — missing ProvisionedThroughput beside another fault', {
       })
     }
   }
+}
+
+describe('CreateTable — missing ProvisionedThroughput beside another fault', { tags: ['create-table', 'control-plane', 'negative-path'] }, () => {
+  throughputOrderTests([
+    ['an unknown StreamViewType', { StreamSpecification: { StreamEnabled: true, StreamViewType: 'BOGUS' } }, ["Value 'BOGUS' at 'streamSpecification.streamViewType' failed to satisfy constraint: Member must satisfy enum value set"]],
+    ['an unknown SSEType', { SSESpecification: { Enabled: true, SSEType: 'BOGUS' } }, ["Value 'BOGUS' at 'sSESpecification.sSEType' failed to satisfy constraint: Member must satisfy enum value set"]],
+    ['51 tags', { Tags: Array.from({ length: 51 }, (_, i) => ({ Key: `k${i}`, Value: 'v' })) }, ['Number of Tags exceed the current limit for the provided ResourceArn']],
+    ['OnDemandThroughput', { OnDemandThroughput: { MaxReadRequestUnits: 5 } }, [THROUGHPUT]],
+    ['an attribute definition no key uses', { AttributeDefinitions: [{ AttributeName: 'pk', AttributeType: 'S' }, { AttributeName: 'unused', AttributeType: 'S' }] }, [THROUGHPUT]],
+    ['a disabled stream with a view type', { StreamSpecification: { StreamEnabled: false, StreamViewType: 'NEW_IMAGE' } }, [THROUGHPUT]],
+  ])
+})
+
+// The same with an empty index list, which carries the secondary-index tags.
+describe('CreateTable — missing ProvisionedThroughput beside an empty index list', { tags: ['create-table', 'gsi', 'lsi', 'control-plane', 'negative-path'] }, () => {
+  throughputOrderTests([
+    ['an empty GlobalSecondaryIndexes', { GlobalSecondaryIndexes: [] }, [THROUGHPUT]],
+    ['an empty LocalSecondaryIndexes', { LocalSecondaryIndexes: [] }, [THROUGHPUT]],
+  ])
 })
 
 describe('CreateTable — index name errors across index kinds', { tags: ['create-table', 'gsi', 'lsi', 'control-plane', 'negative-path'] }, () => {

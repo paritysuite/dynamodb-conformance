@@ -13,6 +13,7 @@ import {
   waitForVectorIndexSearchable,
   waitForVectorSearchable,
 } from '../../../src/vector.js'
+import { isUnsupportedFault } from '../../../src/infra.js'
 
 // Request-model-layer rejections (the "N validation errors detected" family)
 // for the vector surface. The service-layer rejections with documented exact
@@ -412,22 +413,38 @@ describe('SearchVectors — filter operators and missing attributes', { tags: ['
     q5: { category: 'c3', price: '20.000000000000001', embedding: [0.8, 0.6, 0] },
   }
 
+  let supported = true
+  /** What writing the t3 items threw, if it was anything but an unsupported fault. */
+  let buildError: unknown
+
   beforeAll(async () => {
     if (!(await supportsVectorSearch())) return
-    for (const [pk, { category, price, embedding }] of Object.entries(T3_ITEMS)) {
-      const item: Record<string, AttributeValue> = { pk: S(pk), tenant: S('t3'), embedding: { L: vec(...embedding) } }
-      if (category !== undefined) item.category = S(category)
-      if (price !== undefined) item.price = { N: price }
-      await ddb.send(new PutItemCommand({ TableName: tableName, Item: item }))
+    try {
+      for (const [pk, { category, price, embedding }] of Object.entries(T3_ITEMS)) {
+        const item: Record<string, AttributeValue> = { pk: S(pk), tenant: S('t3'), embedding: { L: vec(...embedding) } }
+        if (category !== undefined) item.category = S(category)
+        if (price !== undefined) item.price = { N: price }
+        await ddb.send(new PutItemCommand({ TableName: tableName, Item: item }))
+      }
+      await waitForVectorSearchable({
+        tableName,
+        indexName: 'filters',
+        searchVector: QUERY,
+        expectedCount: 5,
+        searchConditionExpression: 'tenant = :t',
+        expressionAttributeValues: { ':t': S('t3') },
+      })
+    } catch (e: unknown) {
+      // Only an unsupported fault skips. A hook that throws leaves its tests
+      // unrun, so any other error is kept and each test fails on it.
+      if (isUnsupportedFault(e)) supported = false
+      else buildError = e
     }
-    await waitForVectorSearchable({
-      tableName,
-      indexName: 'filters',
-      searchVector: QUERY,
-      expectedCount: 5,
-      searchConditionExpression: 'tenant = :t',
-      expressionAttributeValues: { ':t': S('t3') },
-    })
+  })
+
+  beforeEach(({ skip }) => {
+    if (!supported) skip()
+    if (buildError) throw buildError
   })
 
   /** The keys a condition on the `filters` index returns within tenant t3, sorted. */
@@ -482,54 +499,69 @@ describe('SearchVectors — Number HASH attribute', { tags: ['search-vectors', '
   const serialTable = uniqueTableName('vec_serial')
   const SERIAL_ITEMS: Record<string, string> = { s1: '20', s2: '20.000000000000001' }
   let serialCreated = false
+  let supported = true
+  /** What building the serial table threw, if it was anything but an unsupported fault. */
+  let buildError: unknown
 
   beforeAll(async () => {
     if (!(await supportsVectorSearch())) return
-    serialCreated = true
-    await ddb.send(new CreateTableCommand({
-      TableName: serialTable,
-      AttributeDefinitions: [
-        { AttributeName: 'pk', AttributeType: 'S' },
-        { AttributeName: 'serial', AttributeType: 'N' },
-      ],
-      KeySchema: [{ AttributeName: 'pk', KeyType: 'HASH' }],
-      BillingMode: 'PAY_PER_REQUEST',
-      VectorIndexes: [
-        {
-          IndexName: 'byserial',
-          VectorAttribute: { AttributeName: 'embedding' },
-          Dimensions: 3,
-          DistanceFunction: 'COSINE',
-          Projection: { ProjectionType: 'KEYS_ONLY' },
-          SearchSchema: [{ AttributeName: 'serial', SearchSchemaElementType: 'HASH' }],
-        },
-      ],
-    }))
-    await waitForVectorIndexSearchable({
-      tableName: serialTable,
-      indexName: 'byserial',
-      searchVector: QUERY,
-      searchConditionExpression: 'serial = :n',
-      expressionAttributeValues: { ':n': N(-1) },
-    })
-    for (const [pk, serial] of Object.entries(SERIAL_ITEMS)) {
-      await ddb.send(
-        new PutItemCommand({
-          TableName: serialTable,
-          Item: { pk: S(pk), serial: { N: serial }, embedding: { L: vec(1, 0, 0) } },
-        }),
-      )
-    }
-    for (const serial of Object.values(SERIAL_ITEMS)) {
-      await waitForVectorSearchable({
+    try {
+      serialCreated = true
+      await ddb.send(new CreateTableCommand({
+        TableName: serialTable,
+        AttributeDefinitions: [
+          { AttributeName: 'pk', AttributeType: 'S' },
+          { AttributeName: 'serial', AttributeType: 'N' },
+        ],
+        KeySchema: [{ AttributeName: 'pk', KeyType: 'HASH' }],
+        BillingMode: 'PAY_PER_REQUEST',
+        VectorIndexes: [
+          {
+            IndexName: 'byserial',
+            VectorAttribute: { AttributeName: 'embedding' },
+            Dimensions: 3,
+            DistanceFunction: 'COSINE',
+            Projection: { ProjectionType: 'KEYS_ONLY' },
+            SearchSchema: [{ AttributeName: 'serial', SearchSchemaElementType: 'HASH' }],
+          },
+        ],
+      }))
+      await waitForVectorIndexSearchable({
         tableName: serialTable,
         indexName: 'byserial',
         searchVector: QUERY,
-        expectedCount: 1,
         searchConditionExpression: 'serial = :n',
-        expressionAttributeValues: { ':n': { N: serial } },
+        expressionAttributeValues: { ':n': N(-1) },
       })
+      for (const [pk, serial] of Object.entries(SERIAL_ITEMS)) {
+        await ddb.send(
+          new PutItemCommand({
+            TableName: serialTable,
+            Item: { pk: S(pk), serial: { N: serial }, embedding: { L: vec(1, 0, 0) } },
+          }),
+        )
+      }
+      for (const serial of Object.values(SERIAL_ITEMS)) {
+        await waitForVectorSearchable({
+          tableName: serialTable,
+          indexName: 'byserial',
+          searchVector: QUERY,
+          expectedCount: 1,
+          searchConditionExpression: 'serial = :n',
+          expressionAttributeValues: { ':n': { N: serial } },
+        })
+      }
+    } catch (e: unknown) {
+      // Only an unsupported fault skips. A hook that throws leaves its tests
+      // unrun, so any other error is kept and each test fails on it.
+      if (isUnsupportedFault(e)) supported = false
+      else buildError = e
     }
+  })
+
+  beforeEach(({ skip }) => {
+    if (!supported) skip()
+    if (buildError) throw buildError
   })
 
   afterAll(async () => {

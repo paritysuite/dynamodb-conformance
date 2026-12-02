@@ -2212,6 +2212,11 @@
       ],
       "CreateTable — missing ProvisionedThroughput beside another fault": [
         "create-table",
+        "control-plane",
+        "negative-path"
+      ],
+      "CreateTable — missing ProvisionedThroughput beside an empty index list": [
+        "create-table",
         "gsi",
         "lsi",
         "control-plane",
