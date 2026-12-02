@@ -625,7 +625,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       id-token: write
-      contents: write
+      contents: read # the push uses the bot token minted below
     environment: conformance-testing
 
     steps:

@@ -55,6 +55,9 @@ const EXPLICIT_URL = /\bgit\s+(push|pull)\b.*https:\/\/x-access-token:\$\{?(\w+)
 const MINTED = /^\$\{\{\s*steps\.([\w-]+)\.outputs\.token\s*\}\}$/
 const CREDENTIAL = /secrets\.|\btoken\b/i
 
+const holdsMintedToken = (step) =>
+  Object.values(step.env ?? {}).some((value) => /steps\.[\w-]+\.outputs\.token/.test(String(value)))
+
 const isCheckout = (step) => typeof step.uses === 'string' && step.uses.startsWith('actions/checkout@')
 
 const jobs = workflows.flatMap(({ file, doc }) =>
@@ -90,9 +93,12 @@ describe('the selectors match what is in the workflows', () => {
       .filter((j) => j.steps.some((s) => GIT_NETWORK.test(code(s))))
       .map((j) => j.name)
       .sort()
-    // 38 checkouts across the seven workflows, four jobs that push.
+    const holding = jobs.flatMap((j) => j.steps).filter(holdsMintedToken).length
+    // 38 checkouts across the seven workflows, four jobs that push, and eight
+    // steps handed a minted token.
     expect(checkouts).toBe(38)
     expect(pushing).toEqual(PUSHING_JOBS)
+    expect(holding).toBe(8)
   })
 })
 
@@ -124,6 +130,20 @@ describe('no token or secret sits in workflow- or job-level env', () => {
       }
     }
   })
+})
+
+describe('no step handed a minted token runs dependency code', () => {
+  // The token is in the step's environment from its first line, so anything
+  // the step runs can read it, whether or not the remote holds it yet.
+  it.each(jobs.filter((j) => j.steps.some(holdsMintedToken)).map((j) => [j.name, j]))(
+    '%s',
+    (name, { steps }) => {
+      const offenders = steps
+        .filter((step) => holdsMintedToken(step) && RUNS_DEPENDENCY_CODE.test(code(step)))
+        .map((step) => step.name ?? step.run.split('\n')[0])
+      expect(offenders, `${name}: these steps hold a minted token and run node, npm or npx`).toEqual([])
+    },
+  )
 })
 
 describe('a step that pushes brings its own token, after any dependency code', () => {

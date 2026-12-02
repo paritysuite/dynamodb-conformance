@@ -213,9 +213,9 @@ jobs:
     environment: conformance-testing
     env:
       # The ONE definition of report-only: recording is on for the schedule
-      # and for any dispatch that does not explicitly say record: false. Both
-      # the detect step and the commit step read this - recording health and
-      # committing it must never disagree.
+      # and for any dispatch that does not explicitly say record: false. The
+      # detect step and the commit and push steps all read this - recording
+      # health and committing it must never disagree.
       RECORD: ${{ github.event.inputs.record != 'false' }}
 
     steps:
@@ -223,7 +223,7 @@ jobs:
       # checkout needs no token of its own to read this public repo, and must
       # not leave one in .git/config: this job runs `npm ci` and the scripts
       # below, which execute dependency code. The results bot's token is minted
-      # just before the commit step and handed to it alone. registry/splits.json
+      # just before the push step and handed to it alone. registry/splits.json
       # is never written by anything here: detection files issues, a human
       # admits rows.
       - uses: actions/checkout@v7
@@ -312,28 +312,17 @@ jobs:
           name: sweep-report
           path: ground-truth/sweep-report.json
 
-      # Minted here rather than at job start: install, download and a
-      # confirmation tail of up to its 75-minute budget outlive a GitHub App
-      # token (it lives ~1h), and a push with an expired one fails with "could
-      # not read Username" and the record is lost.
-      - name: Mint the bot token for the health push
-        id: health-token
-        if: always() && env.RECORD == 'true'
-        uses: actions/create-github-app-token@v3
-        with:
-          client-id: ${{ vars.RESULTS_BOT_CLIENT_ID }}
-          private-key: ${{ secrets.RESULTS_BOT_PRIVATE_KEY }}
-          permission-contents: write
-
       # always(): the health record is written BEFORE the long confirmation
       # tail precisely so a timeout or crash there cannot lose it - but this
       # step inheriting the implicit success() would throw it away again.
       # Page issues are filed before confirmation too, so committing a drop
       # from a failed run never splits the drop-and-page act.
+      #
+      # No token in this step's env: the regeneration below runs dependency
+      # code. The push is a later step of its own.
       - name: Commit the region health record
+        id: health-commit
         if: always() && env.RECORD == 'true'
-        env:
-          BOT_TOKEN: ${{ steps.health-token.outputs.token }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -393,8 +382,28 @@ jobs:
           fi
 
           git commit -m "$msg"
-          # The checkout did not persist a token, so it is set here, after the
-          # regeneration above, which runs dependency code.
+          echo "committed=true" >> "$GITHUB_OUTPUT"
+
+      # Minted here rather than at job start: install, download and a
+      # confirmation tail of up to its 75-minute budget outlive a GitHub App
+      # token (it lives ~1h), and a push with an expired one fails with "could
+      # not read Username" and the record is lost.
+      - name: Mint the bot token for the health push
+        id: health-token
+        if: always() && env.RECORD == 'true' && steps.health-commit.outputs.committed == 'true'
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RESULTS_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.RESULTS_BOT_PRIVATE_KEY }}
+          permission-contents: write
+
+      # Only this step holds the token, and it runs nothing but git.
+      - name: Push the region health record
+        if: always() && env.RECORD == 'true' && steps.health-commit.outputs.committed == 'true'
+        env:
+          BOT_TOKEN: ${{ steps.health-token.outputs.token }}
+        run: |
+          # The checkout did not persist a token, so the push sets its own.
           git remote set-url origin "https://x-access-token:${BOT_TOKEN}@github.com/${{ github.repository }}.git"
           pushed=0
           for i in 1 2 3; do
