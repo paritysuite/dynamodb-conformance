@@ -128,8 +128,17 @@ describe('the sweep publishes the board it derives from the health record', () =
     // After a re-run of failed jobs, the newest attempt in which detect ran.
     expect(find.run).toContain('for n in $(seq "$GITHUB_RUN_ATTEMPT" -1 1); do')
     expect(find.run).toContain('"$runs/attempts/$n/jobs?per_page=100"')
-    expect(find.run).toContain(`- ["${loadYaml(workflow).jobs.detect.name}"]`)
-    expect(find.run).toMatch(/if \[ "\$all" != "\$others" \]; then\s*attempt="\$n"\s*break/)
+    // Detect counts as having run in attempt n only when its job there has
+    // run_attempt n: re-running failed jobs can list a job carried over from
+    // an earlier attempt, and that job keeps the earlier number.
+    expect(find.run).toContain(
+      `q=".jobs | map(select(.name == \\"${doc.jobs.detect.name}\\" and .run_attempt == $n)) | length"`,
+    )
+    expect(find.run).toMatch(/if \[ "\$ran" != "0" \]; then\s*attempt="\$n"\s*break/)
+    // A job without a numeric run_attempt stops the step instead of reading
+    // as "detect did not run here".
+    expect(find.run).toContain(`numbered=$(gh api "$jobs" --jq '[.jobs[].run_attempt | numbers] | length')`)
+    expect(find.run).toMatch(/if \[ "\$all" != "\$numbered" \]; then\s*echo "::error[^\n]*\n\s*exit 1/)
     expect(find.run).toMatch(/if \[ "\$DETECT_RESULT" != "success" \]; then\s*echo "::warning/)
     expect(find.env.DETECT_RESULT).toBe('${{ needs.detect.result }}')
     const download = pushJob.steps.find((s) => String(s.uses).startsWith('actions/download-artifact@'))

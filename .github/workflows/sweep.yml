@@ -442,12 +442,23 @@ jobs:
           set -euo pipefail
           runs="repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
           attempt="$GITHUB_RUN_ATTEMPT"
-          # An attempt's job list holds detect when detect ran in it. The
-          # sweep has well under 100 jobs, so one page holds them all.
+          # Detect ran in attempt n when that attempt's job list holds a job of
+          # detect's name whose own run_attempt is n. A job carried over from
+          # an earlier attempt keeps that attempt's number, so it is not
+          # counted. A job with no numeric run_attempt stops the step rather
+          # than being guessed at. The sweep has well under 100 jobs, so one
+          # page holds them all.
           for n in $(seq "$GITHUB_RUN_ATTEMPT" -1 1); do
-            all=$(gh api "$runs/attempts/$n/jobs?per_page=100" --jq '.jobs | length')
-            others=$(gh api "$runs/attempts/$n/jobs?per_page=100" --jq '[.jobs[].name] - ["Detect splits and record health"] | length')
-            if [ "$all" != "$others" ]; then
+            jobs="$runs/attempts/$n/jobs?per_page=100"
+            all=$(gh api "$jobs" --jq '.jobs | length')
+            numbered=$(gh api "$jobs" --jq '[.jobs[].run_attempt | numbers] | length')
+            if [ "$all" != "$numbered" ]; then
+              echo "::error title=Region health::a job in attempt $n has no run_attempt, so the attempt detect ran in is unknown and nothing was pushed"
+              exit 1
+            fi
+            q=".jobs | map(select(.name == \"Detect splits and record health\" and .run_attempt == $n)) | length"
+            ran=$(gh api "$jobs" --jq "$q")
+            if [ "$ran" != "0" ]; then
               attempt="$n"
               break
             fi
