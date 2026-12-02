@@ -4,6 +4,7 @@ import {
   declinesUnsupported,
   isServerFault,
   probeSupport,
+  RETRY_PAUSE_MS,
   skipIfDeclined,
   SUPPORTED,
   type ProbeOutcome,
@@ -42,6 +43,9 @@ function serviceError(name: string, status: number, message = name): DynamoDBSer
     $metadata: { httpStatusCode: status },
   })
 }
+
+/** Stands in for the pause before a second attempt, so no test waits. */
+const noPause = async () => {}
 
 /** A call that throws each of `errors` in turn, then succeeds. */
 function sequence(...errors: unknown[]) {
@@ -87,7 +91,7 @@ describe('probeSupport on an emulator', () => {
 
   it('declines on an HTML 500 at both attempts, saying why', async () => {
     const call = sequence(html500(), html500())
-    const outcome = await probeSupport(call, { emulator })
+    const outcome = await probeSupport(call, { emulator, pause: noPause })
     expect(outcome.kind).toBe('server-fault')
     expect(call).toHaveBeenCalledTimes(2)
     expect(outcome.kind === 'server-fault' && outcome.message).toMatch(/^SyntaxError \(HTTP 500\): Unexpected token/)
@@ -95,18 +99,18 @@ describe('probeSupport on an emulator', () => {
 
   it('runs the block when the second attempt succeeds', async () => {
     const call = sequence(html500())
-    expect(await probeSupport(call, { emulator })).toEqual(SUPPORTED)
+    expect(await probeSupport(call, { emulator, pause: noPause })).toEqual(SUPPORTED)
     expect(call).toHaveBeenCalledTimes(2)
   })
 
   it('does not decline on a 500 then a ValidationException', async () => {
     const call = sequence(html500(), serviceError('ValidationException', 400))
-    expect(await probeSupport(call, { emulator })).toEqual(SUPPORTED)
+    expect(await probeSupport(call, { emulator, pause: noPause })).toEqual(SUPPORTED)
   })
 
   it('declines ordinarily on a 500 then an unsupported fault', async () => {
     const call = sequence(html500(), serviceError('UnknownOperationException', 400))
-    expect(await probeSupport(call, { emulator })).toEqual({ kind: 'unsupported' })
+    expect(await probeSupport(call, { emulator, pause: noPause })).toEqual({ kind: 'unsupported' })
   })
 
   it('does not decline or retry on a throttle, a ValidationException or a ResourceNotFoundException', async () => {
@@ -117,19 +121,59 @@ describe('probeSupport on an emulator', () => {
       serviceError('ResourceNotFoundException', 400),
     ]) {
       const call = sequence(err, err)
-      expect(await probeSupport(call, { emulator })).toEqual(SUPPORTED)
+      expect(await probeSupport(call, { emulator, pause: noPause })).toEqual(SUPPORTED)
       expect(call).toHaveBeenCalledTimes(1)
     }
   })
 
   it('does not decline on a refused connection, which says nothing about the feature', async () => {
     const refused = Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' })
-    expect(await probeSupport(sequence(refused, refused), { emulator })).toEqual(SUPPORTED)
+    expect(await probeSupport(sequence(refused, refused), { emulator, pause: noPause })).toEqual(SUPPORTED)
   })
 
   it('does not decline on a server fault then a throttle', async () => {
     const call = sequence(html500(), serviceError('ThrottlingException', 400))
-    expect(await probeSupport(call, { emulator })).toEqual(SUPPORTED)
+    expect(await probeSupport(call, { emulator, pause: noPause })).toEqual(SUPPORTED)
+  })
+})
+
+describe('the pause before a second attempt', () => {
+  /** Records the order of attempts and pauses. */
+  function recorder(...errors: unknown[]) {
+    const events: string[] = []
+    const call = async () => {
+      events.push('call')
+      const err = errors[events.filter((e) => e === 'call').length - 1]
+      if (err) throw err
+      return {}
+    }
+    const pause = vi.fn(async (ms: number) => {
+      events.push(`pause ${ms}`)
+    })
+    return { events, call, pause }
+  }
+
+  it('waits once, between the attempts, after a server fault on an emulator', async () => {
+    const r = recorder(html500(), html500())
+    await probeSupport(r.call, { emulator: true, pause: r.pause })
+    expect(r.events).toEqual(['call', `pause ${RETRY_PAUSE_MS}`, 'call'])
+    expect(RETRY_PAUSE_MS).toBe(1_000)
+  })
+
+  it('does not wait on real AWS, on success, on a decline or on any other error', async () => {
+    const cases = [
+      { emulator: false, errors: [html500()] },
+      { emulator: true, errors: [] },
+      { emulator: true, errors: [serviceError('UnknownOperationException', 400)] },
+      { emulator: true, errors: [serviceError('ValidationException', 400)] },
+      { emulator: true, errors: [serviceError('ThrottlingException', 400)] },
+    ]
+    for (const c of cases) {
+      const r = recorder(...c.errors)
+      await probeSupport(r.call, { emulator: c.emulator, pause: r.pause })
+      expect(r.pause).not.toHaveBeenCalled()
+      expect(r.events).toEqual(['call'])
+    }
   })
 })
 
@@ -138,13 +182,13 @@ describe('probeSupport on real AWS', () => {
 
   it('does not decline on a 500 at both attempts, and does not retry', async () => {
     const call = sequence(html500(), html500())
-    expect(await probeSupport(call, { emulator })).toEqual(SUPPORTED)
+    expect(await probeSupport(call, { emulator, pause: noPause })).toEqual(SUPPORTED)
     expect(call).toHaveBeenCalledTimes(1)
   })
 
   it('still declines on an unsupported fault', async () => {
     const call = sequence(serviceError('UnknownOperationException', 400))
-    expect(await probeSupport(call, { emulator })).toEqual({ kind: 'unsupported' })
+    expect(await probeSupport(call, { emulator, pause: noPause })).toEqual({ kind: 'unsupported' })
   })
 })
 
@@ -158,7 +202,7 @@ describe("each probe's own decline rule, on emulators and AWS alike", () => {
         serviceError('NotImplemented', 501),
         serviceError('ValidationException', 400, 'This operation is not supported'),
       ]) {
-        expect(await probeSupport(sequence(err), { emulator })).toEqual({ kind: 'unsupported' })
+        expect(await probeSupport(sequence(err), { emulator, pause: noPause })).toEqual({ kind: 'unsupported' })
       }
     }
   })
@@ -166,9 +210,9 @@ describe("each probe's own decline rule, on emulators and AWS alike", () => {
   it('declines UnrecognizedClientException under the PartiQL rule only', async () => {
     for (const emulator of everywhere) {
       const err = serviceError('UnrecognizedClientException', 400)
-      expect(await probeSupport(sequence(err), { emulator, declines: declinesPartiql })).toEqual({ kind: 'unsupported' })
-      expect(await probeSupport(sequence(err), { emulator, declines: declinesUnsupported })).toEqual(SUPPORTED)
-      expect(await probeSupport(sequence(err), { emulator })).toEqual(SUPPORTED)
+      expect(await probeSupport(sequence(err), { emulator, pause: noPause, declines: declinesPartiql })).toEqual({ kind: 'unsupported' })
+      expect(await probeSupport(sequence(err), { emulator, pause: noPause, declines: declinesUnsupported })).toEqual(SUPPORTED)
+      expect(await probeSupport(sequence(err), { emulator, pause: noPause })).toEqual(SUPPORTED)
     }
   })
 
@@ -177,8 +221,8 @@ describe("each probe's own decline rule, on emulators and AWS alike", () => {
       declinesUnsupported(e) || (e instanceof Error && e.name === 'ValidationException')
     for (const emulator of everywhere) {
       const err = serviceError('ValidationException', 400)
-      expect(await probeSupport(sequence(err), { emulator, declines: declinesValidation })).toEqual({ kind: 'unsupported' })
-      expect(await probeSupport(sequence(err), { emulator })).toEqual(SUPPORTED)
+      expect(await probeSupport(sequence(err), { emulator, pause: noPause, declines: declinesValidation })).toEqual({ kind: 'unsupported' })
+      expect(await probeSupport(sequence(err), { emulator, pause: noPause })).toEqual(SUPPORTED)
     }
   })
 })
@@ -211,7 +255,7 @@ describe('the transaction probes', () => {
   it('run the block on a target that crashes on an empty list but answers a well-formed one', async () => {
     for (const [name, probe] of probes) {
       const fake = target(serviceError('InternalServerError', 500), serviceError('ResourceNotFoundException', 400))
-      expect(await probeSupport(() => probe(fake), { emulator }), name).toEqual(SUPPORTED)
+      expect(await probeSupport(() => probe(fake), { emulator, pause: noPause }), name).toEqual(SUPPORTED)
     }
   })
 
@@ -222,7 +266,7 @@ describe('the transaction probes', () => {
         serviceError('ValidationException', 400),
         serviceError('TransactionCanceledException', 400),
       ]) {
-        expect(await probeSupport(() => probe(target(err, err)), { emulator }), `${name} ${err.name}`).toEqual(SUPPORTED)
+        expect(await probeSupport(() => probe(target(err, err)), { emulator, pause: noPause }), `${name} ${err.name}`).toEqual(SUPPORTED)
       }
     }
   })
@@ -230,7 +274,7 @@ describe('the transaction probes', () => {
   it('still decline on a target that crashes on every request', async () => {
     for (const [name, probe] of probes) {
       const fault = serviceError('InternalServerError', 500)
-      const outcome = await probeSupport(() => probe(target(fault, fault)), { emulator })
+      const outcome = await probeSupport(() => probe(target(fault, fault)), { emulator, pause: noPause })
       expect(outcome.kind, name).toBe('server-fault')
     }
   })

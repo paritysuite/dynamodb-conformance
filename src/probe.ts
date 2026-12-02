@@ -8,7 +8,7 @@
 // - unsupported: the error matched the probe's own decline rule, such as an
 //   unsupported fault (src/unsupported.ts). The block is skipped as scope.
 // - server-fault: on an emulator only, the call got a server fault on two
-//   attempts in a row. The target crashes on the feature rather than saying it
+//   attempts, a second apart. The target crashes on the feature rather than saying it
 //   does not implement it, and that is read as "not implemented" too, so the
 //   block is skipped rather than counted as one unanswered test per case. The
 //   skipped tests carry a marker (`meta.probeServerFault`) so the published
@@ -107,19 +107,28 @@ function messageOf(err: unknown): string {
   return text.length > 200 ? `${text.slice(0, 199)}…` : text
 }
 
+/** How long an emulator gets to recover from a server fault before the
+ * probe's second attempt, so a fault that clears in a moment is not read as
+ * "not implemented". */
+export const RETRY_PAUSE_MS = 1_000
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
 /**
  * Run a capability probe. `declines` is the probe's own rule and is checked
  * first on every attempt, so an ordinary decline never carries the marker. On
- * an emulator a server fault earns one more attempt, and a second server fault
+ * an emulator a server fault earns one more attempt after a short pause
+ * (`pause`, injectable so tests do not wait), and a second server fault
  * declines; anything else on the second attempt is read the way the first
  * would have been.
  */
 export async function probeSupport(
   call: () => Promise<unknown>,
-  opts: { declines?: DeclineRule; emulator?: boolean } = {},
+  opts: { declines?: DeclineRule; emulator?: boolean; pause?: (ms: number) => Promise<void> } = {},
 ): Promise<ProbeOutcome> {
   const declines = opts.declines ?? declinesUnsupported
   const emulator = opts.emulator ?? isEmulator
+  const pause = opts.pause ?? sleep
   try {
     await call()
     return SUPPORTED
@@ -127,6 +136,7 @@ export async function probeSupport(
     if (declines(first)) return { kind: 'unsupported' }
     if (!emulator || !isServerFault(first)) return SUPPORTED
   }
+  await pause(RETRY_PAUSE_MS)
   try {
     await call()
     return SUPPORTED
