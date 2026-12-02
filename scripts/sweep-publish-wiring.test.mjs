@@ -121,15 +121,24 @@ describe('the sweep publishes the board it derives from the health record', () =
 
     const find = pushJob.steps[0]
     expect(find.id).toBe('find')
-    expect(find.run).toContain('artifacts?name=health-commit')
+    // This attempt's artifact only, exactly one of it, and downloaded by the
+    // id the listing gave.
+    expect(find.run).toContain('artifacts?name=health-commit-${GITHUB_RUN_ATTEMPT}')
+    expect(find.run).toMatch(/elif \[ "\$found" != "1" \]; then[\s\S]*exit 1/)
+    expect(find.run).toMatch(/if \[ "\$DETECT_RESULT" != "success" \]; then\s*echo "::warning/)
+    expect(find.env.DETECT_RESULT).toBe('${{ needs.detect.result }}')
+    const download = pushJob.steps.find((s) => String(s.uses).startsWith('actions/download-artifact@'))
+    expect(download.with['artifact-ids']).toBe('${{ steps.find.outputs.id }}')
+    expect(download.with.name).toBeUndefined()
     for (const step of pushJob.steps.slice(1)) {
       expect(step.if, `${step.name ?? step.uses} runs whether or not there is a commit`).toBe(
-        "steps.find.outputs.found != '0'",
+        "steps.find.outputs.found == '1'",
       )
     }
     const upload = doc.jobs.detect.steps.find((s) => s.name === 'Upload the health commit')
     expect(upload.if).toMatch(/^always\(\) && /)
     expect(upload.with.path).toContain('/health/base')
+    expect(upload.with.name).toBe('health-commit-${{ github.run_attempt }}')
     expect(at('git bundle create')).toBeGreaterThan(at('git commit'))
     expect(at('git rev-parse origin/main > "$RUNNER_TEMP/health/base"')).toBeGreaterThan(at('git commit'))
   })

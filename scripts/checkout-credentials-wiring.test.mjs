@@ -93,6 +93,40 @@ const ALLOWED_COMMANDS = new Set([
 ])
 const BEFORE_A_COMMAND = new Set(['if', 'then', 'else', 'elif', 'do', '!', 'while', 'until'])
 
+// The env names a restricted job's steps may set, which are the ones they use.
+// Anything else (BASH_ENV, ENV, any GIT_* or BASH_* name) changes what the
+// shell or git does before the script runs.
+const ALLOWED_ENV = new Set([
+  'BASE',
+  'BOT_TOKEN',
+  'DETECT_RESULT',
+  'GH_TOKEN',
+  'NOTES',
+  'PUSHED',
+  'RUN_URL',
+  'TAG',
+  'VERSION',
+  'WEEKLY',
+])
+
+// git arguments a restricted job may not pass: they change what git runs or
+// where it reads its settings. The identity lines are the one `git config`
+// allowed, because a rebase re-commits and needs a committer.
+const GIT_REFUSED = /^(-c|-C|--exec|-x|--exec-path|--upload-pack|--receive-pack|config)$|^--(exec|upload-pack|receive-pack)=|alias|^core\./
+const GIT_IDENTITY = /^git config user\.(name|email) "[^"]*"$/
+
+// The secrets a job outside the restricted ones may reference: the AWS role
+// and deploy settings, and the one emulator licence. Any other name, whatever
+// it is called, goes to a restricted job or nowhere.
+const SECRETS_ELSEWHERE = new Set([
+  'AWS_ROLE',
+  'AWS_ROLE_ARN',
+  'CLOUDFRONT_DISTRIBUTION_ID',
+  'GITHUB_TOKEN',
+  'LOCALSTACK_AUTH_TOKEN',
+  'S3_BUCKET',
+])
+
 // Anything that runs installed or repository code, wherever it appears.
 const DEPENDENCY_CODE =
   /\b(node|npm|npx|yarn|pnpm|vitest|corepack|bun|deno)\b|bash\s+scripts\/|node_modules/
@@ -122,6 +156,26 @@ const code = (step) =>
     .replace(/\\\n\s*/g, ' ')
 
 const lines = (step) => code(step).split('\n')
+
+// For each index into dropQuoted(text), the matching index into text.
+const mapQuotedOffsets = (text) => {
+  const map = []
+  let quote = null
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (quote === null) {
+      if (c === "'" || c === '"') quote = c
+      map.push(i)
+    } else if (c === quote) {
+      quote = null
+      map.push(i)
+    } else if (quote === '"' && c === '\\') {
+      i++
+    }
+  }
+  map.push(text.length)
+  return map
+}
 
 // Quoted text dropped, so a separator or a word inside a string is read as
 // data rather than as a command.
@@ -169,12 +223,12 @@ const hasBacktick = (script) => {
   return false
 }
 
-// Every command a script runs, by its first word, with leading assignments and
+// Every command a script runs, as its words, with leading assignments and
 // keywords stripped. Command substitutions are lifted out, innermost first,
-// and read as scripts of their own. A form it cannot follow comes back as an
-// entry starting with `unreadable:`, which no allowlist admits.
-const commandsOf = (script) => {
-  if (hasBacktick(script)) return ['unreadable: a backtick substitution']
+// and read as scripts of their own. A form it cannot follow comes back as a
+// command named `unreadable: ...`, which no allowlist admits.
+const segmentsOf = (script) => {
+  if (hasBacktick(script)) return [['unreadable: a backtick substitution']]
 
   const pieces = []
   let text = script
@@ -192,21 +246,40 @@ const commandsOf = (script) => {
   for (const piece of pieces) {
     // A substitution still here has parentheses inside it, which the lifting
     // above does not follow.
-    if (piece.includes('$(')) commands.push('unreadable: a nested command substitution')
+    if (piece.includes('$(')) commands.push(['unreadable: a nested command substitution'])
     const unquoted = dropQuoted(piece)
     for (const [form, what] of UNREAD_FORMS) {
-      if (form.test(unquoted)) commands.push(`unreadable: ${what}`)
+      if (form.test(unquoted)) commands.push([`unreadable: ${what}`])
     }
-    for (const segment of unquoted.split(/\n|;|&&|\|\||\|/)) {
-      const words = segment.trim().split(/\s+/).filter(Boolean)
+    // Split on the unquoted text, but keep each segment's quoted words, so a
+    // git argument inside quotes is still read.
+    const separators = /\n|;|&&|\|\||\|/g
+    let from = 0
+    const cuts = []
+    for (const match of unquoted.matchAll(separators)) {
+      cuts.push([from, match.index])
+      from = match.index + match[0].length
+    }
+    cuts.push([from, unquoted.length])
+    const raw = mapQuotedOffsets(piece)
+    for (const [start, end] of cuts) {
+      // The command is read with quoted text dropped, so an assignment's
+      // quoted value is not taken for a command. Its arguments are read from
+      // the text as written, quoted ones included.
+      const words = unquoted.slice(start, end).trim().split(/\s+/).filter(Boolean)
       while (words.length > 0 && (BEFORE_A_COMMAND.has(words[0]) || /^\w+=/.test(words[0]))) {
         words.shift()
       }
-      if (words.length > 0) commands.push(words[0])
+      if (words.length === 0) continue
+      const written = piece.slice(raw[start], raw[end]).trim().split(/\s+/).filter(Boolean)
+      const at = written.indexOf(words[0])
+      commands.push(at === -1 ? words : written.slice(at))
     }
   }
   return commands
 }
+
+const commandsOf = (script) => segmentsOf(script).map((words) => words[0])
 
 const holdsMintedToken = (step) =>
   Object.values(step.env ?? {}).some((value) => /steps\.[\w-]+\.outputs\.token/.test(String(value)))
@@ -238,23 +311,48 @@ const jobs = workflows.flatMap(({ file, doc }) =>
 
 // What a job holding the key or a contents-writing token does beyond git, gh,
 // jq and the shell, one line per offence.
-const offencesOf = (steps) => {
+const offencesOf = (job) => {
   const offences = []
-  for (const [index, step] of steps.entries()) {
+  for (const key of ['defaults', 'container', 'services']) {
+    if (job[key] !== undefined) offences.push(`the job sets ${key}`)
+  }
+  for (const [index, step] of (job.steps ?? []).entries()) {
     const where = `step ${index + 1} (${step.name ?? step.uses ?? 'run'})`
     if (step.uses !== undefined && !ALLOWED_ACTIONS.some((prefix) => step.uses.startsWith(prefix))) {
       offences.push(`${where} uses ${step.uses}`)
     }
+    if (step.shell !== undefined) offences.push(`${where} sets shell`)
+    for (const name of Object.keys(step.env ?? {})) {
+      if (!ALLOWED_ENV.has(name)) offences.push(`${where} sets env ${name}`)
+    }
+    if (String(step.uses ?? '').startsWith('actions/download-artifact@')) {
+      if (!String(step.with?.path ?? '').startsWith('${{ runner.temp }}/')) {
+        offences.push(`${where} downloads outside runner.temp`)
+      }
+    }
     if (step.run === undefined) continue
+    if (step.run.includes('${{')) offences.push(`${where} splices an expression into its script`)
     const script = code(step)
     const dependency = DEPENDENCY_CODE.exec(script)
     if (dependency) offences.push(`${where} runs \`${dependency[0]}\``)
-    for (const command of commandsOf(script)) {
-      if (!ALLOWED_COMMANDS.has(command)) offences.push(`${where} runs \`${command}\``)
+    for (const words of segmentsOf(script)) {
+      if (!ALLOWED_COMMANDS.has(words[0])) offences.push(`${where} runs \`${words[0]}\``)
+      if (words[0] !== 'git') continue
+      const line = words.join(' ')
+      if (GIT_IDENTITY.test(line)) continue
+      const refused = words.slice(1).find((word) => GIT_REFUSED.test(word.replace(/^["']|["']$/g, '')))
+      if (refused !== undefined) offences.push(`${where} runs \`${line}\`, which passes ${refused}`)
     }
   }
   return offences
 }
+
+// Secrets referenced by a job outside the restricted ones that are not on the
+// list above.
+const strangeSecretsOf = (job) =>
+  [...JSON.stringify(job).matchAll(/secrets\.(\w+)/g)]
+    .map((m) => m[1])
+    .filter((name) => !SECRETS_ELSEWHERE.has(name))
 
 describe('the selectors match what is in the workflows', () => {
   it.each(workflows.map((w) => [w.file, w]))('%s: every checkout is parsed', (_, { file, text }) => {
@@ -370,10 +468,54 @@ describe('no credential is spliced into a script', () => {
 describe('a job holding the key or a contents-writing token runs nothing else', () => {
   it.each(jobs.filter((j) => j.holdsKey || j.writesContents).map((j) => [j.name, j]))(
     '%s',
-    (name, { steps }) => {
-      expect(offencesOf(steps), `${name} may run only git, gh, jq and the shell`).toEqual([])
+    (name, { job }) => {
+      expect(offencesOf(job), `${name} may run only git, gh, jq and the shell`).toEqual([])
     },
   )
+
+  // Each of these, made to a real push job, has to be refused.
+  const publish = jobs.find((j) => j.name === 'results-table.yml / publish').job
+  const pushAt = publish.steps.findIndex((s) => GIT_NETWORK.test(code(s)))
+  const downloadAt = publish.steps.findIndex((s) => String(s.uses).startsWith('actions/download-artifact@'))
+  const withScript = (job, line) => {
+    job.steps[pushAt].run = `${line}\n${job.steps[pushAt].run}`
+  }
+  const FIXTURES = [
+    ['a step shell', (job) => (job.steps[pushAt].shell = 'python {0}')],
+    ['a job default shell', (job) => (job.defaults = { run: { shell: 'python {0}' } })],
+    ['a container', (job) => (job.container = 'node:24')],
+    ['a service', (job) => (job.services = { cache: { image: 'redis' } })],
+    ['BASH_ENV in a step env', (job) => (job.steps[pushAt].env.BASH_ENV = '/tmp/x')],
+    ['git config core.hooksPath', (job) => withScript(job, 'git config core.hooksPath .githooks')],
+    ['git -c', (job) => withScript(job, 'git -c protocol.allow=always fetch x')],
+    ['git pull --rebase --exec', (job) => withScript(job, 'git pull --rebase --exec "make"')],
+    ['a git alias', (job) => withScript(job, "git config alias.up '!sh'")],
+    ['download-artifact with no path', (job) => delete job.steps[downloadAt].with.path],
+    ['an expression spliced into a script', (job) => withScript(job, 'echo "${{ needs.update.outputs.base }}"')],
+  ]
+  it('reads the unchanged push job as clean, so the fixtures below start from a pass', () => {
+    expect(offencesOf(structuredClone(publish))).toEqual([])
+  })
+  it.each(FIXTURES)('refuses %s', (_, mutate) => {
+    const job = structuredClone(publish)
+    mutate(job)
+    expect(offencesOf(job)).not.toEqual([])
+  })
+})
+
+describe('a job outside the restricted ones references only the secrets it is known to need', () => {
+  it.each(jobs.filter((j) => !j.holdsKey && !j.writesContents).map((j) => [j.name, j]))(
+    '%s',
+    (name, { job }) => {
+      expect(strangeSecretsOf(job), `${name} references a secret it does not need`).toEqual([])
+    },
+  )
+
+  it('refuses a differently named secret given to a build job', () => {
+    const update = structuredClone(jobs.find((j) => j.name === 'results-table.yml / update').job)
+    update.steps[0].env = { KEY: '${{ secrets.BOT_PEM }}' }
+    expect(strangeSecretsOf(update)).toEqual(['BOT_PEM'])
+  })
 })
 
 describe('a step that pushes brings its own token, minted in its job', () => {
@@ -422,4 +564,46 @@ describe('a step that pushes brings its own token, minted in its job', () => {
       }
     },
   )
+})
+
+describe('a push job accepts one commit on its base that touches only its own paths', () => {
+  // Derived from what each build job stages: `git add` in its commit step.
+  const OWN_PATHS = {
+    'conformance.yml / capture-push': ['captures/cross-region-latest.json'],
+    'release.yml / release': ['package.json', 'package-lock.json', 'CHANGELOG.md'],
+    'results-table.yml / publish': ['results/', 'README.md'],
+    'sweep.yml / push-health': ['registry/regions.json', 'README.md', 'results/'],
+  }
+
+  it.each(PUSHING_JOBS.map((name) => [name, jobs.find((j) => j.name === name)]))('%s', (name, { steps }) => {
+    const push = steps.find((s) => GIT_NETWORK.test(code(s)))
+    const script = code(push)
+    const at = (needle) => {
+      const i = script.indexOf(needle)
+      expect(i, `${name}: the push step no longer contains \`${needle}\``).toBeGreaterThan(-1)
+      return i
+    }
+    const count = at('[ "$(git rev-list --count "$BASE..refs/bundle/main")" != "1" ]')
+    const parent = at('[ "$(git rev-parse "refs/bundle/main^")" != "$BASE" ]')
+    const excludes = OWN_PATHS[name].map((path) => `':!${path}'`).join(' ')
+    const paths = at(`outside=$(git diff --name-only "$BASE" refs/bundle/main -- . ${excludes})`)
+    const refuse = at('if [ -n "$outside" ]; then')
+    // All of it before anything moves the branch or reaches the remote.
+    const moves = Math.min(
+      ...['git reset --hard', 'git merge --ff-only', 'git push'].map((n) => script.indexOf(n)).filter((i) => i > -1),
+    )
+    for (const check of [count, parent, paths, refuse]) expect(check).toBeLessThan(moves)
+    expect(script.slice(refuse, moves)).toMatch(/exit 1/)
+
+    // Downloaded by the id its build job or its own listing reported, never by
+    // name, into runner.temp.
+    const download = steps.find((s) => String(s.uses).startsWith('actions/download-artifact@'))
+    expect(download.with.name).toBeUndefined()
+    expect(download.with['artifact-ids']).toMatch(/^\$\{\{ (needs\.[\w-]+|steps\.find)\.outputs\.(artifact-)?id \}\}$/)
+  })
+
+  it('gives each push job its own concurrency group, or none', () => {
+    const groups = PUSHING_JOBS.map((name) => jobs.find((j) => j.name === name).job.concurrency?.group).filter(Boolean)
+    expect(new Set(groups).size).toBe(groups.length)
+  })
 })

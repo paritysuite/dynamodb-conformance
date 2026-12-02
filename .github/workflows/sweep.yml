@@ -394,7 +394,9 @@ jobs:
         if: always() && env.RECORD == 'true' && steps.health-commit.outputs.committed == 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: health-commit
+          # Named per attempt, so a re-run never finds an earlier attempt's
+          # commit.
+          name: health-commit-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/health/health.bundle
             ${{ runner.temp }}/health/base
@@ -416,10 +418,11 @@ jobs:
     permissions:
       contents: read
       actions: read # listing this run's artifacts
-    # Shared with the results table's push, the other job that pushes a
-    # regenerated board, so the two never pull and push over each other.
+    # Its own group, so no other workflow's queued job can displace a pending
+    # push. A push that lands between this job's pull and push is handled by
+    # the rebase loop, and a conflicting one fails the job.
     concurrency:
-      group: board-push
+      group: sweep-health-push
       cancel-in-progress: false
 
     # Nothing in this job installs or runs the repository's dependencies: git
@@ -427,21 +430,33 @@ jobs:
     # here rather than in detect, whose confirmation tail can outlive a GitHub
     # App token (it lives about an hour).
     steps:
+      # This attempt's artifact, and only if there is exactly one.
       - name: Find the health commit
         id: find
         env:
           GH_TOKEN: ${{ github.token }}
+          DETECT_RESULT: ${{ needs.detect.result }}
         run: |
           set -euo pipefail
-          found=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?name=health-commit" --jq '.total_count')
-          echo "found=$found" >> "$GITHUB_OUTPUT"
+          listing="repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?name=health-commit-${GITHUB_RUN_ATTEMPT}"
+          found=$(gh api "$listing" --jq '.total_count')
           if [ "$found" = "0" ]; then
-            echo "No health commit in this run, so nothing to push."
+            if [ "$DETECT_RESULT" != "success" ]; then
+              echo "::warning title=Region health::detect ended $DETECT_RESULT and uploaded no health commit, so this sweep's health record may not have been persisted"
+            else
+              echo "No health commit in this attempt, so nothing to push."
+            fi
+          elif [ "$found" != "1" ]; then
+            echo "::error title=Region health::$found artifacts are named health-commit-${GITHUB_RUN_ATTEMPT}, so nothing was pushed"
+            exit 1
+          else
+            echo "id=$(gh api "$listing" --jq '.artifacts[0].id')" >> "$GITHUB_OUTPUT"
           fi
+          echo "found=$found" >> "$GITHUB_OUTPUT"
 
       - name: Mint the bot token for the health push
         id: health-token
-        if: steps.find.outputs.found != '0'
+        if: steps.find.outputs.found == '1'
         uses: actions/create-github-app-token@v3
         with:
           client-id: ${{ vars.RESULTS_BOT_CLIENT_ID }}
@@ -449,7 +464,7 @@ jobs:
           permission-contents: write
 
       - uses: actions/checkout@v7
-        if: steps.find.outputs.found != '0'
+        if: steps.find.outputs.found == '1'
         with:
           ref: main
           # The whole history, so the commit the bundle was built on is here
@@ -458,14 +473,14 @@ jobs:
           persist-credentials: false
 
       - name: Download the health commit
-        if: steps.find.outputs.found != '0'
+        if: steps.find.outputs.found == '1'
         uses: actions/download-artifact@v8
         with:
-          name: health-commit
+          artifact-ids: ${{ steps.find.outputs.id }}
           path: ${{ runner.temp }}/health
 
       - name: Push the region health record
-        if: steps.find.outputs.found != '0'
+        if: steps.find.outputs.found == '1'
         env:
           BOT_TOKEN: ${{ steps.health-token.outputs.token }}
         run: |
@@ -485,6 +500,18 @@ jobs:
           fi
           if ! git merge-base --is-ancestor "$BASE" origin/main; then
             echo "::error title=Region health::$BASE is no longer in main's history, so the record was not pushed"
+            exit 1
+          fi
+          # The push job accepts one commit on BASE that touches only the
+          # paths its build job writes: registry/regions.json, and the board
+          # rebuilt from it in README.md and results/.
+          if [ "$(git rev-list --count "$BASE..refs/bundle/main")" != "1" ] || [ "$(git rev-parse "refs/bundle/main^")" != "$BASE" ]; then
+            echo "::error title=Region health::the bundle is not a single commit on $BASE, so nothing was pushed"
+            exit 1
+          fi
+          outside=$(git diff --name-only "$BASE" refs/bundle/main -- . ':!registry/regions.json' ':!README.md' ':!results/')
+          if [ -n "$outside" ]; then
+            echo "::error title=Region health::the commit changes paths this job does not publish, so nothing was pushed: $outside"
             exit 1
           fi
           git reset --hard refs/bundle/main

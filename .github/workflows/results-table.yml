@@ -60,6 +60,8 @@ jobs:
       # The main commit the board was built on, which the publish job applies
       # the bundle to before rebasing it onto wherever main is by then.
       base: ${{ steps.commit.outputs.base }}
+      # The uploaded bundle, which the publish job downloads by id.
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
 
     steps:
       - uses: actions/checkout@v7
@@ -266,6 +268,7 @@ jobs:
           fi
 
       - name: Upload the commit
+        id: upload
         if: steps.commit.outputs.committed == 'true'
         uses: actions/upload-artifact@v7
         with:
@@ -281,10 +284,11 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
-    # Shared with the sweep's health push, the other job that pushes a
-    # regenerated board, so the two never pull and push over each other.
+    # Its own group, so no other workflow's queued job can displace a pending
+    # push. A push that lands between this job's pull and push is handled by
+    # the rebase loop, and a conflicting one fails the job.
     concurrency:
-      group: board-push
+      group: results-table-push
       cancel-in-progress: false
 
     # Nothing in this job installs or runs the repository's dependencies: git
@@ -309,7 +313,7 @@ jobs:
       - name: Download the commit
         uses: actions/download-artifact@v8
         with:
-          name: board-commit
+          artifact-ids: ${{ needs.update.outputs.artifact-id }}
           path: ${{ runner.temp }}/board
 
       - name: Apply and push
@@ -333,6 +337,18 @@ jobs:
           fi
           if ! git merge-base --is-ancestor "$BASE" origin/main; then
             echo "::error title=Results table::$BASE is no longer in main's history, so the board was not pushed"
+            exit 1
+          fi
+          # The push job accepts one commit on BASE that touches only the
+          # paths its build job writes: the table and summary under results/,
+          # and README.md.
+          if [ "$(git rev-list --count "$BASE..refs/bundle/main")" != "1" ] || [ "$(git rev-parse "refs/bundle/main^")" != "$BASE" ]; then
+            echo "::error title=Results table::the bundle is not a single commit on $BASE, so nothing was pushed"
+            exit 1
+          fi
+          outside=$(git diff --name-only "$BASE" refs/bundle/main -- . ':!results/' ':!README.md')
+          if [ -n "$outside" ]; then
+            echo "::error title=Results table::the commit changes paths this job does not publish, so nothing was pushed: $outside"
             exit 1
           fi
           git reset --hard refs/bundle/main

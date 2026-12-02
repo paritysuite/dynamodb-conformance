@@ -141,6 +141,8 @@ jobs:
       # The main commit the cut was checked against. The release job pushes
       # only when main is still there.
       base: ${{ steps.bundle.outputs.base }}
+      # The uploaded cut, which the release job downloads by id.
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -226,6 +228,7 @@ jobs:
           echo "base=$(git rev-parse origin/main)" >> "$GITHUB_OUTPUT"
 
       - name: Upload the cut
+        id: upload
         uses: actions/upload-artifact@v7
         with:
           name: release-cut
@@ -296,7 +299,7 @@ jobs:
       - name: Download the cut
         uses: actions/download-artifact@v8
         with:
-          name: release-cut
+          artifact-ids: ${{ needs.cut.outputs.artifact-id }}
           path: ${{ runner.temp }}/release
 
       - name: Tag and push
@@ -318,6 +321,18 @@ jobs:
             exit 1
           fi
           git fetch "$bundle" "refs/heads/main:refs/bundle/main" "refs/tags/v$VERSION:refs/tags/v$VERSION"
+          # The push job accepts one commit on BASE that touches only the
+          # paths its build job writes: the bump to package.json,
+          # package-lock.json and CHANGELOG.md.
+          if [ "$(git rev-list --count "$BASE..refs/bundle/main")" != "1" ] || [ "$(git rev-parse "refs/bundle/main^")" != "$BASE" ]; then
+            echo "::error title=Release::the bundle is not a single commit on $BASE, so nothing was pushed"
+            exit 1
+          fi
+          outside=$(git diff --name-only "$BASE" refs/bundle/main -- . ':!package.json' ':!package-lock.json' ':!CHANGELOG.md')
+          if [ -n "$outside" ]; then
+            echo "::error title=Release::the commit changes paths this job does not publish, so nothing was pushed: $outside"
+            exit 1
+          fi
           git merge --ff-only refs/bundle/main
           if [ "$(git rev-parse "v$VERSION^{commit}")" != "$(git rev-parse HEAD)" ]; then
             echo "::error title=Tag::v$VERSION does not name the bump commit, so nothing was pushed"

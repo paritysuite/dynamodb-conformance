@@ -632,6 +632,8 @@ jobs:
       # capture-push.
       committed: ${{ steps.commit.outputs.committed }}
       base: ${{ steps.commit.outputs.base }}
+      # The uploaded bundle, which capture-push downloads by id.
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
 
     steps:
       # This job runs `npm ci` and the capture, which execute dependency code,
@@ -677,6 +679,7 @@ jobs:
           fi
 
       - name: Upload the capture commit
+        id: upload
         if: steps.commit.outputs.committed == 'true'
         uses: actions/upload-artifact@v7
         with:
@@ -720,7 +723,7 @@ jobs:
       - name: Download the capture commit
         uses: actions/download-artifact@v8
         with:
-          name: capture-commit
+          artifact-ids: ${{ needs.capture-cross-region.outputs.artifact-id }}
           path: ${{ runner.temp }}/capture
 
       - name: Push the capture
@@ -743,6 +746,17 @@ jobs:
           fi
           if ! git merge-base --is-ancestor "$BASE" origin/main; then
             echo "::error title=Cross-region capture::$BASE is no longer in main's history, so the capture was not pushed"
+            exit 1
+          fi
+          # The push job accepts one commit on BASE that touches only the
+          # paths its build job writes: captures/cross-region-latest.json.
+          if [ "$(git rev-list --count "$BASE..refs/bundle/main")" != "1" ] || [ "$(git rev-parse "refs/bundle/main^")" != "$BASE" ]; then
+            echo "::error title=Cross-region capture::the bundle is not a single commit on $BASE, so nothing was pushed"
+            exit 1
+          fi
+          outside=$(git diff --name-only "$BASE" refs/bundle/main -- . ':!captures/cross-region-latest.json')
+          if [ -n "$outside" ]; then
+            echo "::error title=Cross-region capture::the commit changes paths this job does not publish, so nothing was pushed: $outside"
             exit 1
           fi
           git reset --hard refs/bundle/main
