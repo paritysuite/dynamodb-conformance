@@ -36,3 +36,16 @@ describe('tests that start', () => {
   it('skips itself', ({ skip }) => skip())
   it('runs out of time', () => sleep(1_000), 200)
 })
+
+// The suite's probe pattern (src/probe.ts): a beforeAll records the decline
+// and a beforeEach skips each test, so the test starts before it skips.
+describe('a probe that declines', () => {
+  let declined = false
+  beforeAll(() => {
+    declined = true
+  })
+  beforeEach(({ skip }) => {
+    if (declined) skip()
+  })
+  it('declined by its probe', () => {})
+})

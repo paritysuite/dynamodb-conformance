@@ -92,6 +92,7 @@ const answered = {
   passes: 'pass',
   'fails with an answer': 'fail',
   'skips itself': 'skip',
+  'declined by its probe': 'skip',
   'runs out of time': 'indeterminate:test-timeout',
   'declared skip under the throwing hook': 'skip',
 }
@@ -110,7 +111,7 @@ describe('a test that never started because a beforeAll failed or timed out', ()
   it('counts as no answer on an emulator, and gets no answer again on a re-run', async () => {
     const first = await runFixtures('emulator', { emulator: true })
     const verdicts = verdictsOf(first)
-    expect(Object.keys(verdicts)).toHaveLength(12)
+    expect(Object.keys(verdicts)).toHaveLength(13)
     expect(verdicts).toEqual({
       ...answered,
       ...Object.fromEntries(unstarted.map((t) => [t, 'indeterminate:setup-failed'])),
