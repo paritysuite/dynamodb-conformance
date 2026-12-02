@@ -707,3 +707,15 @@ test("a build travelling under its parent is not marked as standing for the proj
 });
 
 
+
+// A movement across the criteria version's date compares two runs graded under
+// the same rule, so the counting rule explains none of it. What it names is
+// how the earlier run was measured.
+test("a change of method names the earlier run's measurement, not the counting rule", async () => {
+  const { METHOD_CHANGE, METHOD_CHANGE_NOTES } = await import("./scoring.mjs");
+  for (const [where, text] of [["label", METHOD_CHANGE.label], ...Object.entries(METHOD_CHANGE_NOTES)]) {
+    assert.match(text, /measured without the re-run of unanswered tests or the probe changes/, where);
+    assert.match(text, /change of method rather than the target/, where);
+    assert.doesNotMatch(text, /now counts as a fail/, where);
+  }
+});

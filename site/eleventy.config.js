@@ -10,7 +10,7 @@ import { controlObservation, controlProvenance, controlSplit, regionCount, regio
 import { renderSplitEvidence, splitCoverageNote } from "./lib/splits.mjs";
 import { regionalSpread, renderCappedExamples, renderCheapestWithdrawal } from "./lib/worked-examples.mjs";
 import { carriedEach, countWord } from "./lib/suite-shape.mjs";
-import { GRADING_CRITERIA_EFFECTIVE, GRADING_VERSION, GRADING_VERSION_EFFECTIVE, REGIONAL_CAUSE, TARGETS, capClauseOf, configurationOf, coverageShareSentenceOf, display, distributionOf, fallsShort, licenceOf, gradeForRow, gradeLegendOf, gradeLineOf, gradeOf, gradingCriteriaEffectiveLabel, gradingVersionEffectiveLabel, isNotScored, isSelfMaintained, isVariant, notAttempted, projectOf, regionClauseOf, regionLineOf, regionalClauseForRow, regionalLetterForRow, rowConfigurationOf, scoredOnCorrectness } from "./lib/scoring.mjs";
+import { GRADING_CRITERIA_EFFECTIVE, GRADING_VERSION, GRADING_VERSION_EFFECTIVE, METHOD_CHANGE_NOTES, REGIONAL_CAUSE, TARGETS, capClauseOf, configurationOf, coverageShareSentenceOf, display, distributionOf, fallsShort, licenceOf, gradeForRow, gradeLegendOf, gradeLineOf, gradeOf, gradingCriteriaEffectiveLabel, gradingVersionEffectiveLabel, isNotScored, isSelfMaintained, isVariant, notAttempted, projectOf, regionClauseOf, regionLineOf, regionalClauseForRow, regionalLetterForRow, rowConfigurationOf, scoredOnCorrectness } from "./lib/scoring.mjs";
 import { channelIcon } from "./lib/channel-icons.mjs";
 import { probeFaultClause, probeFaultSkipsOf } from "./lib/probe-faults.mjs";
 import { targetLinks, targetRunHref } from "./lib/links.mjs";
@@ -157,6 +157,7 @@ export default function (eleventyConfig) {
     effectiveLabel: gradingCriteriaEffectiveLabel(),
     versionEffective: GRADING_VERSION_EFFECTIVE,
     versionEffectiveLabel: gradingVersionEffectiveLabel(),
+    methodNotes: METHOD_CHANGE_NOTES,
   }));
   eleventyConfig.addFilter("configurationOf", (slug) => configurationOf(slug));
   eleventyConfig.addFilter("isVariant", (slug) => isVariant(slug));

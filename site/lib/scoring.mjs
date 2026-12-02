@@ -205,11 +205,22 @@ export const methodChangedBetween = (prevDate, curDate) =>
   typeof prevDate === "string" && typeof curDate === "string" &&
   prevDate < GRADING_METHOD_CHANGED_ON && curDate >= GRADING_METHOD_CHANGED_ON;
 
-// What a movement across that date says, beside its delta and in the feed.
+// What a movement across that date says, beside its delta. Both runs are
+// graded under the current criteria, so the counting rule explains none of
+// the movement; what differs is how the earlier run was measured.
+const MEASURED_WITHOUT = "without the re-run of unanswered tests or the probe changes";
 export const METHOD_CHANGE = {
   version: GRADING_VERSION,
   short: "method changed",
-  label: `grading criteria version ${GRADING_VERSION} took effect between these runs, so a test that got no answer now counts as a fail and part of this movement can be the change of method rather than the target`,
+  label: `grading criteria version ${GRADING_VERSION} took effect between these runs, and the earlier run was measured ${MEASURED_WITHOUT}, so part of this movement can be the change of method rather than the target`,
+};
+
+// The same reason as a sentence, for the feed entry and the notices on a run's
+// board and on a target's per-run page.
+export const METHOD_CHANGE_NOTES = {
+  feed: `Grading criteria version ${GRADING_VERSION} took effect with this run. The run before it was measured ${MEASURED_WITHOUT}, so part of the movement since then can be the change of method rather than the targets.`,
+  board: `Grading criteria version ${GRADING_VERSION} took effect with this run. The run before it was measured ${MEASURED_WITHOUT}, so part of the movement below can be the change of method rather than the targets.`,
+  run: `Grading criteria version ${GRADING_VERSION} took effect between the run before this one and this run. The run before was measured ${MEASURED_WITHOUT}, so part of the movement into this run can be the change of method rather than the target.`,
 };
 
 // Keyed by project, not slug: a build of a self-maintained engine is the

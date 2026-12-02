@@ -35,9 +35,7 @@
        under them, but the movement into this one compares runs measured
        differently. -->
   <p webc:if="$data.run.methodChanged" class="mb-6 rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50/70 dark:bg-white/[0.03] px-4 py-3 text-sm text-zinc-600 dark:text-zinc-300 max-w-2xl" data-method-notice>
-    Grading criteria version <span @text="$data.gradingCriteria.version"></span> took effect with this run. A test
-    that got no answer now counts as a fail, so part of the movement below can be the change of method rather
-    than the target. The <a href="/methodology#grading" class="underline hover:text-brand-700 dark:hover:text-brand-300">methodology</a> has the criteria.
+    <span @text="$data.gradingCriteria.methodNotes.board"></span> The <a href="/methodology#grading" class="underline hover:text-brand-700 dark:hover:text-brand-300">methodology</a> has the criteria.
   </p>
 
   <!-- Suite-growth callout: the suite expanding under a target is the usual

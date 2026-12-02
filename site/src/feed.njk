@@ -27,7 +27,7 @@ eleventyExcludeFromCollections: true
       runs measured differently.
     -#}
     <category term="{% if r.headline.graded %}graded{% else %}ungraded{% endif %}"/>
-    <summary>{{ r.emulatorCount }} emulators scored against live AWS DynamoDB ({{ r.suiteSize | formatNumber }} tests). Closest match: {{ r.headline.topDisplay }}{% if r.headline.graded %} at grade {{ r.headline.topGrade }}{% else %} (no letter: this run predates the grading criteria, which took effect on {{ gradingCriteria.effectiveLabel }}){% endif %}, diverging on {{ r.headline.topDivergence }} of the suite and covering {{ r.headline.topCoverage }}.{% if r.methodChanged %} Grading criteria version {{ gradingCriteria.version }} took effect with this run: a test that got no answer now counts as a fail, so part of the movement since the run before can be the change of method rather than the targets.{% endif %}</summary>
+    <summary>{{ r.emulatorCount }} emulators scored against live AWS DynamoDB ({{ r.suiteSize | formatNumber }} tests). Closest match: {{ r.headline.topDisplay }}{% if r.headline.graded %} at grade {{ r.headline.topGrade }}{% else %} (no letter: this run predates the grading criteria, which took effect on {{ gradingCriteria.effectiveLabel }}){% endif %}, diverging on {{ r.headline.topDivergence }} of the suite and covering {{ r.headline.topCoverage }}.{% if r.methodChanged %} {{ gradingCriteria.methodNotes.feed }}{% endif %}</summary>
   </entry>
   {%- endfor %}
 </feed>
