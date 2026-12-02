@@ -86,6 +86,7 @@ const ALLOWED_COMMANDS = new Set([
   'seq',
   'date',
   'exit',
+  'read',
   'cd',
   'set',
   'true',

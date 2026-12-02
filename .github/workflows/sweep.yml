@@ -218,12 +218,6 @@ jobs:
       # committing it must never disagree - and push-health pushes only what
       # the commit step committed.
       RECORD: ${{ github.event.inputs.record != 'false' }}
-    outputs:
-      # Set only when there is a health commit to push, and read by push-health.
-      committed: ${{ steps.health-commit.outputs.committed }}
-      # The main commit the record was committed on, which push-health applies
-      # the bundle to before rebasing it onto wherever main is by then.
-      base: ${{ steps.health-commit.outputs.base }}
 
     steps:
       # registry/regions.json (region health) is committed here and pushed by
@@ -389,7 +383,11 @@ jobs:
           git commit -m "$msg"
           mkdir -p "$RUNNER_TEMP/health"
           git bundle create "$RUNNER_TEMP/health/health.bundle" origin/main..main
-          echo "base=$(git rev-parse origin/main)" >> "$GITHUB_OUTPUT"
+          # The main commit the record was committed on, which push-health
+          # applies the bundle to before rebasing it onto wherever main is by
+          # then. A file beside the bundle rather than a job output: see
+          # push-health for why nothing crosses as an output.
+          git rev-parse origin/main > "$RUNNER_TEMP/health/base"
           echo "committed=true" >> "$GITHUB_OUTPUT"
 
       - name: Upload the health commit
@@ -397,7 +395,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: health-commit
-          path: ${{ runner.temp }}/health/health.bundle
+          path: |
+            ${{ runner.temp }}/health/health.bundle
+            ${{ runner.temp }}/health/base
           if-no-files-found: error
 
   push-health:
@@ -405,11 +405,17 @@ jobs:
     needs: detect
     # always(), for the same reason as the commit step above: a detect job that
     # went red after committing the record still has a record worth keeping.
-    if: always() && needs.detect.outputs.committed == 'true'
+    #
+    # Whether there is a commit to push is read from the artifact, not from a
+    # job output. GitHub documents job outputs for a job that finished, but not
+    # for one that failed or was cancelled by its timeout, and a timeout in the
+    # confirmation tail is the case the always() steps above exist for.
+    if: always() && github.event.inputs.record != 'false' && needs.detect.result != 'skipped'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: read
+      actions: read # listing this run's artifacts
     # Shared with the results table's push, the other job that pushes a
     # regenerated board, so the two never pull and push over each other.
     concurrency:
@@ -421,8 +427,21 @@ jobs:
     # here rather than in detect, whose confirmation tail can outlive a GitHub
     # App token (it lives about an hour).
     steps:
+      - name: Find the health commit
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          found=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?name=health-commit" --jq '.total_count')
+          echo "found=$found" >> "$GITHUB_OUTPUT"
+          if [ "$found" = "0" ]; then
+            echo "No health commit in this run, so nothing to push."
+          fi
+
       - name: Mint the bot token for the health push
         id: health-token
+        if: steps.find.outputs.found != '0'
         uses: actions/create-github-app-token@v3
         with:
           client-id: ${{ vars.RESULTS_BOT_CLIENT_ID }}
@@ -430,6 +449,7 @@ jobs:
           permission-contents: write
 
       - uses: actions/checkout@v7
+        if: steps.find.outputs.found != '0'
         with:
           ref: main
           # The whole history, so the commit the bundle was built on is here
@@ -438,19 +458,21 @@ jobs:
           persist-credentials: false
 
       - name: Download the health commit
+        if: steps.find.outputs.found != '0'
         uses: actions/download-artifact@v8
         with:
           name: health-commit
           path: ${{ runner.temp }}/health
 
       - name: Push the region health record
+        if: steps.find.outputs.found != '0'
         env:
           BOT_TOKEN: ${{ steps.health-token.outputs.token }}
-          BASE: ${{ needs.detect.outputs.base }}
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          read -r BASE < "$RUNNER_TEMP/health/base"
           bundle="$RUNNER_TEMP/health/health.bundle"
           git bundle verify "$bundle"
           git fetch "$bundle" "refs/heads/main:refs/bundle/main"

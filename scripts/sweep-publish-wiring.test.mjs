@@ -107,12 +107,30 @@ describe('the sweep publishes the board it derives from the health record', () =
     expect(abort).toBeLessThan(pushCode.indexOf('git pull --rebase'))
   })
 
-  it('pushes whatever the detect job committed, even when that job went red', () => {
+  it('pushes whatever the detect job committed, even when that job went red or timed out', () => {
     // The commit step runs under always() so a failed confirmation tail cannot
-    // lose the record, and the push has to follow it there.
-    const pushJob = loadYaml(workflow).jobs['push-health']
+    // lose the record, and the push has to follow it there. GitHub does not
+    // document job outputs for a failed or timed-out job, so nothing crosses
+    // as one: the push decides from the artifact and reads the base from it.
+    const doc = loadYaml(workflow)
+    const pushJob = doc.jobs['push-health']
     expect(pushJob.needs).toBe('detect')
-    expect(pushJob.if).toBe("always() && needs.detect.outputs.committed == 'true'")
+    expect(pushJob.if).toMatch(/^always\(\) && /)
+    expect(JSON.stringify(pushJob)).not.toContain('needs.detect.outputs')
+    expect(doc.jobs.detect.outputs).toBeUndefined()
+
+    const find = pushJob.steps[0]
+    expect(find.id).toBe('find')
+    expect(find.run).toContain('artifacts?name=health-commit')
+    for (const step of pushJob.steps.slice(1)) {
+      expect(step.if, `${step.name ?? step.uses} runs whether or not there is a commit`).toBe(
+        "steps.find.outputs.found != '0'",
+      )
+    }
+    const upload = doc.jobs.detect.steps.find((s) => s.name === 'Upload the health commit')
+    expect(upload.if).toMatch(/^always\(\) && /)
+    expect(upload.with.path).toContain('/health/base')
     expect(at('git bundle create')).toBeGreaterThan(at('git commit'))
+    expect(at('git rev-parse origin/main > "$RUNNER_TEMP/health/base"')).toBeGreaterThan(at('git commit'))
   })
 })
