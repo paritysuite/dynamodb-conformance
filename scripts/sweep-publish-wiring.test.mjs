@@ -81,14 +81,29 @@ describe('the sweep publishes the board it derives from the health record', () =
     // than publish something wrong, so an unguarded invocation between the
     // staging and the commit would end the step with the record uncommitted -
     // losing a week of health for a board the next run could have rebuilt.
-    const guarded = /if node scripts\/summarise\.mjs --write && node scripts\/badges\.mjs; then/.test(
-      code,
-    )
+    const guarded =
+      /if node scripts\/summarise\.mjs --write && node scripts\/badges\.mjs && npm run test:tooling; then/.test(
+        code,
+      )
     expect(guarded, 'regeneration must be guarded so a throw cannot skip the commit').toBe(true)
     expect(at('::warning title=Board')).toBeGreaterThan(-1)
     // A half-written board (publish() splices README before writing the
     // summary) must be discarded rather than committed beside the record.
     expect(at('git checkout -- README.md results')).toBeGreaterThan(-1)
+  })
+
+  it('runs the tooling tests on the rebuilt board, and drops a board they fail', () => {
+    // results-table.yml runs them before it publishes a board, and this path
+    // publishes one too. They sit inside the regeneration guard, so a failure
+    // takes the branch that discards README.md and results/ and commits the
+    // record alone, and nothing they failed is staged.
+    const guard = at('if node scripts/summarise.mjs --write && node scripts/badges.mjs && npm run test:tooling; then')
+    expect(guard).toBeLessThan(at('git add README.md results'))
+    const detect = loadYaml(workflow).jobs.detect
+    const ci = detect.steps.findIndex((s) => s.run === 'npm ci')
+    const commit = detect.steps.findIndex((s) => s.name === 'Commit the region health record')
+    expect(ci, 'detect no longer installs dependencies').toBeGreaterThan(-1)
+    expect(ci).toBeLessThan(commit)
   })
 
   it('clears a conflicted rebase before each push retry', () => {

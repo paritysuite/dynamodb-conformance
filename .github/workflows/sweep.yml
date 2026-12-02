@@ -358,8 +358,13 @@ jobs:
           # record, so a gate on the record alone would skip the rebuild and do
           # nothing. Rebuilding costs a second or two and is idempotent, so the
           # step is safe to re-run and self-heals whether or not health moved.
+          #
+          # The tooling tests run on the rebuilt board before it is staged,
+          # the same check results-table.yml runs before it publishes one. A
+          # board they fail is dropped like one that could not be rebuilt, and
+          # the health record still goes.
           msg="chore: update region health and the board derived from it"
-          if node scripts/summarise.mjs --write && node scripts/badges.mjs; then
+          if node scripts/summarise.mjs --write && node scripts/badges.mjs && npm run test:tooling; then
             git add README.md results
             if git diff --staged --quiet -- registry/regions.json; then
               # Health did not move, so this run only rebuilt a board that had
@@ -367,7 +372,7 @@ jobs:
               msg="chore: rebuild the board from the region health record"
             fi
           else
-            echo "::warning title=Board::regeneration failed; committing the health record alone. The board is stale until a later run rebuilds it, and main stays red on the freshness tests until then."
+            echo "::warning title=Board::regeneration or the tooling tests on the rebuilt board failed; committing the health record alone. The board is stale until a later run rebuilds it, and main stays red on the freshness tests until then."
             # publish() splices README.md before it writes results/summary.json,
             # so a half-written board is possible and has to go rather than be
             # committed as though it were derived from the record beside it.
