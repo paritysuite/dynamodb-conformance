@@ -88,6 +88,30 @@ describe('the results table is not published past failing tooling tests', () => 
     expect(body.indexOf('for i in 1 2 3; do')).toBeLessThan(fetch)
   })
 
+  it('reports a board they refuse on the scheduled-red issue, with the way back', () => {
+    // A refused board leaves a draft release unpublished and the next weekly
+    // cut refused, so the failure has to reach a person the day it happens.
+    const report = workflow.jobs['report-refused']
+    expect(report, 'results-table.yml no longer reports a refused board').toBeDefined()
+    expect(report.needs).toBe('update')
+    expect(report.if).toBe("failure() && needs.update.result == 'failure'")
+    // Issues and nothing else: no contents write, no key, no repository code.
+    expect(report.permissions).toEqual({ actions: 'read', issues: 'write' })
+    const text = JSON.stringify(report)
+    expect(text).not.toMatch(/RESULTS_BOT_PRIVATE_KEY|create-github-app-token|actions\/checkout|npm |node /)
+    expect(report.steps).toHaveLength(1)
+    const run = report.steps[0].run
+    // It looks for the tooling step by the name the update job gives it.
+    expect(run).toContain(`select(.name == "${step.name}" and .conclusion == "failure")`)
+    expect(run).toMatch(/if \[ "\$failed" = "0" \]; then[\s\S]*?exit 0\s*fi/)
+    expect(run).toContain('$RUN_URL')
+    expect(report.steps[0].env.RUN_URL).toContain('${{ github.run_id }}')
+    expect(run).toContain('dispatch **Update Results Table** with run_id set to $rid')
+    expect(run).toContain('--label scheduled-red')
+    expect(run.indexOf('gh issue comment')).toBeGreaterThan(-1)
+    expect(run.indexOf('gh issue create')).toBeGreaterThan(-1)
+  })
+
   it('runs them whenever the board is published', () => {
     // The step must run under the same condition as the commit, or a skipped
     // test step leaves the commit ungated.
