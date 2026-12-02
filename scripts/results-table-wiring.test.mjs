@@ -93,8 +93,10 @@ describe('the results table is not published past failing tooling tests', () => 
     // cut refused, so the failure has to reach a person the day it happens.
     const report = workflow.jobs['report-refused']
     expect(report, 'results-table.yml no longer reports a refused board').toBeDefined()
-    expect(report.needs).toBe('update')
-    expect(report.if).toBe("failure() && needs.update.result == 'failure'")
+    expect(report.needs).toEqual(['update', 'publish'])
+    expect(report.if).toBe(
+      "failure() && (needs.update.result == 'failure' || needs.publish.result == 'failure')",
+    )
     // Issues and nothing else: no contents write, no key, no repository code.
     expect(report.permissions).toEqual({ actions: 'read', issues: 'write' })
     const text = JSON.stringify(report)
@@ -110,6 +112,17 @@ describe('the results table is not published past failing tooling tests', () => 
     expect(run).toContain('--label scheduled-red')
     expect(run.indexOf('gh issue comment')).toBeGreaterThan(-1)
     expect(run.indexOf('gh issue create')).toBeGreaterThan(-1)
+    // A board the publish job refused, most often because main moved after
+    // the build, stalls the release the same way, and its way back is the
+    // same dispatch again.
+    expect(report.steps[0].env.PUBLISH_RESULT).toBe('${{ needs.publish.result }}')
+    const publishBranch = run.slice(
+      run.indexOf('if [ "$PUBLISH_RESULT" = "failure" ]; then'),
+      run.indexOf('else', run.indexOf('if [ "$PUBLISH_RESULT" = "failure" ]; then')),
+    )
+    expect(run.indexOf('if [ "$PUBLISH_RESULT" = "failure" ]; then')).toBeGreaterThan(-1)
+    expect(publishBranch).toContain('dispatch **Update Results Table** again with run_id set to $rid')
+    expect(publishBranch).toContain('$RUN_URL')
   })
 
   it('runs them whenever the board is published', () => {

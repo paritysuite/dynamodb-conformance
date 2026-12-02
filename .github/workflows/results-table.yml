@@ -380,17 +380,18 @@ jobs:
             exit 1
           fi
 
-  # A board the tooling tests fail is not published, so a draft release
-  # waiting on it stays a draft and the next Sunday's cut refuses while it is
-  # open.
+  # A board the tooling tests fail is not published, and nor is one the
+  # publish job refuses (main moved after the build, say, which a sweep's
+  # health push can cause). Either way a draft release waiting on it stays a
+  # draft and the next Sunday's cut refuses while it is open.
   # This puts that on the scheduled-red issue, the same place a red weekly run
   # or a refused cut goes, so it is seen the day it happens rather than at the
   # next cut. It reads the update job's step results from the API and runs no
   # repository code, and its token can write issues and nothing else.
   report-refused:
-    name: Report a board the tooling tests refused
-    needs: update
-    if: failure() && needs.update.result == 'failure'
+    name: Report a board that was not published
+    needs: [update, publish]
+    if: failure() && (needs.update.result == 'failure' || needs.publish.result == 'failure')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -404,21 +405,27 @@ jobs:
           REQUESTED_RUN_ID: ${{ github.event.inputs.run_id }}
           AUTO_RUN_ID: ${{ github.event.workflow_run.id }}
           RESOLVED_RUN_ID: ${{ needs.update.outputs.run-id }}
+          PUBLISH_RESULT: ${{ needs.publish.result }}
         run: |
           set -euo pipefail
-          jobs="repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}/jobs?per_page=100"
-          q='[.jobs[].steps[]? | select(.name == "Tooling tests on the regenerated board" and .conclusion == "failure")] | length'
-          failed=$(gh api "$jobs" --jq "$q")
-          if [ "$failed" = "0" ]; then
-            echo "The update job failed before or after the tooling tests, so there is nothing to report here."
-            exit 0
-          fi
           rid="$REQUESTED_RUN_ID"
           [ -z "$rid" ] && rid="$AUTO_RUN_ID"
           [ -z "$rid" ] && rid="$RESOLVED_RUN_ID"
           [ -z "$rid" ] && rid="the one named in the run's Resolve conformance run step"
-          title="Results table refused by the tooling tests ($(date -u +%Y-%m-%d))"
-          body="The tooling tests failed on the board regenerated from conformance run $rid, so the board was not published. A draft release waiting on this board stays a draft until it is, and the weekly cut refuses while a draft is open. See the failed run: $RUN_URL. To recover, fix the failure on main, then dispatch **Update Results Table** with run_id set to $rid."
+          jobs="repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}/jobs?per_page=100"
+          q='[.jobs[].steps[]? | select(.name == "Tooling tests on the regenerated board" and .conclusion == "failure")] | length'
+          if [ "$PUBLISH_RESULT" = "failure" ]; then
+            title="Results table not published ($(date -u +%Y-%m-%d))"
+            body="The board built from conformance run $rid passed the tooling tests but the publish job refused it or could not push it, most often because main moved after the board was built. A draft release waiting on this board stays a draft until it is published, and the weekly cut refuses while a draft is open. See the failed run: $RUN_URL. To recover, dispatch **Update Results Table** again with run_id set to $rid."
+          else
+            failed=$(gh api "$jobs" --jq "$q")
+            if [ "$failed" = "0" ]; then
+              echo "The update job failed before or after the tooling tests, so there is nothing to report here."
+              exit 0
+            fi
+            title="Results table refused by the tooling tests ($(date -u +%Y-%m-%d))"
+            body="The tooling tests failed on the board regenerated from conformance run $rid, so the board was not published. A draft release waiting on this board stays a draft until it is, and the weekly cut refuses while a draft is open. See the failed run: $RUN_URL. To recover, fix the failure on main, then dispatch **Update Results Table** with run_id set to $rid."
+          fi
           gh label create scheduled-red -R "$GITHUB_REPOSITORY" --color B60205 --description "Scheduled conformance run went red" 2>/dev/null || true
           existing=$(gh issue list -R "$GITHUB_REPOSITORY" --label scheduled-red --state open --json number --jq '.[0].number // empty')
           if [ -n "$existing" ]; then
