@@ -584,9 +584,17 @@ describe('release.yml', () => {
   it('says when an earlier attempt already pushed the bump, and what to finish by hand', () => {
     const push = workflow.jobs.release.steps.find((s) => s.id === 'push')
     const moved = push.run.indexOf('if [ "$(git rev-parse origin/main)" != "$BASE" ]; then')
-    const already = push.run.indexOf('if [ "$(git rev-parse origin/main)" = "$(git rev-parse refs/bundle/main)" ]; then')
+    // By ancestry, not equality: other commits may land on main between the
+    // earlier attempt's push and this re-run. The tag must be on the remote
+    // and name the bump too.
+    const already = push.run.indexOf(
+      'if git merge-base --is-ancestor refs/bundle/main origin/main && ' +
+        '[ "$(git rev-parse -q --verify "refs/remote-tag/v$VERSION^{commit}")" = "$(git rev-parse refs/bundle/main)" ]; then',
+    )
+    const tagFetch = push.run.indexOf('git fetch origin "+refs/tags/v$VERSION:refs/remote-tag/v$VERSION"')
     expect(moved).toBeGreaterThan(-1)
-    expect(already).toBeGreaterThan(moved)
+    expect(tagFetch).toBeGreaterThan(moved)
+    expect(already).toBeGreaterThan(tagFetch)
     const end = push.run.indexOf('\n  fi\n', already)
     expect(end, 'the already-pushed branch has no end').toBeGreaterThan(already)
     const branch = push.run.slice(already, end)

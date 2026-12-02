@@ -321,12 +321,14 @@ jobs:
           # only on BASE. No rebase: the tag names the bump commit, and a
           # rebased bump would be a commit no check and no tag describes. If
           # main has moved, nothing is pushed and the cut is run again - unless
-          # main is already at the bump, which means an earlier attempt pushed
-          # it and a later step failed.
+          # main already contains the bump and the remote's tag names it, which
+          # means an earlier attempt pushed both and a later step failed. Other
+          # commits may have landed on main since.
           if [ "$(git rev-parse origin/main)" != "$BASE" ]; then
-            if [ "$(git rev-parse origin/main)" = "$(git rev-parse refs/bundle/main)" ]; then
+            git fetch origin "+refs/tags/v$VERSION:refs/remote-tag/v$VERSION" 2>/dev/null || true
+            if git merge-base --is-ancestor refs/bundle/main origin/main && [ "$(git rev-parse -q --verify "refs/remote-tag/v$VERSION^{commit}")" = "$(git rev-parse refs/bundle/main)" ]; then
               echo "pushed=true" >>"$GITHUB_OUTPUT"
-              echo "::error title=Already pushed::main is already at the v$VERSION bump, and the push is atomic, so tag v$VERSION is on the remote too. Do not cut again. Finish by hand: create the draft release for v$VERSION from the release-notes.md in this run's release-cut artifact (gh release create v$VERSION --draft --notes-file release-notes.md), then dispatch Conformance Tests from main with ref set to v$VERSION."
+              echo "::error title=Already pushed::main already contains the v$VERSION bump and tag v$VERSION on the remote names it, so an earlier attempt pushed both. Do not cut again. Finish by hand: create the draft release for v$VERSION from the release-notes.md in this run's release-cut artifact (gh release create v$VERSION --draft --notes-file release-notes.md), then dispatch Conformance Tests from main with ref set to v$VERSION."
               exit 1
             fi
             echo "::error title=Main moved::main is no longer at $BASE, the commit this cut was checked against. Nothing was pushed; dispatch Cut a release again."
