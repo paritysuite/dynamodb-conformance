@@ -39,6 +39,13 @@ import {
   writeSummaryFile,
 } from './summarise.mjs'
 
+// Tests that read and score every committed results file take about 0.4 s
+// alone, and many times that when the machine is busy (several test runs at
+// once, or a CI runner shared with other jobs). Vitest's 5 s default then
+// times them out, which reads as a failure of the board rather than of the
+// clock, so they get a limit sized to the work.
+const WHOLE_BOARD_MS = 60_000
+
 const DAY = '2026-07-06'
 const health = (regions) => ({ regions })
 const entry = (consecutiveUnresolved, lastResolved = DAY) => ({
@@ -337,7 +344,7 @@ describe('buildSummary', () => {
       // nothing to check. Vacuous is a real state now, not a bug: the per-row
       // assertions re-arm the moment any row returns to zero divergence.
       if (zeroDivergence === 0) return
-    })
+    }, WHOLE_BOARD_MS)
   })
 })
 
@@ -1463,7 +1470,7 @@ describe('committed results pipeline', () => {
     for (const f of files) {
       expect(hash(f), `${f} was modified by the results pipeline`).toBe(before[f])
     }
-  })
+  }, WHOLE_BOARD_MS)
 })
 
 describe('readTargets', () => {
