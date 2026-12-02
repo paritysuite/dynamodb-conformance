@@ -214,18 +214,23 @@ jobs:
     env:
       # The ONE definition of report-only: recording is on for the schedule
       # and for any dispatch that does not explicitly say record: false. The
-      # detect step and the commit and push steps all read this - recording
-      # health and committing it must never disagree.
+      # detect step and the commit step both read this - recording health and
+      # committing it must never disagree - and push-health pushes only what
+      # the commit step committed.
       RECORD: ${{ github.event.inputs.record != 'false' }}
+    outputs:
+      # Set only when there is a health commit to push, and read by push-health.
+      committed: ${{ steps.health-commit.outputs.committed }}
+      # The main commit the record was committed on, which push-health applies
+      # the bundle to before rebasing it onto wherever main is by then.
+      base: ${{ steps.health-commit.outputs.base }}
 
     steps:
-      # registry/regions.json (region health) is committed back, but the
-      # checkout needs no token of its own to read this public repo, and must
-      # not leave one in .git/config: this job runs `npm ci` and the scripts
-      # below, which execute dependency code. The results bot's token is minted
-      # just before the push step and handed to it alone. registry/splits.json
-      # is never written by anything here: detection files issues, a human
-      # admits rows.
+      # registry/regions.json (region health) is committed here and pushed by
+      # the push-health job below. This job runs `npm ci` and the scripts below,
+      # which execute dependency code, so it never holds the results bot's key.
+      # registry/splits.json is never written by anything here: detection
+      # files issues, a human admits rows.
       - uses: actions/checkout@v7
         with:
           ref: main
@@ -318,8 +323,8 @@ jobs:
       # Page issues are filed before confirmation too, so committing a drop
       # from a failed run never splits the drop-and-page act.
       #
-      # No token in this step's env: the regeneration below runs dependency
-      # code. The push is a later step of its own.
+      # Committed here and pushed by the push-health job, which receives the
+      # commit as a git bundle.
       - name: Commit the region health record
         id: health-commit
         if: always() && env.RECORD == 'true'
@@ -382,29 +387,88 @@ jobs:
           fi
 
           git commit -m "$msg"
+          mkdir -p "$RUNNER_TEMP/health"
+          git bundle create "$RUNNER_TEMP/health/health.bundle" origin/main..main
+          echo "base=$(git rev-parse origin/main)" >> "$GITHUB_OUTPUT"
           echo "committed=true" >> "$GITHUB_OUTPUT"
 
-      # Minted here rather than at job start: install, download and a
-      # confirmation tail of up to its 75-minute budget outlive a GitHub App
-      # token (it lives ~1h), and a push with an expired one fails with "could
-      # not read Username" and the record is lost.
+      - name: Upload the health commit
+        if: always() && env.RECORD == 'true' && steps.health-commit.outputs.committed == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: health-commit
+          path: ${{ runner.temp }}/health/health.bundle
+          if-no-files-found: error
+
+  push-health:
+    name: Push the region health record
+    needs: detect
+    # always(), for the same reason as the commit step above: a detect job that
+    # went red after committing the record still has a record worth keeping.
+    if: always() && needs.detect.outputs.committed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    # Shared with the results table's push, the other job that pushes a
+    # regenerated board, so the two never pull and push over each other.
+    concurrency:
+      group: board-push
+      cancel-in-progress: false
+
+    # Nothing in this job installs or runs the repository's dependencies: git
+    # applies the bundle and pushes it, and that is all. The token is minted
+    # here rather than in detect, whose confirmation tail can outlive a GitHub
+    # App token (it lives about an hour).
+    steps:
       - name: Mint the bot token for the health push
         id: health-token
-        if: always() && env.RECORD == 'true' && steps.health-commit.outputs.committed == 'true'
         uses: actions/create-github-app-token@v3
         with:
           client-id: ${{ vars.RESULTS_BOT_CLIENT_ID }}
           private-key: ${{ secrets.RESULTS_BOT_PRIVATE_KEY }}
           permission-contents: write
 
-      # Only this step holds the token, and it runs nothing but git.
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          # The whole history, so the commit the bundle was built on is here
+          # even when main has moved on since.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Download the health commit
+        uses: actions/download-artifact@v8
+        with:
+          name: health-commit
+          path: ${{ runner.temp }}/health
+
       - name: Push the region health record
-        if: always() && env.RECORD == 'true' && steps.health-commit.outputs.committed == 'true'
         env:
           BOT_TOKEN: ${{ steps.health-token.outputs.token }}
+          BASE: ${{ needs.detect.outputs.base }}
         run: |
-          # The checkout did not persist a token, so the push sets its own.
-          git remote set-url origin "https://x-access-token:${BOT_TOKEN}@github.com/${{ github.repository }}.git"
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          bundle="$RUNNER_TEMP/health/health.bundle"
+          git bundle verify "$bundle"
+          git fetch "$bundle" "refs/heads/main:refs/bundle/main"
+          # The record was committed on BASE. Main may have moved on since,
+          # which the rebase below handles, but only forward: a BASE that is no
+          # longer in main's history means main was rewritten under it.
+          if ! git merge-base --is-ancestor "$BASE" refs/bundle/main; then
+            echo "::error title=Region health::the bundle does not build on $BASE"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$BASE" origin/main; then
+            echo "::error title=Region health::$BASE is no longer in main's history, so the record was not pushed"
+            exit 1
+          fi
+          git reset --hard refs/bundle/main
+          # The token is set on the remote here, in a job that runs nothing
+          # but git.
+          git remote set-url origin "https://x-access-token:${BOT_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           pushed=0
           for i in 1 2 3; do
             # A conflicted `git pull --rebase` leaves the rebase in progress and

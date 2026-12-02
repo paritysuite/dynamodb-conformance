@@ -625,13 +625,17 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       id-token: write
-      contents: read # the push uses the bot token minted below
+      contents: read # capture-push pushes the commit with the bot's token
     environment: conformance-testing
+    outputs:
+      # Set only when there is a capture commit to push, and read by
+      # capture-push.
+      committed: ${{ steps.commit.outputs.committed }}
+      base: ${{ steps.commit.outputs.base }}
 
     steps:
-      # No token of its own: the checkout reads a public repo, and must not
-      # leave a credential in .git/config while `npm ci` and the capture run
-      # dependency code. The commit step brings a freshly minted one.
+      # This job runs `npm ci` and the capture, which execute dependency code,
+      # so it commits locally and capture-push, which runs none, pushes.
       - uses: actions/checkout@v7
         with:
           ref: main
@@ -656,19 +660,8 @@ jobs:
           node scripts/capture-validation-messages.mjs eu-west-2 us-east-1 ap-southeast-2 eu-central-1 \
             > captures/cross-region-latest.json
 
-      # Minted after the capture rather than at job start, so the push does not
-      # depend on a token that has sat through the capture's run time.
-      - name: Mint a token for the capture bot
-        id: push-token
-        uses: actions/create-github-app-token@v3
-        with:
-          client-id: ${{ vars.RESULTS_BOT_CLIENT_ID }}
-          private-key: ${{ secrets.RESULTS_BOT_PRIVATE_KEY }}
-          permission-contents: write
-
       - name: Commit the capture
-        env:
-          BOT_TOKEN: ${{ steps.push-token.outputs.token }}
+        id: commit
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -677,18 +670,97 @@ jobs:
             echo "Cross-region capture unchanged."
           else
             git commit -m "chore: update cross-region capture"
-            # The checkout did not persist a token, so the push sets its own.
-            git remote set-url origin "https://x-access-token:${BOT_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-            pushed=0
-            for i in 1 2 3; do
-              if git pull --rebase && git push; then pushed=1; break; fi
-              echo "push attempt $i failed; retrying"
-              sleep 5
-            done
-            if [ "$pushed" -ne 1 ]; then
-              echo "::warning title=Cross-region capture::push failed after 3 attempts; this week's capture was not persisted"
-              exit 1
-            fi
+            mkdir -p "$RUNNER_TEMP/capture"
+            git bundle create "$RUNNER_TEMP/capture/capture.bundle" origin/main..main
+            echo "base=$(git rev-parse origin/main)" >> "$GITHUB_OUTPUT"
+            echo "committed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload the capture commit
+        if: steps.commit.outputs.committed == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: capture-commit
+          path: ${{ runner.temp }}/capture/capture.bundle
+          if-no-files-found: error
+
+  capture-push:
+    name: Push the cross-region capture (non-gating)
+    needs: capture-cross-region
+    if: always() && needs.capture-cross-region.outputs.committed == 'true'
+    # Non-gating like the capture itself: a failed push loses this week's
+    # capture and says so, and touches nothing else.
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+
+    # Nothing in this job installs or runs the repository's dependencies: git
+    # applies the bundle and pushes it, and that is all. The token is minted
+    # here, after the capture, so the push never depends on one that has sat
+    # through the capture's run time.
+    steps:
+      - name: Mint a token for the capture bot
+        id: push-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RESULTS_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.RESULTS_BOT_PRIVATE_KEY }}
+          permission-contents: write
+
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          # The whole history, so the commit the bundle was built on is here
+          # even when main has moved on since.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Download the capture commit
+        uses: actions/download-artifact@v8
+        with:
+          name: capture-commit
+          path: ${{ runner.temp }}/capture
+
+      - name: Push the capture
+        env:
+          BOT_TOKEN: ${{ steps.push-token.outputs.token }}
+          BASE: ${{ needs.capture-cross-region.outputs.base }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          bundle="$RUNNER_TEMP/capture/capture.bundle"
+          git bundle verify "$bundle"
+          git fetch "$bundle" "refs/heads/main:refs/bundle/main"
+          # The capture was committed on BASE. Main may have moved on since,
+          # which the rebase below handles, but only forward: a BASE that is no
+          # longer in main's history means main was rewritten under it.
+          if ! git merge-base --is-ancestor "$BASE" refs/bundle/main; then
+            echo "::error title=Cross-region capture::the bundle does not build on $BASE"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$BASE" origin/main; then
+            echo "::error title=Cross-region capture::$BASE is no longer in main's history, so the capture was not pushed"
+            exit 1
+          fi
+          git reset --hard refs/bundle/main
+          # The token is set on the remote here, in a job that runs nothing
+          # but git.
+          git remote set-url origin "https://x-access-token:${BOT_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          pushed=0
+          for i in 1 2 3; do
+            # A conflicted `git pull --rebase` leaves the rebase in progress and
+            # every later pull refuses while one is.
+            git rebase --abort 2>/dev/null || true
+            if git pull --rebase && git push; then pushed=1; break; fi
+            echo "push attempt $i failed; retrying"
+            sleep 5
+          done
+          if [ "$pushed" -ne 1 ]; then
+            echo "::warning title=Cross-region capture::push failed after 3 attempts; this week's capture was not persisted"
+            exit 1
           fi
 
   test-dynamodb-local:

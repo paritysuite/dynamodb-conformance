@@ -11,8 +11,9 @@ import { load as loadYaml } from 'js-yaml'
 // Same idiom as measured-ref-wiring.test.mjs: every lookup asserts presence
 // first, so an ordering assertion cannot pass because a step was deleted.
 
-const steps = loadYaml(readFileSync('.github/workflows/results-table.yml', 'utf8')).jobs.update
-  .steps
+const workflow = loadYaml(readFileSync('.github/workflows/results-table.yml', 'utf8'))
+const steps = workflow.jobs.update.steps
+const publish = workflow.jobs.publish
 
 const indexOf = (description, predicate) => {
   const index = steps.findIndex(predicate)
@@ -39,9 +40,12 @@ describe('the results table is not published past failing tooling tests', () => 
     )
   })
 
-  it('runs them before anything is committed or pushed', () => {
+  it('runs them before anything is committed, and the commit is only pushed from the job after', () => {
     expect(tooling).toBeLessThan(indexOf('a commit step', runs('git commit')))
-    expect(tooling).toBeLessThan(indexOf('a push step', runs('git push')))
+    expect(steps.some(runs('git push')), 'the update job pushes').toBe(false)
+    expect(publish.needs).toBe('update')
+    expect(publish.if).toBe("needs.update.outputs.committed == 'true'")
+    expect(publish.steps.some(runs('git push')), 'the publish job no longer pushes').toBe(true)
   })
 
   it('lets a failure stop the job', () => {
@@ -49,15 +53,16 @@ describe('the results table is not published past failing tooling tests', () => 
     expect(step.run).not.toMatch(/\|\|\s*true/)
   })
 
-  it('keeps the push token out of reach of the dependency code they run', () => {
-    // npm ci and the tests execute third-party code, and the bot token can push
-    // to main, so the checkout must not leave it in .git/config. The commit step
-    // sets it on the remote itself, after every step that runs that code.
-    const checkout = steps[indexOf('a checkout step', (s) => String(s.uses).startsWith('actions/checkout@'))]
-    expect(checkout.with['persist-credentials']).toBe(false)
+  it('keeps the bot key out of the job that runs the dependency code', () => {
+    // npm ci and the tests execute third-party code, so the job that runs them
+    // never references the key. The commit crosses to the publish job as a
+    // bundle, and that job sets the token on the remote itself.
+    expect(JSON.stringify(workflow.jobs.update)).not.toMatch(/RESULTS_BOT_PRIVATE_KEY|create-github-app-token/)
     const commit = steps[indexOf('a commit step', runs('git commit'))]
-    expect(commit.run).toContain('git remote set-url origin "https://x-access-token:${BOT_TOKEN}@')
-    expect(commit.env?.BOT_TOKEN).toBe('${{ steps.app-token.outputs.token }}')
+    expect(commit.run).toMatch(/git commit[\s\S]*git bundle create[\s\S]*echo "committed=true"/)
+    const push = publish.steps.find(runs('git push'))
+    expect(push.run).toContain('git remote set-url origin "https://x-access-token:${BOT_TOKEN}@')
+    expect(push.env?.BOT_TOKEN).toBe('${{ steps.app-token.outputs.token }}')
   })
 
   it('runs them whenever the board is published', () => {

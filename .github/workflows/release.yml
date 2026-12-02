@@ -99,71 +99,54 @@ jobs:
           CHANGED=$(git diff --name-only "v${current}" HEAD)
           node scripts/release.mjs plan
 
-  release:
-    name: Bump, date, tag, draft
+  # The open releases, for the cut's open-draft precondition. A draft is only
+  # visible to a token with push access, so this is the one job that gives
+  # GITHUB_TOKEN contents:write, and it runs nothing but gh and jq.
+  drafts:
+    name: Read the open releases
     needs: plan
+    if: needs.plan.outputs.mode == 'cut'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      releases: ${{ steps.read.outputs.releases }}
+    steps:
+      - name: Read the open releases
+        id: read
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Slurped through jq rather than filtered by --jq inline: --paginate
+          # emits one JSON document per page, so an inline --jq would write
+          # several concatenated documents and the cut would fail to parse the
+          # second one.
+          releases=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --paginate \
+            | jq -cs '[.[][] | {tag_name, draft}]')
+          echo "releases=$releases" >> "$GITHUB_OUTPUT"
+
+  # Bump, date, commit and tag, all locally. This job runs `npm ci` against
+  # the bumped tree, which executes every dependency's lifecycle scripts, so it
+  # never holds the results bot's key. The release job below pushes what it
+  # made.
+  cut:
+    name: Bump, date, tag
+    needs: [plan, drafts]
     if: needs.plan.outputs.mode == 'cut'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
-      # Set the moment the measurement is dispatched, so the fallback below can
-      # tell a cut that never reached it from one that did, and never measures
-      # the same week twice.
-      dispatched: ${{ steps.measure.outputs.dispatched }}
-      # Set once the bump and tag are on the remote. A cut that fails after this
-      # has consumed the notes and left a tag the fallback will measure, so the
-      # report has to say so rather than claim nothing was cut.
-      pushed: ${{ steps.push.outputs.pushed }}
+      # The main commit the cut was checked against. The release job pushes
+      # only when main is still there.
+      base: ${{ steps.bundle.outputs.base }}
     steps:
-      # The `main: gated PRs` ruleset lists this App as a bypass actor, so
-      # pushing the bump commit and the tag relaxes no protection. It is also
-      # what can see draft releases, which need push access.
-      #
-      # contents:write and nothing else, because this is the token `checkout`
-      # receives and `npm ci` runs beside. The dispatch needs actions:write and
-      # mints its own below rather than widening this one.
-      #
-      # create-github-app-token can only narrow what the installation was
-      # granted, so asking for a permission it does not hold fails the whole
-      # step with a 422 before anything else runs. The App has no Checks grant,
-      # which is why checks:read stays on GITHUB_TOKEN.
-      - name: Mint a token for the results bot
-        id: app-token
-        uses: actions/create-github-app-token@v3
-        with:
-          client-id: ${{ vars.RESULTS_BOT_CLIENT_ID }}
-          private-key: ${{ secrets.RESULTS_BOT_PRIVATE_KEY }}
-          permission-contents: write
-
-      # The token that starts the measurement, minted up here rather than
-      # beside the step at the end of the job that reads it. A mint fails
-      # outright when the installation does not hold what it asks for, and by
-      # the time the dispatch runs the bump is committed, the tag is pushed and
-      # the draft is open - so a late failure would strand a cut that then has
-      # to be finished by hand. Failing before any of that costs nothing.
-      #
-      # Separate from the token above because they are handed to different
-      # things: that one goes to actions/checkout and sits beside `npm ci` on a
-      # freshly bumped tree, this one is read by the dispatch and nowhere else.
-      - name: Mint a dispatch token
-        id: dispatch-token
-        uses: actions/create-github-app-token@v3
-        with:
-          client-id: ${{ vars.RESULTS_BOT_CLIENT_ID }}
-          private-key: ${{ secrets.RESULTS_BOT_PRIVATE_KEY }}
-          permission-actions: write
-
       - uses: actions/checkout@v7
         with:
           ref: main
           # Every tag, so the already-tagged precondition sees all of them.
           fetch-depth: 0
-          token: ${{ steps.app-token.outputs.token }}
-          # Do not leave the token in .git/config. This job runs `npm ci`
-          # against a freshly bumped tree, which executes every dependency's
-          # lifecycle scripts, and this token is a bypass actor on main's
-          # ruleset - a persisted credential would be readable by all of them.
-          # The one step that needs to push supplies it explicitly instead.
           persist-credentials: false
 
       - uses: actions/setup-node@v7
@@ -191,17 +174,6 @@ jobs:
             | jq -s "{ check_runs: [.[].check_runs[] | select(.check_suite.id != $OURS)] }" \
             > "$RUNNER_TEMP/checks.json"
 
-      - name: Read the open releases
-        env:
-          # The App token, not GITHUB_TOKEN: a draft release is only visible to
-          # a token with push access, and the open-draft precondition is the one
-          # that stops two measurements racing the board.
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
-        run: |
-          set -euo pipefail
-          gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --paginate \
-            | jq -s '[.[][] | {tag_name, draft}]' > "$RUNNER_TEMP/releases.json"
-
       # Refuses loudly on every precondition: not main, no pending notes, a red
       # or unfinished check, an already-tagged or backwards version, a draft
       # still open. See scripts/release.mjs for why each one is a refusal rather
@@ -210,10 +182,13 @@ jobs:
         env:
           VERSION: ${{ needs.plan.outputs.version }}
           CHECKS_JSON: ${{ runner.temp }}/checks.json
+          RELEASES: ${{ needs.drafts.outputs.releases }}
           RELEASES_JSON: ${{ runner.temp }}/releases.json
-          NOTES_OUT: ${{ runner.temp }}/release-notes.md
+          NOTES_OUT: ${{ runner.temp }}/release/release-notes.md
         run: |
           set -euo pipefail
+          printf '%s\n' "$RELEASES" > "$RELEASES_JSON"
+          mkdir -p "$(dirname "$NOTES_OUT")"
           TAGS=$(git tag --list) node scripts/release.mjs cut
           echo "--- release notes ---"
           cat "$NOTES_OUT"
@@ -237,15 +212,117 @@ jobs:
           git add package.json package-lock.json CHANGELOG.md
           git commit -m "chore(release): $VERSION"
 
-      # Annotated, matching every tag the repo already carries.
+      # Annotated, matching every tag the repo already carries. The commit and
+      # the tag travel to the release job together in one git bundle, with the
+      # release notes beside it.
+      - name: Tag and bundle
+        id: bundle
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          git tag -a "v$VERSION" -m "v$VERSION"
+          git bundle create "$RUNNER_TEMP/release/release.bundle" origin/main..main "v$VERSION"
+          echo "base=$(git rev-parse origin/main)" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the cut
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-cut
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+
+  # Push the bump and the tag, draft the release and start the measurement.
+  # Nothing here installs or runs the repository's dependencies, and this is
+  # the only job in the cut given the results bot's key.
+  release:
+    name: Push, draft, measure
+    needs: [plan, cut]
+    if: needs.plan.outputs.mode == 'cut'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      # Set the moment the measurement is dispatched, so the fallback below can
+      # tell a cut that never reached it from one that did, and never measures
+      # the same week twice.
+      dispatched: ${{ steps.measure.outputs.dispatched }}
+      # Set once the bump and tag are on the remote. A cut that fails after this
+      # has consumed the notes and left a tag the fallback will measure, so the
+      # report has to say so rather than claim nothing was cut.
+      pushed: ${{ steps.push.outputs.pushed }}
+    steps:
+      # The `main: gated PRs` ruleset lists this App as a bypass actor, so
+      # pushing the bump commit and the tag relaxes no protection. It is also
+      # what can see the draft once it exists, which needs push access.
+      #
+      # create-github-app-token can only narrow what the installation was
+      # granted, so asking for a permission it does not hold fails the whole
+      # step with a 422 before anything else runs. The App has no Checks grant,
+      # which is why checks:read stays on GITHUB_TOKEN.
+      - name: Mint a token for the results bot
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RESULTS_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.RESULTS_BOT_PRIVATE_KEY }}
+          permission-contents: write
+
+      # The token that starts the measurement, minted up here rather than
+      # beside the step at the end of the job that reads it. A mint fails
+      # outright when the installation does not hold what it asks for, and by
+      # the time the dispatch runs the tag is pushed and the draft is open - so
+      # a late failure would strand a cut that then has to be finished by hand.
+      # Failing before any of that costs nothing.
+      #
+      # Separate from the token above, and read by the dispatch and nowhere
+      # else.
+      - name: Mint a dispatch token
+        id: dispatch-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RESULTS_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.RESULTS_BOT_PRIVATE_KEY }}
+          permission-actions: write
+
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          # The whole history, so the commit the bundle was built on is here.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Download the cut
+        uses: actions/download-artifact@v8
+        with:
+          name: release-cut
+          path: ${{ runner.temp }}/release
+
       - name: Tag and push
         id: push
         env:
           VERSION: ${{ needs.plan.outputs.version }}
           BOT_TOKEN: ${{ steps.app-token.outputs.token }}
+          BASE: ${{ needs.cut.outputs.base }}
         run: |
           set -euo pipefail
-          git tag -a "v$VERSION" -m "v$VERSION"
+          bundle="$RUNNER_TEMP/release/release.bundle"
+          git bundle verify "$bundle"
+          # The cut read main's checks at BASE and was made on it, so it lands
+          # only on BASE. No rebase: the tag names the bump commit, and a
+          # rebased bump would be a commit no check and no tag describes. If
+          # main has moved, nothing is pushed and the cut is run again.
+          if [ "$(git rev-parse origin/main)" != "$BASE" ]; then
+            echo "::error title=Main moved::main is no longer at $BASE, the commit this cut was checked against. Nothing was pushed; dispatch Cut a release again."
+            exit 1
+          fi
+          git fetch "$bundle" "refs/heads/main:refs/bundle/main" "refs/tags/v$VERSION:refs/tags/v$VERSION"
+          git merge --ff-only refs/bundle/main
+          if [ "$(git rev-parse "v$VERSION^{commit}")" != "$(git rev-parse HEAD)" ]; then
+            echo "::error title=Tag::v$VERSION does not name the bump commit, so nothing was pushed"
+            exit 1
+          fi
           # One atomic push, not two. Landing main without the tag strands the
           # cut in a state that cannot be recovered from either direction: the
           # same version is refused because package.json already carries it, and
@@ -253,8 +330,8 @@ jobs:
           # section has already been consumed. --atomic makes both refs move or
           # neither.
           #
-          # Pushed to an explicitly authenticated remote because the checkout
-          # deliberately does not persist this token - see the checkout step.
+          # Pushed to an explicitly authenticated remote, so the token never
+          # sits in .git/config.
           git push --atomic \
             "https://x-access-token:${BOT_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
             main "refs/tags/v$VERSION"
@@ -267,7 +344,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           VERSION: ${{ needs.plan.outputs.version }}
-          NOTES: ${{ runner.temp }}/release-notes.md
+          NOTES: ${{ runner.temp }}/release/release-notes.md
         run: |
           set -euo pipefail
           gh release create "v$VERSION" \

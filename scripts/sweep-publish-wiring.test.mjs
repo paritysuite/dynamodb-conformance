@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { load as loadYaml } from 'js-yaml'
 
 // The sweep commits registry/regions.json to main, and the published board is
 // derived from that record: the observed set is the denominator of every
@@ -93,6 +94,25 @@ describe('the sweep publishes the board it derives from the health record', () =
   it('clears a conflicted rebase before each push retry', () => {
     // Every later `git pull --rebase` refuses while a rebase is in progress,
     // so without this the second and third attempts are dead on arrival.
-    expect(at('git rebase --abort')).toBeLessThan(at('git pull --rebase'))
+    const pushJob = loadYaml(workflow).jobs['push-health']
+    expect(pushJob, 'sweep.yml no longer has a push-health job').toBeDefined()
+    const push = (pushJob.steps ?? []).find((s) => /git push/.test(s.run ?? ''))
+    expect(push, 'push-health no longer has a step that pushes').toBeDefined()
+    const pushCode = push.run
+      .split('\n')
+      .filter((line) => !line.trim().startsWith('#'))
+      .join('\n')
+    const abort = pushCode.indexOf('git rebase --abort')
+    expect(abort, 'the push step no longer aborts a conflicted rebase').toBeGreaterThan(-1)
+    expect(abort).toBeLessThan(pushCode.indexOf('git pull --rebase'))
+  })
+
+  it('pushes whatever the detect job committed, even when that job went red', () => {
+    // The commit step runs under always() so a failed confirmation tail cannot
+    // lose the record, and the push has to follow it there.
+    const pushJob = loadYaml(workflow).jobs['push-health']
+    expect(pushJob.needs).toBe('detect')
+    expect(pushJob.if).toBe("always() && needs.detect.outputs.committed == 'true'")
+    expect(at('git bundle create')).toBeGreaterThan(at('git commit'))
   })
 })

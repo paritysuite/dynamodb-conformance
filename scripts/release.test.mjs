@@ -507,14 +507,56 @@ describe('release.yml', () => {
     // reads the plan's, so a scheduled cut and a dispatched one share one path.
     const planStep = workflow.jobs.plan.steps.find((s) => s.id === 'plan')
     expect(planStep.env.INPUT_VERSION).toBe('${{ inputs.version }}')
-    const cutEnvs = workflow.jobs.release.steps.filter((s) => s.env?.VERSION !== undefined)
-    expect(cutEnvs.length).toBeGreaterThan(0)
-    for (const step of cutEnvs) expect(step.env.VERSION).toBe('${{ needs.plan.outputs.version }}')
+    for (const id of ['cut', 'release']) {
+      const cutEnvs = workflow.jobs[id].steps.filter((s) => s.env?.VERSION !== undefined)
+      expect(cutEnvs.length, `no step in the ${id} job reads VERSION`).toBeGreaterThan(0)
+      for (const step of cutEnvs) expect(step.env.VERSION).toBe('${{ needs.plan.outputs.version }}')
+    }
+  })
+
+  it('hands the open releases to the cut', () => {
+    expect(workflow.jobs.drafts.outputs.releases).toBe('${{ steps.read.outputs.releases }}')
+    const cut = workflow.jobs.cut.steps.find((s) => s.name === 'Bump the manifests and date the changelog')
+    expect(cut.env.RELEASES).toBe('${{ needs.drafts.outputs.releases }}')
+    expect(cut.run).toMatch(/> "\$RELEASES_JSON"[\s\S]*node scripts\/release\.mjs cut/)
   })
 
   it('cuts only when the plan says so', () => {
-    expect(workflow.jobs.release.needs).toBe('plan')
-    expect(workflow.jobs.release.if).toBe("needs.plan.outputs.mode == 'cut'")
+    // Three jobs make the cut: drafts reads the open releases, cut bumps and
+    // tags locally, release pushes. Each is gated on the plan, so none of them
+    // runs on a measure-only week even if its predecessor was somehow skipped
+    // into success.
+    expect(workflow.jobs.drafts.needs).toBe('plan')
+    expect(workflow.jobs.cut.needs).toEqual(['plan', 'drafts'])
+    expect(workflow.jobs.release.needs).toEqual(['plan', 'cut'])
+    for (const id of ['drafts', 'cut', 'release']) {
+      expect(workflow.jobs[id].if, `${id} is not gated on the plan`).toBe("needs.plan.outputs.mode == 'cut'")
+    }
+  })
+
+  it('pushes exactly what the cut made, and only onto the commit the cut was checked against', () => {
+    // The cut job installs dependencies and never holds the bot's key, so the
+    // commit and tag cross to the release job as a git bundle. No rebase: the
+    // checks were read at that commit, and the tag names the bump on top of it.
+    const cut = workflow.jobs.cut.steps.find((s) => s.id === 'bundle')
+    expect(cut.run).toMatch(/git bundle create "\$RUNNER_TEMP\/release\/release\.bundle" origin\/main\.\.main "v\$VERSION"/)
+    expect(workflow.jobs.cut.outputs.base).toBe('${{ steps.bundle.outputs.base }}')
+
+    const push = workflow.jobs.release.steps.find((s) => s.id === 'push')
+    expect(push.env.BASE).toBe('${{ needs.cut.outputs.base }}')
+    const order = [
+      'git bundle verify',
+      'git rev-parse origin/main)" != "$BASE"',
+      'git fetch "$bundle"',
+      'git merge --ff-only',
+      'git push --atomic',
+    ].map((needle) => {
+      const at = push.run.indexOf(needle)
+      expect(at, `the push step no longer contains \`${needle}\``).toBeGreaterThan(-1)
+      return at
+    })
+    expect(order).toEqual([...order].sort((a, b) => a - b))
+    expect(push.run).not.toMatch(/git (pull|rebase)/)
   })
 
   it('measures the week when the schedule did not cut, and only then', () => {
@@ -626,7 +668,7 @@ describe('release.yml', () => {
     // "both files moved together" is not "the result installs". Without this a
     // bad lockfile yields a tag, a draft and a run that dies at install, whose
     // first visible symptom is a draft that never flips.
-    const steps = workflow.jobs.release.steps
+    const steps = workflow.jobs.cut.steps
     const at = (needle) => {
       const i = steps.findIndex((s) => JSON.stringify(s).includes(needle))
       expect(i, `release.yml has no step containing \`${needle}\``).toBeGreaterThan(-1)
@@ -684,5 +726,26 @@ describe('publish-release.yml', () => {
   it('publishes the draft rather than creating a second release for the tag', () => {
     expect(yamlText).toMatch(/gh release edit/)
     expect(yamlText).not.toMatch(/gh release create/)
+  })
+
+  it('hands the open releases to the decision, and flips only the tag it names', () => {
+    // drafts reads with push access, decide runs scripts/release.mjs with
+    // GITHUB_TOKEN reading only, publish edits the one release decide named.
+    const { drafts, decide, publish } = workflow.jobs
+    expect(workflow.permissions).toEqual({ contents: 'read' })
+    expect(drafts.permissions).toEqual({ contents: 'write' })
+    expect(decide.permissions, 'decide runs repository code, so it takes the read-only default').toBeUndefined()
+    expect(publish.permissions).toEqual({ contents: 'write' })
+
+    expect(drafts.outputs.releases).toBe('${{ steps.read.outputs.releases }}')
+    expect(decide.needs).toBe('drafts')
+    const decision = decide.steps.find((s) => s.id === 'decide')
+    expect(decision.env.RELEASES).toBe('${{ needs.drafts.outputs.releases }}')
+    expect(decision.run).toMatch(/> "\$RELEASES_JSON"\n\s*node scripts\/release\.mjs flip/)
+
+    expect(decide.outputs.tag).toBe('${{ steps.decide.outputs.tag }}')
+    expect(publish.needs).toBe('decide')
+    expect(publish.if).toBe("needs.decide.outputs.tag != ''")
+    expect(publish.steps[0].env.TAG).toBe('${{ needs.decide.outputs.tag }}')
   })
 })
