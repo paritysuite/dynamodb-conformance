@@ -546,8 +546,11 @@ describe('release.yml', () => {
     expect(push.env.BASE).toBe('${{ needs.cut.outputs.base }}')
     const order = [
       'git bundle verify',
+      'git fetch "$bundle" "refs/heads/main:refs/bundle/main"',
       'git rev-parse origin/main)" != "$BASE"',
-      'git fetch "$bundle"',
+      "jq -cS '.version = null')\" != \"$(git show refs/bundle/main:package.json | jq -cS '.version = null')\"",
+      "jq -cS '.version = null | .packages[\"\"].version = null')\" != \"$(git show refs/bundle/main:package-lock.json | jq -cS '.version = null | .packages[\"\"].version = null')\"",
+      'if [ "$version" != "$VERSION" ]; then',
       'git merge --ff-only',
       'git push --atomic',
     ].map((needle) => {
@@ -557,6 +560,42 @@ describe('release.yml', () => {
     })
     expect(order).toEqual([...order].sort((a, b) => a - b))
     expect(push.run).not.toMatch(/git (pull|rebase)/)
+    // Each manifest check refuses, and every version the bundle carries is
+    // read: package.json's, and package-lock.json's top-level and root
+    // package's.
+    const code = push.run
+      .split('\n')
+      .filter((line) => !line.trim().startsWith('#'))
+      .join('\n')
+    for (const what of ['package.json changes more', 'package-lock.json changes more', 'manifests carry version']) {
+      expect(code, `the push step no longer refuses when ${what}`).toMatch(
+        new RegExp(`${what}[^\\n]*\\n\\s*exit 1`),
+      )
+    }
+    for (const read of [
+      'refs/bundle/main:package.json | jq -r .version)"',
+      'refs/bundle/main:package-lock.json | jq -r .version)"',
+      `refs/bundle/main:package-lock.json | jq -r '.packages[""].version')"`,
+    ]) {
+      expect(code, `the version check no longer reads ${read}`).toContain(read)
+    }
+  })
+
+  it('says when an earlier attempt already pushed the bump, and what to finish by hand', () => {
+    const push = workflow.jobs.release.steps.find((s) => s.id === 'push')
+    const moved = push.run.indexOf('if [ "$(git rev-parse origin/main)" != "$BASE" ]; then')
+    const already = push.run.indexOf('if [ "$(git rev-parse origin/main)" = "$(git rev-parse refs/bundle/main)" ]; then')
+    expect(moved).toBeGreaterThan(-1)
+    expect(already).toBeGreaterThan(moved)
+    const end = push.run.indexOf('\n  fi\n', already)
+    expect(end, 'the already-pushed branch has no end').toBeGreaterThan(already)
+    const branch = push.run.slice(already, end)
+    expect(branch).not.toContain('Main moved')
+    expect(branch).toContain('echo "pushed=true"')
+    expect(branch).toContain('Do not cut again')
+    expect(branch).toContain('gh release create v$VERSION --draft')
+    expect(branch).toContain('dispatch Conformance Tests from main with ref set to v$VERSION')
+    expect(branch).toMatch(/exit 1/)
   })
 
   it('measures the week when the schedule did not cut, and only then', () => {
@@ -662,7 +701,7 @@ describe('release.yml', () => {
     expect(yamlText).toMatch(/::error title=Measurement not started/)
   })
 
-  it('installs against the bumped tree before anything is tagged', () => {
+  it('installs against the bumped tree before anything is pushed, and after the cut is uploaded', () => {
     // The tagged tree is measured for about three hours and no required check
     // has run against it: the checks passed on the commit before the bump, and
     // "both files moved together" is not "the result installs". Without this a
@@ -674,9 +713,11 @@ describe('release.yml', () => {
       expect(i, `release.yml has no step containing \`${needle}\``).toBeGreaterThan(-1)
       return i
     }
-    // `git tag -a`, not `git tag`: the precondition step runs `git tag --list`
-    // and would satisfy a looser needle from above the install.
-    expect(at('npm ci')).toBeLessThan(at('git tag -a'))
+    // Last in the cut, so the install cannot change what is pushed, and in
+    // the job the push job needs, so a failed install pushes nothing.
+    expect(at('npm ci')).toBe(steps.length - 1)
+    expect(at('npm ci')).toBeGreaterThan(at('upload-artifact'))
+    expect(workflow.jobs.release.needs).toContain('cut')
   })
 
   it('creates an annotated tag, matching every tag the repo already carries', () => {

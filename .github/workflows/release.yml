@@ -195,15 +195,6 @@ jobs:
           echo "--- release notes ---"
           cat "$NOTES_OUT"
 
-      # The tagged tree is what gets measured for the next three hours, and
-      # nothing has run against it: the required checks passed on the commit
-      # before the bump, and "both manifests moved together" is not the same as
-      # "the result installs". Without this a bad lockfile yields a tag, a draft
-      # and a conformance run that dies at install, whose first visible symptom
-      # is a draft that never flips.
-      - name: Install against the bumped tree
-        run: npm ci
-
       - name: Commit the bump
         env:
           VERSION: ${{ needs.plan.outputs.version }}
@@ -234,6 +225,19 @@ jobs:
           name: release-cut
           path: ${{ runner.temp }}/release/
           if-no-files-found: error
+
+      # The tagged tree is what gets measured for the next three hours, and
+      # nothing has run against it: the required checks passed on the commit
+      # before the bump, and "both manifests moved together" is not the same as
+      # "the result installs". Without this a bad lockfile yields a tag, a draft
+      # and a conformance run that dies at install, whose first visible symptom
+      # is a draft that never flips.
+      #
+      # Last, after the commit is bundled and uploaded, so the install cannot
+      # change what is pushed. A failure here still stops the cut: the release
+      # job needs this one to succeed.
+      - name: Install against the bumped tree
+        run: npm ci
 
   # Push the bump and the tag, draft the release and start the measurement.
   # Nothing here installs or runs the repository's dependencies, and this is
@@ -312,15 +316,23 @@ jobs:
           set -euo pipefail
           bundle="$RUNNER_TEMP/release/release.bundle"
           git bundle verify "$bundle"
+          git fetch "$bundle" "refs/heads/main:refs/bundle/main"
           # The cut read main's checks at BASE and was made on it, so it lands
           # only on BASE. No rebase: the tag names the bump commit, and a
           # rebased bump would be a commit no check and no tag describes. If
-          # main has moved, nothing is pushed and the cut is run again.
+          # main has moved, nothing is pushed and the cut is run again - unless
+          # main is already at the bump, which means an earlier attempt pushed
+          # it and a later step failed.
           if [ "$(git rev-parse origin/main)" != "$BASE" ]; then
+            if [ "$(git rev-parse origin/main)" = "$(git rev-parse refs/bundle/main)" ]; then
+              echo "pushed=true" >>"$GITHUB_OUTPUT"
+              echo "::error title=Already pushed::main is already at the v$VERSION bump, and the push is atomic, so tag v$VERSION is on the remote too. Do not cut again. Finish by hand: create the draft release for v$VERSION from the release-notes.md in this run's release-cut artifact (gh release create v$VERSION --draft --notes-file release-notes.md), then dispatch Conformance Tests from main with ref set to v$VERSION."
+              exit 1
+            fi
             echo "::error title=Main moved::main is no longer at $BASE, the commit this cut was checked against. Nothing was pushed; dispatch Cut a release again."
             exit 1
           fi
-          git fetch "$bundle" "refs/heads/main:refs/bundle/main" "refs/tags/v$VERSION:refs/tags/v$VERSION"
+          git fetch "$bundle" "refs/tags/v$VERSION:refs/tags/v$VERSION"
           # The push job accepts one commit on BASE that touches only the
           # paths its build job writes: the bump to package.json,
           # package-lock.json and CHANGELOG.md.
@@ -333,6 +345,21 @@ jobs:
             echo "::error title=Release::the commit changes paths this job does not publish, so nothing was pushed: $outside"
             exit 1
           fi
+          # The manifests change only in their version, to this release's.
+          if [ "$(git show "$BASE:package.json" | jq -cS '.version = null')" != "$(git show refs/bundle/main:package.json | jq -cS '.version = null')" ]; then
+            echo "::error title=Release::package.json changes more than its version, so nothing was pushed"
+            exit 1
+          fi
+          if [ "$(git show "$BASE:package-lock.json" | jq -cS '.version = null | .packages[""].version = null')" != "$(git show refs/bundle/main:package-lock.json | jq -cS '.version = null | .packages[""].version = null')" ]; then
+            echo "::error title=Release::package-lock.json changes more than its version, so nothing was pushed"
+            exit 1
+          fi
+          for version in "$(git show refs/bundle/main:package.json | jq -r .version)" "$(git show refs/bundle/main:package-lock.json | jq -r .version)" "$(git show refs/bundle/main:package-lock.json | jq -r '.packages[""].version')"; do
+            if [ "$version" != "$VERSION" ]; then
+              echo "::error title=Release::the bundle's manifests carry version $version, not $VERSION, so nothing was pushed"
+              exit 1
+            fi
+          done
           git merge --ff-only refs/bundle/main
           if [ "$(git rev-parse "v$VERSION^{commit}")" != "$(git rev-parse HEAD)" ]; then
             echo "::error title=Tag::v$VERSION does not name the bump commit, so nothing was pushed"
