@@ -25,6 +25,9 @@ counts as a fail:
   It now publishes numbers and a grade. Only a run that got no answer at all
   still publishes nulls.
 
+The same formulas apply to each tier, operation area and region of an emulator
+row, not only to its headline.
+
 Real DynamoDB's figures, overall and in each region, are unchanged: a test it
 gives no answer to still counts neither for nor against it. `failed` and
 `indeterminate` count what they counted. A consumer on schema 4 should
@@ -412,7 +415,8 @@ tests on their first result, and the log says so. A group of tests that must run
 in order and is too long for a batch of its own is not re-run.
 `scripts/rerun-unanswered.mjs` refuses a flag with no value, an unknown flag,
 and a budget that isn't a positive number, whether from `--budget-ms` or
-`CONFORMANCE_RERUN_BUDGET_MS`.
+`CONFORMANCE_RERUN_BUDGET_MS`. A budget that wasn't a number used to mean no
+batch was ever stopped for time.
 
 On an emulator, a capability probe that gets a server fault (a 5xx other than
 501, or a response the SDK can't parse) on two attempts, a second apart, now
