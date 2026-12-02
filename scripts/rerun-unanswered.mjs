@@ -224,6 +224,10 @@ export function batchesOf(doc, units, { limitBytes = PATTERN_LIMIT_BYTES, cwd } 
   return { batches, tooBig }
 }
 
+// Whether a requested test is one of the requested tests of these units.
+const requestedIn = (units) => (r) =>
+  units.some((u) => u.requested.some((n) => keyOf(u.file, n) === keyOf(r.file, r.names)))
+
 function runLevelOf(sidecar) {
   return Array.isArray(sidecar?.runLevel) && sidecar.runLevel.length > 0
 }
@@ -390,8 +394,6 @@ export async function run({
 
   const limits = timeouts ?? readSuiteTimeouts(join(cwd, 'vitest.config.ts'))
   const retry = Number(env.CONFORMANCE_RETRY ?? 0)
-  const isRequested = (units) => (r) =>
-    units.some((u) => u.file === r.file && u.requested.some((n) => JSON.stringify(n) === JSON.stringify(r.names)))
   const indent = text.startsWith('{\n') ? 2 : undefined
   let doc = first
   let replaced = 0
@@ -400,11 +402,11 @@ export async function run({
 
   for (const [i, batchUnits] of batches.entries()) {
     const label = `batch ${i + 1} of ${batches.length}`
-    const batchTests = requested.filter(isRequested(batchUnits))
+    const batchTests = requested.filter(requestedIn(batchUnits))
     const planned = selectionOf(first, batchUnits, cwd)
     const needMs = listTimeoutMs + rerunTimeoutMs(planned.selection.length, { ...limits, retry, ceilingMs })
     if (now() - started + needMs > budgetMs) {
-      notStarted = batches.slice(i).reduce((n, us) => n + requested.filter(isRequested(us)).length, 0)
+      notStarted = batches.slice(i).reduce((n, us) => n + requested.filter(requestedIn(us)).length, 0)
       log(
         say(
           `stopped before ${label}: it could take ${Math.round(needMs / 1000)}s and the ${Math.round(budgetMs / 1000)}s budget ` +
@@ -456,9 +458,7 @@ async function runBatch({ first, batchUnits, batchTests, planned, label, cwd, en
   })
   if (units.length === 0) return null
   const { selection, files, pattern } = selectionOf(first, units, cwd)
-  const tests = batchTests.filter((r) =>
-    units.some((u) => u.file === r.file && u.requested.some((n) => JSON.stringify(n) === JSON.stringify(r.names))),
-  )
+  const tests = batchTests.filter(requestedIn(units))
 
   const dir = mkdtempSync(join(tmpRoot, 'rerun-unanswered-'))
   try {
