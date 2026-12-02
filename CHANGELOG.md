@@ -348,6 +348,17 @@ statement is refused first for the statement's length, which is capped at
 8,192 characters, not bytes. Verified against real AWS in eu-west-2 and
 us-west-2.
 
+A request that gets no response now gives up after 30 seconds. The client
+bounded only the connection, so a target that accepted a request and never
+answered held it until the test runner's 180-second hook timeout ended the
+file's table setup. The runner ends a hook from outside it, so the setup never
+saw an error to record, and every test in the file came out as a plain skip
+rather than as no answer. Now the request fails with a timeout, which is
+recorded as no answer. The SDK retries it twice, so a hung call gives up after
+about 90 seconds. The long waits in the suite are loops of short status checks,
+and the slowest single answer found in the committed results, a CreateTable,
+took just over 11 seconds.
+
 ## 2026-11-22 (3.11.0)
 
 UpdateItem now caps the finished item at exactly 409,600 bytes, key included,
