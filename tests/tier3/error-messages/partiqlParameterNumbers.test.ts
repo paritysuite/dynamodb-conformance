@@ -6,7 +6,7 @@ import {
   type AttributeValue,
 } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
-import { isUnsupportedFault } from '../../../src/infra.js'
+import { declinesPartiql, probeSupport, skipIfDeclined, SUPPORTED, type ProbeOutcome } from '../../../src/probe.js'
 import { declareTables, compositeTableDef } from '../../../src/helpers.js'
 
 declareTables(compositeTableDef)
@@ -27,26 +27,24 @@ declareTables(compositeTableDef)
 // converted, DynamoDB reports whichever it reaches first in document order.
 describe('PartiQL parameters - numbers - exact error messages', { tags: ['partiql', 'data-plane', 'negative-path'] }, () => {
   let supported = true
+  let probe: ProbeOutcome = SUPPORTED
   const T = compositeTableDef.name
   const NEST = 'Nesting Levels have exceeded supported limits: Attributes in the item have nested levels beyond supported limit'
   const UNCONVERTIBLE = 'The parameter cannot be converted to a numeric value'
   const UNDERFLOW = 'Number underflow. Attempting to store a number with magnitude smaller than supported range'
 
   beforeAll(async () => {
-    try {
+    // The same canary the other PartiQL files run: a target signalling the
+    // operation is unimplemented skips rather than failing every case.
+    probe = await probeSupport(async () => {
       await ddb.send(new ExecuteStatementCommand({
         Statement: `SELECT * FROM "${T}" WHERE pk = 'partiql-parameter-numbers-canary'`,
       }))
-    } catch (e: unknown) {
-      // The same canary the other PartiQL files run: a target signalling the
-      // operation is unimplemented skips rather than failing every case.
-      if (isUnsupportedFault(e) || (e instanceof Error && e.name === 'UnrecognizedClientException')) {
-        supported = false
-      }
-    }
+    }, { declines: declinesPartiql })
+    supported = probe.kind === 'supported'
   })
 
-  beforeEach(({ skip }) => { if (!supported) skip() })
+  beforeEach((ctx) => skipIfDeclined(ctx, probe))
 
   /** Run a statement and hand back the exception it raises. */
   async function rejection(Statement: string, Parameters: AttributeValue[]) {

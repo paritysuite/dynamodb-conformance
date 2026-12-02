@@ -33,7 +33,7 @@ import { region } from './aws-config.js'
 import { uniqueTableName, absentTableName, waitUntilActive, deleteTable } from './helpers.js'
 import { IndeterminateError } from './indeterminate.js'
 import { isUnsupportedFault } from './unsupported.js'
-import { supportsControlPlaneOp } from './infra.js'
+import { probeSupport, skipIfDeclined, SUPPORTED, type ProbeOutcome } from './probe.js'
 import { ceilingsFor } from './regions.js'
 
 function sleep(ms: number): Promise<void> {
@@ -59,16 +59,24 @@ const SEARCH_PROBE_INPUT = {
   TopK: 1,
 }
 
-let searchVectorsSupport: boolean | undefined
+let searchVectorsOutcome: ProbeOutcome | undefined
 
-/** Whether the target implements the SearchVectors operation. Memoised. */
-export async function supportsSearchVectors(): Promise<boolean> {
-  if (searchVectorsSupport === undefined) {
-    searchVectorsSupport = await supportsControlPlaneOp(() =>
+/**
+ * The SearchVectors probe's outcome, memoised across the run, so a block it
+ * skips can say whether the target declined the operation or crashed on it.
+ */
+async function searchVectorsProbe(): Promise<ProbeOutcome> {
+  if (searchVectorsOutcome === undefined) {
+    searchVectorsOutcome = await probeSupport(() =>
       ddb.send(new SearchVectorsCommand(SEARCH_PROBE_INPUT)),
     )
   }
-  return searchVectorsSupport
+  return searchVectorsOutcome
+}
+
+/** Whether the target implements the SearchVectors operation. Memoised. */
+export async function supportsSearchVectors(): Promise<boolean> {
+  return (await searchVectorsProbe()).kind === 'supported'
 }
 
 /**
@@ -77,13 +85,11 @@ export async function supportsSearchVectors(): Promise<boolean> {
  * shapes).
  */
 export function skipUnlessSearchVectors(): void {
-  let supported = true
+  let outcome: ProbeOutcome = SUPPORTED
   beforeAll(async () => {
-    supported = await supportsSearchVectors()
+    outcome = await searchVectorsProbe()
   })
-  beforeEach(({ skip }) => {
-    if (!supported) skip()
-  })
+  beforeEach((ctx) => skipIfDeclined(ctx, outcome))
 }
 
 // ── Control-plane probe: CreateTable with VectorIndexes ─────────────────────
@@ -183,13 +189,17 @@ export async function supportsVectorSearch(): Promise<boolean> {
  * table and exercise it through the data plane.
  */
 export function skipUnlessVectorSearch(): void {
-  let supported = true
+  let outcome: ProbeOutcome = SUPPORTED
   beforeAll(async () => {
-    supported = await supportsVectorSearch()
+    // The data-plane probe first, as supportsVectorSearch asks it, so a block
+    // skipped because the target crashed on SearchVectors says so. A decline
+    // from the control-plane probe is always an ordinary one.
+    outcome = await searchVectorsProbe()
+    if (outcome.kind === 'supported' && !(await supportsVectorIndexes())) {
+      outcome = { kind: 'unsupported' }
+    }
   })
-  beforeEach(({ skip }) => {
-    if (!supported) skip()
-  })
+  beforeEach((ctx) => skipIfDeclined(ctx, outcome))
 }
 
 // ── Waiters ─────────────────────────────────────────────────────────────────

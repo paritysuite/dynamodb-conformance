@@ -578,6 +578,9 @@ export function buildModel(snapshots, summary = null) {
         // So the four counts sum to the count, and a page can say how many of
         // the fails got no answer.
         indeterminate: s.indeterminate ?? 0,
+        // Skips whose probe the target crashed on, shown beside coverage on
+        // this run's page.
+        skippedOnFault: s.skippedOnFault ?? 0,
         count: s.count,
         movement: mv,
         // What this run actually found, so a run's view of this target shows

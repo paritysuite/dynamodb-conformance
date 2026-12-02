@@ -76,6 +76,37 @@ describe('classifyResults', () => {
     expect(verdicts.map((v) => v.verdict)).toEqual(['skip', 'skip', 'skip'])
   })
 
+  it('carries the server-fault marker onto a skip whose probe declined on a crash', () => {
+    const marker = { message: 'SyntaxError (HTTP 500): Unexpected token' }
+    const verdicts = classifyResults(
+      doc([
+        { status: 'skipped', meta: { probeServerFault: marker } },
+        { status: 'skipped', meta: { probeServerFault: marker } },
+        { status: 'skipped' },
+      ]),
+    )
+    expect(verdicts.map((v) => v.verdict)).toEqual(['skip', 'skip', 'skip'])
+    expect(verdicts[0].probeServerFault).toEqual(marker)
+    expect(verdicts[1].probeServerFault).toEqual(marker)
+    // An ordinary decline adds no key at all.
+    expect('probeServerFault' in verdicts[2]).toBe(false)
+  })
+
+  it('lets a run-level sidecar outrank the server-fault marker, as it outranks every status', () => {
+    const verdicts = classifyResults(
+      doc([{ status: 'skipped', meta: { probeServerFault: { message: 'x' } } }]),
+      { runLevel: [{ reason: 'transport', phase: 'provisioning', message: 'down' }] },
+    )
+    expect(verdicts[0].verdict).toBe('indeterminate')
+    expect('probeServerFault' in verdicts[0]).toBe(false)
+  })
+
+  it('rejects a malformed server-fault marker loudly', () => {
+    expect(() => classifyResults(doc([{ status: 'skipped', meta: { probeServerFault: true } }]))).toThrow(
+      /malformed probeServerFault marker/,
+    )
+  })
+
   it('an empty run-level array means a clean run, not indeterminacy', () => {
     const verdicts = classifyResults(doc([{ status: 'passed' }]), { runLevel: [] })
     expect(verdicts[0].verdict).toBe('pass')

@@ -5,7 +5,7 @@ import {
   DynamoDBServiceException,
 } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
-import { isUnsupportedFault } from '../../../src/infra.js'
+import { declinesPartiql, probeSupport, skipIfDeclined, SUPPORTED, type ProbeOutcome } from '../../../src/probe.js'
 import { declareTables, hashTableDef, hashNTableDef, compositeTableDef, withBody, cleanupItems } from '../../../src/helpers.js'
 
 declareTables(hashTableDef, hashNTableDef, compositeTableDef)
@@ -37,24 +37,22 @@ const INSERT_PK = 'pq-gr-msg-insert'
 
 describe('PartiQL grammar - exact error messages', { tags: ['partiql', 'data-plane', 'negative-path'] }, () => {
   let supported = true
+  let probe: ProbeOutcome = SUPPORTED
   const S = hashTableDef.name
   const N = hashNTableDef.name
 
   beforeAll(async () => {
-    try {
+    // The same canary the other PartiQL files run: a target signalling the
+    // operation is unimplemented skips rather than failing every case.
+    probe = await probeSupport(async () => {
       await ddb.send(new ExecuteStatementCommand({
         Statement: `SELECT * FROM "${S}" WHERE pk = 'partiql-grammar-canary'`,
       }))
-    } catch (e: unknown) {
-      // The same canary the other PartiQL files run: a target signalling the
-      // operation is unimplemented skips rather than failing every case.
-      if (isUnsupportedFault(e) || (e instanceof Error && e.name === 'UnrecognizedClientException')) {
-        supported = false
-      }
-    }
+    }, { declines: declinesPartiql })
+    supported = probe.kind === 'supported'
   })
 
-  beforeEach(({ skip }) => { if (!supported) skip() })
+  beforeEach((ctx) => skipIfDeclined(ctx, probe))
 
   const insertKeys: { pk: { S: string }, sk: { S: string } }[] = []
 

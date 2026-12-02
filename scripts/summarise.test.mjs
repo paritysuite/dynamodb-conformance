@@ -158,6 +158,31 @@ describe('buildSummary', () => {
     expect(summary.schemaVersion).toBe(SUMMARY_SCHEMA_VERSION)
   })
 
+  it('carries the skips whose probe got a server fault, per region and tier, only on a row that has any', () => {
+    const crashed = suiteDoc('passed')
+    crashed.testResults.push({
+      name: '/repo/tests/tier2/partiql.test.ts',
+      assertionResults: ['p1', 'p2'].map((fullName) => ({
+        title: fullName,
+        fullName,
+        status: 'skipped',
+        meta: { probeServerFault: { message: 'SyntaxError (HTTP 500): Unexpected token' } },
+      })),
+    })
+    const summary = buildSummary([target('alpha', crashed), target('beta', suiteDoc('passed'))], {
+      registry: REGISTRY,
+      health: HEALTHY,
+    })
+    for (const region of ['eu-west-2', 'us-east-1']) {
+      const alpha = summary.targets.alpha.regions[region]
+      expect(alpha).toMatchObject({ skipped: 2, skippedOnFault: 2 })
+      expect(alpha.tiers.tier2).toEqual({ p: 0, f: 0, s: 2, i: 0, sf: 2 })
+      const beta = summary.targets.beta.regions[region]
+      expect('skippedOnFault' in beta).toBe(false)
+      expect('sf' in beta.tiers.tier2).toBe(false)
+    }
+  })
+
   it('carries the ground-truth run date and pins its rate at 100 (self-agreement)', () => {
     const summary = buildSummary(
       [target(GROUND_TRUTH_SLUG, suiteDoc('passed')), target('alpha', suiteDoc('passed'))],

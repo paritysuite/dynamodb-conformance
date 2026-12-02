@@ -598,6 +598,9 @@ export function scoreEmulator(slug, raw, version) {
     failed,
     skipped,
     indeterminate,
+    // How many of the skips came from a capability probe the target crashed
+    // on. Already in `skipped`; shown beside coverage (lib/probe-faults.mjs).
+    skippedOnFault: scored.skippedOnFault ?? 0,
     count,
     implemented,
     unsupported: skipped,

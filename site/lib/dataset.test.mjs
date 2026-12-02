@@ -817,7 +817,7 @@ test("a run that recorded no test reads as a run that got no answer", () => {
     const label = sidecar ? "with a sidecar" : "without one";
     const pt = m.perTarget.dynalite;
     const row = buildLatest(m, site).targets.find((t) => t.slug === "dynalite");
-    assert.deepEqual(row.counts, { passed: 0, failed: 0, skipped: 0, indeterminate: 0, implemented: 0, total: 0 }, label);
+    assert.deepEqual(row.counts, { passed: 0, failed: 0, skipped: 0, indeterminate: 0, skippedOnFault: 0, implemented: 0, total: 0 }, label);
     assert.equal(row.grade.qualifier, "not scored", label);
     assert.deepEqual(row.correctness, { pct: "-", value: null }, label);
     assert.equal(pt.runUnanswered, true, label);

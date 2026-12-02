@@ -386,6 +386,9 @@ export function buildSummary(targets, options) {
         failed: r.failed,
         skipped: r.skipped,
         indeterminate: r.indeterminate,
+        // Skips whose probe got a server fault from the target, already in
+        // `skipped`. Present only on a row that has any.
+        ...(r.skippedOnFault ? { skippedOnFault: r.skippedOnFault } : {}),
         count: r.count,
         tiers: r.summary,
       }

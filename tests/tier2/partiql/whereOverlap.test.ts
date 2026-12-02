@@ -1,6 +1,6 @@
 import { ExecuteStatementCommand, PutItemCommand } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
-import { isUnsupportedFault } from '../../../src/infra.js'
+import { declinesPartiql, probeSupport, skipIfDeclined, SUPPORTED, type ProbeOutcome } from '../../../src/probe.js'
 import { declareTables, compositeTableDef, cleanupItems } from '../../../src/helpers.js'
 
 declareTables(compositeTableDef)
@@ -14,27 +14,25 @@ declareTables(compositeTableDef)
 // tests/tier3/error-messages/partiqlGrammar.test.ts.
 describe('PartiQL - OR branches with a negated sort-key condition', { tags: ['partiql', 'data-plane'] }, () => {
   let supported = true
+  let probe: ProbeOutcome = SUPPORTED
   const T = compositeTableDef.name
   const PK = 'pq-overlap'
   const items = ['1', '2', '3'].map((sk) => ({ pk: { S: PK }, sk: { S: sk } }))
 
   beforeAll(async () => {
-    try {
+    // The same canary the other PartiQL files run: a target signalling the
+    // operation is unimplemented skips rather than failing every case.
+    probe = await probeSupport(async () => {
       await ddb.send(new ExecuteStatementCommand({
         Statement: `SELECT * FROM "${T}" WHERE pk = 'partiql-overlap-canary'`,
       }))
-    } catch (e: unknown) {
-      // The same canary the other PartiQL files run: a target signalling the
-      // operation is unimplemented skips rather than failing every case.
-      if (isUnsupportedFault(e) || (e instanceof Error && e.name === 'UnrecognizedClientException')) {
-        supported = false
-        return
-      }
-    }
+    }, { declines: declinesPartiql })
+    supported = probe.kind === 'supported'
+    if (!supported) return
     for (const item of items) await ddb.send(new PutItemCommand({ TableName: T, Item: item }))
   })
 
-  beforeEach(({ skip }) => { if (!supported) skip() })
+  beforeEach((ctx) => skipIfDeclined(ctx, probe))
 
   afterAll(async () => {
     await cleanupItems(T, items)

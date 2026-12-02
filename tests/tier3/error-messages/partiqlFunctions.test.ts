@@ -7,7 +7,7 @@ import {
   type AttributeValue,
 } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
-import { isUnsupportedFault } from '../../../src/infra.js'
+import { declinesPartiql, probeSupport, skipIfDeclined, SUPPORTED, type ProbeOutcome } from '../../../src/probe.js'
 import { declareTables, hashTableDef, cleanupItems } from '../../../src/helpers.js'
 
 declareTables(hashTableDef)
@@ -23,23 +23,21 @@ declareTables(hashTableDef)
 // statement it sends.
 describe('PartiQL functions - exact error messages', { tags: ['partiql', 'data-plane', 'negative-path'] }, () => {
   let supported = true
+  let probe: ProbeOutcome = SUPPORTED
   const T = hashTableDef.name
   const ITEM = 'pq-fn-msg'
   const NOT_WELL_FORMED = "Statement wasn't well formed, can't be processed: "
 
   beforeAll(async () => {
-    try {
+    // The same canary the other PartiQL files run: a target signalling the
+    // operation is unimplemented skips rather than failing every case.
+    probe = await probeSupport(async () => {
       await ddb.send(new ExecuteStatementCommand({
         Statement: `SELECT * FROM "${T}" WHERE pk = 'partiql-function-messages-canary'`,
       }))
-    } catch (e: unknown) {
-      // The same canary the other PartiQL files run: a target signalling the
-      // operation is unimplemented skips rather than failing every case.
-      if (isUnsupportedFault(e) || (e instanceof Error && e.name === 'UnrecognizedClientException')) {
-        supported = false
-        return
-      }
-    }
+    }, { declines: declinesPartiql })
+    supported = probe.kind === 'supported'
+    if (!supported) return
     await ddb.send(new PutItemCommand({
       TableName: T,
       Item: {
@@ -52,7 +50,7 @@ describe('PartiQL functions - exact error messages', { tags: ['partiql', 'data-p
     }))
   })
 
-  beforeEach(({ skip }) => { if (!supported) skip() })
+  beforeEach((ctx) => skipIfDeclined(ctx, probe))
 
   afterAll(async () => {
     await cleanupItems(T, [{ pk: { S: ITEM } }, { pk: { S: 'pq-fn-msg-insert' } }])

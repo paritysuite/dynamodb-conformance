@@ -100,6 +100,12 @@ export function tierOf(filePath) {
 // Score classified verdicts into per-tier and overall counts. p/f/s/i are
 // pass, fail, skip and indeterminate; `count` is every classified test, so a
 // full-suite run reports its true size whatever mix of verdicts it produced.
+//
+// `skippedOnFault` counts the skips whose capability probe declined because
+// an emulator crashed on it (src/probe.ts). They are already in `skipped` and
+// are scored as skips; the count is there so a reader can tell them from a
+// declared "not implemented". A tier holds `sf` only when it has any, so a
+// run without them produces the same tier counts as before.
 export function scoreVerdicts(verdicts) {
   const summary = {
     tier1: { p: 0, f: 0, s: 0, i: 0 },
@@ -111,6 +117,7 @@ export function scoreVerdicts(verdicts) {
     const tier = summary[tierOf(v.file)]
     if (!tier) continue
     tier[bucket[v.verdict]]++
+    if (v.verdict === 'skip' && v.probeServerFault) tier.sf = (tier.sf ?? 0) + 1
   }
 
   const total = (k) => summary.tier1[k] + summary.tier2[k] + summary.tier3[k]
@@ -118,12 +125,14 @@ export function scoreVerdicts(verdicts) {
   const failed = total('f')
   const skipped = total('s')
   const indeterminate = total('i')
+  const skippedOnFault = (summary.tier1.sf ?? 0) + (summary.tier2.sf ?? 0) + (summary.tier3.sf ?? 0)
   return {
     summary,
     passed,
     failed,
     skipped,
     indeterminate,
+    skippedOnFault,
     count: passed + failed + skipped + indeterminate,
   }
 }

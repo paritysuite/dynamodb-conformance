@@ -7,7 +7,7 @@ import {
 } from '@aws-sdk/client-dynamodb'
 import type { AttributeValue } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
-import { isUnsupportedFault } from '../../../src/infra.js'
+import { declinesPartiql, probeSupport, skipIfDeclined, SUPPORTED, type ProbeOutcome } from '../../../src/probe.js'
 import { declareTables, hashTableDef, cleanupItems } from '../../../src/helpers.js'
 
 declareTables(hashTableDef)
@@ -128,18 +128,16 @@ async function conditionHolds(pk: string, value: AttributeValue, op: '=' | '<>')
 
 describe('ExecuteStatement — comparison on non-scalar types', { tags: ['partiql', 'data-plane'] }, () => {
   let supported = true
+  let probe: ProbeOutcome = SUPPORTED
 
   beforeAll(async () => {
-    try {
+    probe = await probeSupport(async () => {
       await ddb.send(new ExecuteStatementCommand({
         Statement: `SELECT * FROM "${TABLE}" WHERE pk = 'partiql-canary'`,
       }))
-    } catch (e: unknown) {
-      if (isUnsupportedFault(e) || (e instanceof Error && e.name === 'UnrecognizedClientException')) {
-        supported = false
-        return
-      }
-    }
+    }, { declines: declinesPartiql })
+    supported = probe.kind === 'supported'
+    if (!supported) return
 
     // A key per type, so no case's result depends on another's writes.
     for (const c of CASES) {
@@ -149,7 +147,7 @@ describe('ExecuteStatement — comparison on non-scalar types', { tags: ['partiq
     }
   })
 
-  beforeEach(({ skip }) => { if (!supported) skip() })
+  beforeEach((ctx) => skipIfDeclined(ctx, probe))
 
   afterAll(async () => {
     if (keysToClean.length > 0) await cleanupItems(TABLE, keysToClean)

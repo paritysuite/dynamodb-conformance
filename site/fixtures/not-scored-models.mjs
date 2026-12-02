@@ -189,3 +189,37 @@ export const SCENARIOS = [
     builds.forEach((slug) => { target(ts, slug).sidecar = RUN_LEVEL; });
   }),
 ];
+
+/**
+ * A capability probe the target crashed on: every test in one tier 2 file is
+ * skipped and carries the marker the suite's probe wrapper stamps
+ * (`meta.probeServerFault`), as the reporter writes it. Returns how many tests
+ * it marked.
+ */
+export function markProbeServerFault(raw) {
+  const file = raw.testResults.find((tr) => tierOf(tr.name) === "tier2" && (tr.assertionResults ?? []).length >= 2);
+  if (!file) throw new Error("no tier 2 file with two tests to mark");
+  for (const ar of file.assertionResults) {
+    ar.status = "skipped";
+    ar.meta = { probeServerFault: { message: "SyntaxError (HTTP 500): Unexpected token '<', \"<html>\" is not valid JSON" } };
+  }
+  return file.assertionResults.length;
+}
+
+/**
+ * The board with one project's probe crashed on, through the same pipeline as
+ * the scenarios above. `slug` is that project; `clean` is another project
+ * whose run is untouched. Built on first call and kept.
+ */
+let probeFault;
+export function probeFaultModel() {
+  if (probeFault) return probeFault;
+  const [slug, clean] = projects;
+  if (!slug || !clean) throw new Error("the probe-fault model needs two projects in results/");
+  let marked = 0;
+  const { summary, model } = pipelineModel((ts) => {
+    marked = markProbeServerFault(target(ts, slug, "a project").raw);
+  });
+  probeFault = { summary, model, slug, clean, marked };
+  return probeFault;
+}

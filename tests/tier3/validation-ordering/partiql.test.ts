@@ -4,12 +4,12 @@ import {
 } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
 import { absentTableName, withBody } from '../../../src/helpers.js'
-import { isUnsupportedFault } from '../../../src/infra.js'
+import { declinesPartiql, probeSupport, skipIfDeclined, SUPPORTED, type ProbeOutcome } from '../../../src/probe.js'
 
 // Which check answers first when a PartiQL statement has more than one problem.
 // The wording can drift; the ordering should not, so these use `toContain`.
 describe('PartiQL — validation ordering', { tags: ['partiql', 'data-plane', 'negative-path'] }, () => {
-  let supported = true
+  let probe: ProbeOutcome = SUPPORTED
 
   // The same canary the other PartiQL files run, so a target without the
   // operation skips rather than failing every case with an unsupported fault
@@ -19,19 +19,15 @@ describe('PartiQL — validation ordering', { tags: ['partiql', 'data-plane', 'n
   // unsupported fault. UnrecognizedClientException is kept alongside because
   // it is how at least one target declines PartiQL.
   beforeAll(async () => {
-    try {
+    probe = await probeSupport(async () => {
       await ddb.send(new ExecuteStatementCommand({
         Statement: `SELECT pk FROM "${absentTableName('vo_partiql_canary')}" WHERE pk = ?`,
         Parameters: [{ S: 'x' }],
       }))
-    } catch (e: unknown) {
-      if (isUnsupportedFault(e) || (e instanceof Error && e.name === 'UnrecognizedClientException')) {
-        supported = false
-      }
-    }
+    }, { declines: declinesPartiql })
   })
 
-  beforeEach(({ skip }) => { if (!supported) skip() })
+  beforeEach((ctx) => skipIfDeclined(ctx, probe))
 
   // The operand-type check is a property of the statement, so it answers without
   // the table being resolved at all. An engine evaluating it as a comparison

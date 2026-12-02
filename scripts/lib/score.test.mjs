@@ -256,6 +256,27 @@ describe('scoreVerdicts', () => {
     expect(scored.summary.tier1).toEqual({ p: 1, f: 0, s: 0, i: 1 })
     expect(scored).toMatchObject({ passed: 1, failed: 1, skipped: 1, indeterminate: 1, count: 4 })
   })
+  it('counts the skips whose probe got a server fault, per tier and overall, still as skips', () => {
+    const v = (tier, verdict, extra = {}) => ({ file: `/repo/tests/${tier}/x.test.ts`, verdict, ...extra })
+    const crashed = { probeServerFault: { message: 'SyntaxError (HTTP 500)' } }
+    const scored = scoreVerdicts([
+      v('tier1', 'pass'),
+      v('tier2', 'skip', crashed),
+      v('tier2', 'skip', crashed),
+      v('tier2', 'skip'),
+      v('tier3', 'skip', crashed),
+    ])
+    expect(scored.summary.tier1).toEqual({ p: 1, f: 0, s: 0, i: 0 })
+    expect(scored.summary.tier2).toEqual({ p: 0, f: 0, s: 3, i: 0, sf: 2 })
+    expect(scored.summary.tier3).toEqual({ p: 0, f: 0, s: 1, i: 0, sf: 1 })
+    expect(scored).toMatchObject({ passed: 1, skipped: 4, skippedOnFault: 3, count: 5 })
+  })
+
+  it('counts none, and adds no tier key, when no probe crashed', () => {
+    const scored = scoreVerdicts([{ file: '/repo/tests/tier1/x.test.ts', verdict: 'skip' }])
+    expect(scored.summary.tier1).toEqual({ p: 0, f: 0, s: 1, i: 0 })
+    expect(scored.skippedOnFault).toBe(0)
+  })
 })
 
 // Shared split fixtures for the per-region describes below. One admitted
@@ -498,6 +519,49 @@ describe('scoreTarget', () => {
     const doomed = scoreTarget(raw, sidecar, context)
     expect(doomed.headline.rate).toBeNull()
     expect(doomed.regions['eu-west-2'].indeterminate).toBe(5)
+  })
+})
+
+describe('server-fault skips through the pipeline', () => {
+  // From raw Vitest JSON, the shape the reporter writes for a block whose probe
+  // got a server fault twice: every test skipped, each carrying the marker.
+  const marker = { message: 'SyntaxError (HTTP 500): Unexpected token' }
+  const raw = {
+    testResults: [
+      {
+        name: '/repo/tests/tier2/partiql/x.test.ts',
+        assertionResults: [
+          { title: 'a', fullName: 'PartiQL a', status: 'skipped', meta: { probeServerFault: marker } },
+          { title: 'b', fullName: 'PartiQL b', status: 'skipped', meta: { probeServerFault: marker } },
+        ],
+      },
+      {
+        name: '/repo/tests/tier1/y.test.ts',
+        assertionResults: [
+          { title: 'c', fullName: 'core c', status: 'passed', meta: {} },
+          { title: 'd', fullName: 'core d', status: 'skipped', meta: {} },
+        ],
+      },
+    ],
+  }
+
+  it('reaches every region of scoreTarget, counted apart from the ordinary skip', () => {
+    const scored = scoreTarget(raw, null, { registry, observed: REGIONS })
+    for (const region of REGIONS) {
+      const r = scored.regions[region]
+      expect(r).toMatchObject({ passed: 1, skipped: 3, skippedOnFault: 2, count: 4 })
+      expect(r.summary.tier2.sf).toBe(2)
+      expect(r.summary.tier1.sf).toBeUndefined()
+    }
+  })
+
+  it('does not move the figures: a server-fault skip is scored as a skip', () => {
+    const plain = structuredClone(raw)
+    for (const tr of plain.testResults) for (const ar of tr.assertionResults) ar.meta = {}
+    const a = scoreResults(raw)
+    const b = scoreResults(plain)
+    expect(rateOf(a)).toBe(rateOf(b))
+    expect({ ...a, skippedOnFault: 0, summary: null }).toEqual({ ...b, summary: null })
   })
 })
 

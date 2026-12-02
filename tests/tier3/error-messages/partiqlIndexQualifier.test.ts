@@ -4,7 +4,7 @@ import {
   DynamoDBServiceException,
 } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
-import { isUnsupportedFault } from '../../../src/infra.js'
+import { declinesPartiql, probeSupport, skipIfDeclined, SUPPORTED, type ProbeOutcome } from '../../../src/probe.js'
 import {
   declareTables,
   partiqlIndexTableDef,
@@ -38,20 +38,18 @@ async function rejection(Statement: string, extra: Record<string, unknown> = {})
 // before setup tries to create the table.
 describe('PartiQL index qualifier — exact error messages', { tags: ['partiql', 'data-plane', 'gsi', 'lsi', 'negative-path'] }, () => {
   let supported = true
+  let probe: ProbeOutcome = SUPPORTED
 
   beforeAll(async () => {
-    try {
+    probe = await probeSupport(async () => {
       await ddb.send(new ExecuteStatementCommand({
         Statement: `SELECT * FROM "${TABLE}" WHERE pk = 'partiql-canary'`,
       }))
-    } catch (e: unknown) {
-      if (isUnsupportedFault(e) || (e instanceof Error && e.name === 'UnrecognizedClientException')) {
-        supported = false
-      }
-    }
+    }, { declines: declinesPartiql })
+    supported = probe.kind === 'supported'
   })
 
-  beforeEach(({ skip }) => { if (!supported) skip() })
+  beforeEach((ctx) => skipIfDeclined(ctx, probe))
 
   // Note the wording: `Secondary index`, with neither `Global` nor `Local` in
   // front, on both kinds. Query builds its own string for the same condition, so

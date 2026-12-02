@@ -744,6 +744,7 @@ tests/
 
 - `src/client.ts` - DynamoDB and Streams client, configured from the `DYNAMODB_ENDPOINT` env var
 - `src/helpers.ts` - table lifecycle, assertion helpers (`expectDynamoError`, `cleanupItems`, `waitForGsiConsistency`)
+- `src/probe.ts` - capability probes (`probeSupport`, `skipIfDeclined`): every block-level probe goes through it, and `scripts/lib/probe-sites.mjs` names the few that keep a single attempt
 - `src/vector.ts` - vector search feature probes (`skipUnlessSearchVectors`, `skipUnlessVectorIndexes`) and index-aware waiters (`waitForVectorIndexActive`, `waitForVectorSearchable`)
 - `src/setup.ts` - per-file beforeAll that creates the shared tables the running file declared
 - `src/types.ts` - `TestTableDef` and `KeyDef` types
@@ -835,7 +836,11 @@ shared tables in `beforeAll` and never resets the target. And for any operation
 the engine doesn't implement it must return `UnknownOperationException`, a
 message matching `unknown operation` / `not implemented` / `unsupported
 operation` / `is not supported`, or HTTP 501. That's what `isUnsupportedFault`
-in `src/infra.ts` looks for; anything else arrives as an ordinary error and the
+in `src/unsupported.ts` looks for. A capability probe that gets a server fault
+(a 5xx other than 501, or a body the SDK can't parse) on two attempts in a row
+also skips the feature, so a shim that crashes on an operation it lacks has
+that feature skipped rather than failed. Those skips are counted and published
+apart from the declared ones. Anything else arrives as an ordinary error and the
 operation is scored as a failure instead of a skip.
 
 ### Test data

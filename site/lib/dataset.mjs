@@ -92,6 +92,11 @@ const coverageOf = (a, run) => axesFor(a, run).coverage;
 // crosses it. No existing field changes meaning: `failed` stays answered
 // fails and `indeterminate` stays unanswered tests. What moves is figures, as
 // a criteria change always moves them, which is what `gradingVersion` is for.
+//
+// Also additive, so within 4: `skippedOnFault` on every row's `counts`, the
+// skips whose capability probe the target crashed on (described in the
+// index's `counts` block). They are already in `skipped`, so the counts
+// still sum to `total` without it.
 export const DATA_SCHEMA_VERSION = 4;
 
 // Tier metadata, surfaced so a consumer doesn't have to hard-code the names.
@@ -235,7 +240,9 @@ function targetRow(row) {
     // `indeterminate` counts the tests that got no answer, so passed, failed,
     // skipped and indeterminate sum to total on every row. Without it a row
     // that is not scored published counts that fell short of its total.
-    counts: { passed: row.passed, failed: row.failed, skipped: row.skipped, indeterminate: row.indeterminate ?? 0, implemented: row.implemented, total: row.count },
+    // `skippedOnFault` is the part of `skipped` whose capability probe the
+    // target crashed on, so it is not added to the sum.
+    counts: { passed: row.passed, failed: row.failed, skipped: row.skipped, indeterminate: row.indeterminate ?? 0, skippedOnFault: row.skippedOnFault ?? 0, implemented: row.implemented, total: row.count },
     tiers: tierScores(row.tiers),
     region: regionSummary(row),
     movement: row.movement
@@ -434,6 +441,11 @@ export function buildIndex(conformance, site, summary = null) {
         "A third axis, and the one that says what these figures were measured from. The `suite` block names the ref, its commit, the suite version at that ref, the region measured against, and when. `kind` is the field to branch on: `tag` means a released suite with a dated changelog entry behind it, anything else means a board measured from an unreleased commit. The denominator every figure divides by moves when a release moves it, not when the default branch does, so two boards carrying the same `suite.version` are comparable and two carrying different ones are not. Region health is the exception: it is read live rather than at the measured ref, so a board's regional cohorts can be recomputed after its measurement without the measurement changing.",
       gradingVersion:
         "A separate axis, and the exception that matters. The grading criteria carry their own version (`metrics.grade.version`), and a change to the bands changes what a letter means without `schemaVersion` moving - the shape of the field is unaffected, so a schema bump would say nothing to a consumer parsing it. Anything storing or comparing letters over time should watch both numbers; anything reading only divergence and coverage can ignore the second.",
+    },
+    // What the raw counts on each row mean where the name alone does not say.
+    counts: {
+      skippedOnFault:
+        "How many of the row's `skipped` tests were skipped because the target crashed on the capability probe in front of them: against an emulator, a probe that gets a server fault on two attempts reads as \"not implemented\" and skips the feature's tests. They are already counted in `skipped`, so `passed + failed + skipped + indeterminate` still equals `total`, and they are scored as any other skip. Zero on a row without any, and always zero for real DynamoDB.",
     },
     // A consumer reading the endpoints beside the board would otherwise find
     // builds here that the board does not appear to show, and nothing to say why.

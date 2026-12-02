@@ -344,3 +344,58 @@ describe('waitForVectorIndexSearchable', () => {
     expect(err?.reason).toBe('vector-index-timeout')
   })
 })
+
+describe('supportsSearchVectors against an emulator', () => {
+  // The SDK's reading of an HTML 500 page: a SyntaxError carrying the status.
+  function html500(): Error {
+    const e = new SyntaxError(
+      `Unexpected token '<', "<html>"... is not valid JSON\n  Deserialization error: to see the raw response, inspect the hidden field {error}.$response on this object.`,
+    )
+    return Object.assign(e, { $metadata: { httpStatusCode: 500 } })
+  }
+
+  afterEach(() => {
+    vi.doUnmock('./aws-config.js')
+  })
+
+  async function loadAgainstEmulator() {
+    vi.doMock('./aws-config.js', async (original) => ({
+      ...(await original<typeof import('./aws-config.js')>()),
+      isEmulator: true,
+    }))
+    return await loadVector()
+  }
+
+  it('reads a server fault on both attempts as not implemented', async () => {
+    const vector = await loadAgainstEmulator()
+    sendMock.mockRejectedValue(html500())
+    expect(await vector.supportsSearchVectors()).toBe(false)
+    expect(sendMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('reads a server fault then a real rejection as implemented', async () => {
+    const vector = await loadAgainstEmulator()
+    sendMock
+      .mockRejectedValueOnce(html500())
+      .mockRejectedValueOnce(serviceError('ResourceNotFoundException', 'Requested resource not found'))
+    expect(await vector.supportsSearchVectors()).toBe(true)
+  })
+
+  it('leaves the composite vector-index probe on a single attempt: a 500 there reads as implemented', async () => {
+    const vector = await loadAgainstEmulator()
+    sendMock.mockImplementation((cmd) => {
+      if (named(cmd) === 'CreateTableCommand') return Promise.reject(html500())
+      // The probe's cleanup: the table was never created.
+      return Promise.reject(serviceError('ResourceNotFoundException', 'not found'))
+    })
+    expect(await vector.supportsVectorIndexes()).toBe(true)
+    expect(sendMock.mock.calls.filter(([cmd]) => named(cmd) === 'CreateTableCommand')).toHaveLength(1)
+  })
+
+  it('reads the same faults against real AWS as implemented, in one attempt', async () => {
+    const vector = await loadVector()
+    sendMock.mockRejectedValue(html500())
+    expect(await vector.supportsSearchVectors()).toBe(true)
+    expect(sendMock).toHaveBeenCalledTimes(1)
+  })
+})

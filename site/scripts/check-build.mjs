@@ -39,6 +39,8 @@ import { FEATURE_LABELS } from "../lib/capabilities.mjs";
 import { NO_ANSWER_HREF } from "../lib/unanswered.mjs";
 import { failCountProblems, failCountsIn, kindOf, plainText, shortStates, statedIn, statementProblems, tierProblems, unansweredOf } from "../lib/not-scored-check.mjs";
 import unansweredFixture from "../fixtures/board/_data/unanswered.js";
+import probeFaultFixture from "../fixtures/board/_data/probeFault.js";
+import { probeFaultPageProblems } from "../lib/probe-faults.mjs";
 import { figureDashIn } from "../lib/figure-dash.mjs";
 
 const failures = [];
@@ -223,6 +225,35 @@ try {
     `${directoryEntries.length} entr(ies) read; ${licenceEntryGaps.slice(0, 3).join("; ")}`,
   );
   console.log(`        ${licencePages.length} target pages, ${directoryEntries.length} directory entries`);
+
+  // Skips whose capability probe the target crashed on are counted beside
+  // coverage, on the target page against latest.json and on each per-run page
+  // against that run in runs.json, and a row without any shows nothing extra.
+  // The fixture page below holds the nonzero case, since the committed data
+  // may hold none.
+  const runsDoc = JSON.parse(await readFile(join(out, "data", "runs.json"), "utf8"));
+  const probeFaultMismatch = [];
+  let probeFaultPages = 0;
+  for (const t of latestTargets) {
+    const page = docs.find((d) => d.path === `/targets/${t.slug}/index.html`);
+    if (!page || t.baseline) continue;
+    probeFaultPages++;
+    for (const p of probeFaultPageProblems(page.html, t.counts.skippedOnFault)) probeFaultMismatch.push(`${t.slug}: ${p}`);
+  }
+  for (const run of runsDoc.runs) {
+    for (const t of run.targets) {
+      const page = docs.find((d) => d.path === `/targets/${t.slug}/${run.id}/index.html`);
+      if (!page || t.baseline) continue;
+      probeFaultPages++;
+      for (const p of probeFaultPageProblems(page.html, t.counts.skippedOnFault)) probeFaultMismatch.push(`${t.slug} ${run.id}: ${p}`);
+    }
+  }
+  check(
+    probeFaultPages > 0 && probeFaultMismatch.length === 0,
+    "target and run pages count the skips a crashed probe caused as their endpoint does, and show nothing where there are none",
+    `${probeFaultPages} page(s) read; ${probeFaultMismatch.slice(0, 3).join("; ")}`,
+  );
+  console.log(`        ${probeFaultPages} pages`);
 
   // A run that got no answer at all publishes nothing beneath its headline:
   // every operation and feature reads not scored for that reason, with no
@@ -1085,6 +1116,28 @@ try {
         !/data-method-change/.test(refusedHtml),
       "a movement across the criteria version's date says the method changed, and a row without one does not",
       `label "${label}"`,
+    );
+
+    // The nonzero case, built from raw results carrying the probe marker: the
+    // row and the run point each say how many tests were skipped because the
+    // target crashed on its probe, in the endpoint's count, and a row without
+    // any says nothing.
+    const pf = await probeFaultFixture();
+    const pfPage = await readFile(join(fixtureOut, "probe-fault.html"), "utf8");
+    const pfCase = (key) => (pfPage.split(`data-case="${key}">`)[1] ?? "").split("</p>")[0];
+    const pfProblems = [
+      !(pf.marked > 0) && "the fixture marked no test",
+      pf.crashed.endpoint?.counts?.skippedOnFault !== pf.marked && `endpoint counts ${pf.crashed.endpoint?.counts?.skippedOnFault}, fixture marked ${pf.marked}`,
+      pf.clean.endpoint?.counts?.skippedOnFault !== 0 && "the clean row's endpoint counts some",
+      ...probeFaultPageProblems(pfCase("crashed-current"), pf.marked).map((p) => `row: ${p}`),
+      ...probeFaultPageProblems(pfCase("crashed-point"), pf.marked).map((p) => `run point: ${p}`),
+      ...probeFaultPageProblems(pfCase("clean-current"), 0).map((p) => `clean row: ${p}`),
+      ...probeFaultPageProblems(pfCase("clean-point"), 0).map((p) => `clean run point: ${p}`),
+    ].filter(Boolean);
+    check(
+      pfProblems.length === 0,
+      "a run whose probe crashed says how many tests that skipped, beside coverage, and a run without one does not",
+      pfProblems.join("; "),
     );
   } catch (err) {
     // A fixture that cannot be built from the data is a failure of this gate,

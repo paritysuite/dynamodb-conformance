@@ -12,6 +12,7 @@ import { regionalSpread, renderCappedExamples, renderCheapestWithdrawal } from "
 import { carriedEach, countWord } from "./lib/suite-shape.mjs";
 import { GRADING_CRITERIA_EFFECTIVE, GRADING_VERSION, GRADING_VERSION_EFFECTIVE, REGIONAL_CAUSE, TARGETS, capClauseOf, configurationOf, coverageShareSentenceOf, display, distributionOf, fallsShort, licenceOf, gradeForRow, gradeLegendOf, gradeLineOf, gradeOf, gradingCriteriaEffectiveLabel, gradingVersionEffectiveLabel, isNotScored, isSelfMaintained, isVariant, notAttempted, projectOf, regionClauseOf, regionLineOf, regionalClauseForRow, regionalLetterForRow, rowConfigurationOf, scoredOnCorrectness } from "./lib/scoring.mjs";
 import { channelIcon } from "./lib/channel-icons.mjs";
+import { probeFaultClause, probeFaultSkipsOf } from "./lib/probe-faults.mjs";
 import { targetLinks, targetRunHref } from "./lib/links.mjs";
 import { areaFailures, sourceUrl } from "./lib/findings.mjs";
 import { NO_ANSWER_HREF, failCountLine, notScoredKind, notScoredScope, notScoredShort, notScoredStatement, unansweredByArea, unansweredCount } from "./lib/unanswered.mjs";
@@ -129,6 +130,9 @@ export default function (eleventyConfig) {
   eleventyConfig.addFilter("regionLine", (row) => regionLineOf(row));
   eleventyConfig.addFilter("isNotScored", (row) => isNotScored(row));
   eleventyConfig.addFilter("capClause", (row, slug) => capClauseOf(row, slug));
+  // Skips whose capability probe the target crashed on, beside coverage.
+  eleventyConfig.addFilter("probeFaultClause", (row) => probeFaultClause(row));
+  eleventyConfig.addFilter("probeFaultSkips", (row) => probeFaultSkipsOf(row));
   // Where the row's letter does not hold in every region (#271). The letter
   // half and the cause are separate so a template can link the cause to the
   // regional drilldown.
