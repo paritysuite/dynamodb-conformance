@@ -62,6 +62,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -126,6 +127,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.regions.outputs.ref }}
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -217,22 +219,18 @@ jobs:
       RECORD: ${{ github.event.inputs.record != 'false' }}
 
     steps:
-      # registry/regions.json (region health) is committed back, so the
-      # checkout uses the results bot's token. registry/splits.json is never
-      # written by anything here: detection files issues, a human admits rows.
-      - name: Mint a token for the results bot
-        id: app-token
-        uses: actions/create-github-app-token@v3
-        with:
-          client-id: ${{ vars.RESULTS_BOT_CLIENT_ID }}
-          private-key: ${{ secrets.RESULTS_BOT_PRIVATE_KEY }}
-          permission-contents: write
-
+      # registry/regions.json (region health) is committed back, but the
+      # checkout needs no token of its own to read this public repo, and must
+      # not leave one in .git/config: this job runs `npm ci` and the scripts
+      # below, which execute dependency code. The results bot's token is minted
+      # just before the commit step and handed to it alone. registry/splits.json
+      # is never written by anything here: detection files issues, a human
+      # admits rows.
       - uses: actions/checkout@v7
         with:
           ref: main
           fetch-depth: 0
-          token: ${{ steps.app-token.outputs.token }}
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -314,12 +312,11 @@ jobs:
           name: sweep-report
           path: ground-truth/sweep-report.json
 
-      # Install, download and a confirmation tail of up to its 75-minute budget
-      # outlive the results-bot token minted at job start (a GitHub App token
-      # lives ~1h). The health push at the end is re-authed with a
-      # freshly minted token, or it fails with "could not read Username" and
-      # the record is lost.
-      - name: Re-mint the bot token for the health push
+      # Minted here rather than at job start: install, download and a
+      # confirmation tail of up to its 75-minute budget outlive a GitHub App
+      # token (it lives ~1h), and a push with an expired one fails with "could
+      # not read Username" and the record is lost.
+      - name: Mint the bot token for the health push
         id: health-token
         if: always() && env.RECORD == 'true'
         uses: actions/create-github-app-token@v3
@@ -340,8 +337,6 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          # Re-auth with the freshly minted token; checkout's persisted one has expired.
-          git remote set-url origin "https://x-access-token:${BOT_TOKEN}@github.com/${{ github.repository }}.git"
           git add registry/regions.json
 
           # The published board is derived from this record, so it moves with
@@ -398,6 +393,9 @@ jobs:
           fi
 
           git commit -m "$msg"
+          # The checkout did not persist a token, so it is set here, after the
+          # regeneration above, which runs dependency code.
+          git remote set-url origin "https://x-access-token:${BOT_TOKEN}@github.com/${{ github.repository }}.git"
           pushed=0
           for i in 1 2 3; do
             # A conflicted `git pull --rebase` leaves the rebase in progress and
@@ -433,6 +431,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -474,6 +474,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24

@@ -99,6 +99,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          persist-credentials: false
       # Which suite this run measures, decided once and read by every job below.
       # A schedule or a dispatch measures the latest release tag, so the board
       # reports figures a changelog entry describes; a push measures what was
@@ -170,6 +171,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.changes.outputs.ref }}
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -374,6 +376,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.changes.outputs.ref }}
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -459,6 +462,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.changes.outputs.ref }}
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -550,6 +554,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.changes.outputs.ref }}
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -624,19 +629,14 @@ jobs:
     environment: conformance-testing
 
     steps:
-      - name: Mint a token for the capture bot
-        id: app-token
-        uses: actions/create-github-app-token@v3
-        with:
-          client-id: ${{ vars.RESULTS_BOT_CLIENT_ID }}
-          private-key: ${{ secrets.RESULTS_BOT_PRIVATE_KEY }}
-          permission-contents: write
-
+      # No token of its own: the checkout reads a public repo, and must not
+      # leave a credential in .git/config while `npm ci` and the capture run
+      # dependency code. The commit step brings a freshly minted one.
       - uses: actions/checkout@v7
         with:
           ref: main
           fetch-depth: 0
-          token: ${{ steps.app-token.outputs.token }}
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -656,7 +656,19 @@ jobs:
           node scripts/capture-validation-messages.mjs eu-west-2 us-east-1 ap-southeast-2 eu-central-1 \
             > captures/cross-region-latest.json
 
+      # Minted after the capture rather than at job start, so the push does not
+      # depend on a token that has sat through the capture's run time.
+      - name: Mint a token for the capture bot
+        id: push-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RESULTS_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.RESULTS_BOT_PRIVATE_KEY }}
+          permission-contents: write
+
       - name: Commit the capture
+        env:
+          BOT_TOKEN: ${{ steps.push-token.outputs.token }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -665,6 +677,8 @@ jobs:
             echo "Cross-region capture unchanged."
           else
             git commit -m "chore: update cross-region capture"
+            # The checkout did not persist a token, so the push sets its own.
+            git remote set-url origin "https://x-access-token:${BOT_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
             pushed=0
             for i in 1 2 3; do
               if git pull --rebase && git push; then pushed=1; break; fi
@@ -692,6 +706,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.changes.outputs.ref }}
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -743,6 +758,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.changes.outputs.ref }}
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -783,6 +799,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.changes.outputs.ref }}
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -837,6 +854,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.changes.outputs.ref }}
+          persist-credentials: false
 
       - name: Resolve the engine's repository and ref
         id: ref
@@ -1062,6 +1080,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.changes.outputs.ref }}
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -1107,6 +1126,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.changes.outputs.ref }}
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -1152,6 +1172,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.changes.outputs.ref }}
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -1195,6 +1216,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.changes.outputs.ref }}
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -1262,6 +1284,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.changes.outputs.ref }}
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -1460,6 +1483,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.changes.outputs.ref }}
+          persist-credentials: false
 
       - name: Resolve ExtendDB ref (latest release unless overridden)
         id: ref

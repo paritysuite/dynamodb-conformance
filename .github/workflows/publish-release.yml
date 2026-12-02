@@ -51,6 +51,7 @@ jobs:
           # Explicit, so a workflow_dispatch on some other ref still reads the
           # board that is actually published rather than that ref's copy.
           ref: main
+          persist-credentials: false
 
       - uses: actions/setup-node@v7
         with:
