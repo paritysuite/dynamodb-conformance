@@ -8,7 +8,7 @@ import {
   type AttributeValue,
 } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
-import { skipUnlessSupported } from '../../../src/infra.js'
+import { skipUnlessSupported, probeTransactWrite } from '../../../src/infra.js'
 import { absentTableName, withBody } from '../../../src/helpers.js'
 
 // Which error DynamoDB reports when a request carries a value nested past its
@@ -135,7 +135,7 @@ describe('Deep requests — legacy conditions', { tags: ['put-item', 'update-ite
 describe('Deep requests — TransactWriteItems action order', { tags: ['transactions', 'data-plane', 'negative-path'] }, () => {
   // An empty TransactItems is rejected by any target that implements the
   // operation, so this separates "not implemented" from "implemented".
-  skipUnlessSupported(() => ddb.send(new TransactWriteItemsCommand({ TransactItems: [] })))
+  skipUnlessSupported(probeTransactWrite)
 
   // TransactWriteItems checks its actions one at a time, in request order, and
   // reports the first problem it meets: a later action's error never beats an

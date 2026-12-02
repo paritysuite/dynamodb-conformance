@@ -9,6 +9,12 @@ import {
   type ProbeOutcome,
 } from './probe.js'
 import { indeterminateFrom } from './indeterminate.js'
+import {
+  probeTransactGet,
+  probeTransactWrite,
+  transactGetProbeInput,
+  transactWriteProbeInput,
+} from './infra.js'
 
 // The probe wrapper, decided from the error shapes a target actually returns.
 // Every case names `emulator` explicitly: the tooling config sets no endpoint,
@@ -173,6 +179,59 @@ describe("each probe's own decline rule, on emulators and AWS alike", () => {
       const err = serviceError('ValidationException', 400)
       expect(await probeSupport(sequence(err), { emulator, declines: declinesValidation })).toEqual({ kind: 'unsupported' })
       expect(await probeSupport(sequence(err), { emulator })).toEqual(SUPPORTED)
+    }
+  })
+})
+
+describe('the transaction probes', () => {
+  const emulator = true
+  const probes = [
+    ['TransactGetItems', probeTransactGet],
+    ['TransactWriteItems', probeTransactWrite],
+  ] as const
+
+  /** A target whose answer depends only on whether TransactItems is empty. */
+  function target(onEmpty: unknown, onWellFormed: unknown) {
+    return {
+      send: vi.fn(async (command: { input: { TransactItems?: unknown[] } }) => {
+        throw (command.input.TransactItems ?? []).length === 0 ? onEmpty : onWellFormed
+      }),
+    }
+  }
+
+  it('send a well-formed request against a table that does not exist', () => {
+    for (const input of [transactGetProbeInput(), transactWriteProbeInput()]) {
+      expect(input.TransactItems).toHaveLength(1)
+    }
+    expect(transactGetProbeInput().TransactItems?.[0].Get?.TableName).toMatch(/transact_probe_absent$/)
+    // A ConditionCheck writes nothing, whatever the target answers.
+    expect(Object.keys(transactWriteProbeInput().TransactItems?.[0] ?? {})).toEqual(['ConditionCheck'])
+  })
+
+  it('run the block on a target that crashes on an empty list but answers a well-formed one', async () => {
+    for (const [name, probe] of probes) {
+      const fake = target(serviceError('InternalServerError', 500), serviceError('ResourceNotFoundException', 400))
+      expect(await probeSupport(() => probe(fake), { emulator }), name).toEqual(SUPPORTED)
+    }
+  })
+
+  it('read the 4xx answers a supporting target gives as supported', async () => {
+    for (const [name, probe] of probes) {
+      for (const err of [
+        serviceError('ResourceNotFoundException', 400, 'Requested resource not found'),
+        serviceError('ValidationException', 400),
+        serviceError('TransactionCanceledException', 400),
+      ]) {
+        expect(await probeSupport(() => probe(target(err, err)), { emulator }), `${name} ${err.name}`).toEqual(SUPPORTED)
+      }
+    }
+  })
+
+  it('still decline on a target that crashes on every request', async () => {
+    for (const [name, probe] of probes) {
+      const fault = serviceError('InternalServerError', 500)
+      const outcome = await probeSupport(() => probe(target(fault, fault)), { emulator })
+      expect(outcome.kind, name).toBe('server-fault')
     }
   })
 })

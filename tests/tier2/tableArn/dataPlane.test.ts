@@ -15,7 +15,7 @@ import {
 // One line, so the tag guard reads it as an import and not as a statement sent.
 import { BatchExecuteStatementCommand, ExecuteStatementCommand, ExecuteTransactionCommand } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
-import { skipUnlessSupported } from '../../../src/infra.js'
+import { skipUnlessSupported, probeTransactWrite } from '../../../src/infra.js'
 import { declinesPartiql, probeSupport, skipIfDeclined, SUPPORTED, type ProbeOutcome } from '../../../src/probe.js'
 import {
   absentTableName,
@@ -343,7 +343,7 @@ describe('Table ARN as TableName - batch operations', { tags: ['batch', 'data-pl
 })
 
 describe('Table ARN as TableName - transactions', { tags: ['transactions', 'data-plane'] }, () => {
-  skipUnlessSupported(() => ddb.send(new TransactWriteItemsCommand({ TransactItems: [] })))
+  skipUnlessSupported(probeTransactWrite)
 
   afterAll(() => cleanupItems(NAME, keys))
 
@@ -861,7 +861,7 @@ describe('Table ARN as TableName - another account, batch operations', { tags: [
 })
 
 describe('Table ARN as TableName - another account, transactions', { tags: ['transactions', 'data-plane', 'negative-path'] }, () => {
-  skipUnlessSupported(() => ddb.send(new TransactWriteItemsCommand({ TransactItems: [] })))
+  skipUnlessSupported(probeTransactWrite)
 
   afterAll(() => cleanupItems(NAME, keys))
 

@@ -12,7 +12,7 @@ import {
 } from '@aws-sdk/client-dynamodb'
 import type { AttributeValue } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
-import { skipUnlessSupported } from '../../../src/infra.js'
+import { skipUnlessSupported, probeTransactWrite } from '../../../src/infra.js'
 import { declinesPartiql, probeSupport, skipIfDeclined, SUPPORTED, type ProbeOutcome } from '../../../src/probe.js'
 import {
   itemSizeTableDef,
@@ -186,7 +186,7 @@ describe('Item size limit by surface — PartiQL', { tags: ['partiql', 'data-pla
 
 // no negative-path: acceptance-mixed (asserts accepted and rejected cases)
 describe('Item size limit by surface — TransactWriteItems', { tags: ['transactions', 'data-plane'] }, () => {
-  skipUnlessSupported(() => ddb.send(new TransactWriteItemsCommand({ TransactItems: [] })))
+  skipUnlessSupported(probeTransactWrite)
 
   async function transactPut(k: Record<string, AttributeValue>, bytes: number) {
     await ddb.send(new TransactWriteItemsCommand({
@@ -902,7 +902,7 @@ describe('Item size limit by surface — TransactWriteItems sizes an Update stat
   // alone, so the refusal is a plain ValidationException raised before the
   // transaction opens, not the cancellation an Update over the finished-item
   // cap gets. Measured in eu-west-2 and us-west-2 on 2026-11-30.
-  skipUnlessSupported(() => ddb.send(new TransactWriteItemsCommand({ TransactItems: [] })))
+  skipUnlessSupported(probeTransactWrite)
 
   const transactUpdate: Shape['update'] = (table, k, expression, values, names) =>
     ddb.send(new TransactWriteItemsCommand({

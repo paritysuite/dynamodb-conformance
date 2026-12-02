@@ -11,14 +11,9 @@ import {
   declareTables,
   absentTableName
 } from '../../../src/helpers.js'
-import { skipUnlessSupported } from '../../../src/infra.js'
+import { skipUnlessSupported, probeTransactGet } from '../../../src/infra.js'
 
 declareTables(hashTableDef, compositeTableDef)
-
-// An empty TransactItems is rejected by any target that implements the
-// operation, so this separates "not implemented" from "implemented". Each
-// block below probes with it, as the other transactions files do.
-const probeTransactGet = () => ddb.send(new TransactGetItemsCommand({ TransactItems: [] }))
 
 const hashKeys = [
   { pk: { S: 'tg-basic-1' } },

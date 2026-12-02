@@ -8,7 +8,7 @@ import {
   type AttributeValue,
 } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
-import { skipUnlessSupported } from '../../../src/infra.js'
+import { skipUnlessSupported, probeTransactWrite } from '../../../src/infra.js'
 import { declareTables, hashTableDef, cleanupItems, assertDynamoError, expectDynamoError } from '../../../src/helpers.js'
 import { observeSplit } from '../../../src/observation-sink.js'
 
@@ -377,7 +377,7 @@ describe('Nesting depth — BatchWriteItem', { tags: ['batch', 'get-item', 'data
 describe('Nesting depth — TransactWriteItems', { tags: ['transactions', 'put-item', 'get-item', 'data-plane'] }, () => {
   // An empty TransactItems is rejected by any target that implements the
   // operation, so this separates "not implemented" from "implemented".
-  skipUnlessSupported(() => ddb.send(new TransactWriteItemsCommand({ TransactItems: [] })))
+  skipUnlessSupported(probeTransactWrite)
 
   const keys = [
     { pk: { S: 'nest-twi-31' } },

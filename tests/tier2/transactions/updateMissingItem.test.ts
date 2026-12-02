@@ -7,7 +7,7 @@ import {
   type Update,
 } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
-import { skipUnlessSupported } from '../../../src/infra.js'
+import { skipUnlessSupported, probeTransactWrite } from '../../../src/infra.js'
 import { declareTables, hashTableDef, cleanupItems, expectDynamoError } from '../../../src/helpers.js'
 
 declareTables(hashTableDef)
@@ -60,7 +60,7 @@ afterAll(async () => {
 describe('TransactWriteItems — Update on a key that holds no item', { tags: ['transactions', 'data-plane'] }, () => {
   // An empty TransactItems is rejected by any target that implements the
   // operation, so this separates "not implemented" from "implemented".
-  skipUnlessSupported(() => ddb.send(new TransactWriteItemsCommand({ TransactItems: [] })))
+  skipUnlessSupported(probeTransactWrite)
 
   it('commits a REMOVE and creates nothing', async () => {
     const key = fresh('remove')
@@ -185,7 +185,7 @@ describe('TransactWriteItems — Update on a key that holds no item', { tags: ['
 describe('TransactWriteItems — Update with a DELETE operand that is not a set', { tags: ['transactions', 'data-plane', 'negative-path'] }, () => {
   // An empty TransactItems is rejected by any target that implements the
   // operation, so this separates "not implemented" from "implemented".
-  skipUnlessSupported(() => ddb.send(new TransactWriteItemsCommand({ TransactItems: [] })))
+  skipUnlessSupported(probeTransactWrite)
 
   const refusal = (type: string) =>
     `Invalid UpdateExpression: Incorrect operand type for operator or function; operator: DELETE, operand type: ${type}, typeSet: ALLOWED_FOR_DELETE_OPERAND`

@@ -21,7 +21,11 @@ import {
   DescribeTableCommand,
   UpdateContinuousBackupsCommand,
   ResourceNotFoundException,
+  TransactGetItemsCommand,
+  TransactWriteItemsCommand,
   type CreateTableCommandInput,
+  type TransactGetItemsCommandInput,
+  type TransactWriteItemsCommandInput,
 } from '@aws-sdk/client-dynamodb'
 import {
   CreateBucketCommand,
@@ -39,6 +43,8 @@ import {
 } from '@aws-sdk/client-kinesis'
 import { s3, kinesis } from './aws-aux.js'
 import { isEmulator, region } from './aws-config.js'
+import { ddb } from './client.js'
+import { absentTableName } from './helpers.js'
 import { IndeterminateError } from './indeterminate.js'
 import { isUnsupportedFault } from './unsupported.js'
 import { skipUnlessProbe } from './probe.js'
@@ -98,9 +104,11 @@ export async function supportsControlPlaneOp(
  * suites; this exists because the transaction, tag and TTL suites need it
  * across a dozen describe blocks and the hook pair is identical in each. A
  * probe must be side-effect free and must distinguish "unimplemented" from
- * "implemented and rejecting", so prefer a read, or a write the target is
- * bound to reject on its arguments (an empty TransactItems, a well-formed ARN
- * for a resource the target can't own).
+ * "implemented and rejecting", so prefer a read, or a well-formed write the
+ * target is bound to reject (a transaction against a table that does not
+ * exist, a well-formed ARN for a resource the target can't own). A malformed
+ * request is a poor probe: a target that implements the operation but crashes
+ * on the bad input would be read as not implementing it.
  *
  * The PartiQL probes call `probeSupport` themselves with their own decline
  * rule, `declinesPartiql`, because most of them seed data in the same hook.
@@ -117,6 +125,55 @@ export async function supportsControlPlaneOp(
  */
 export function skipUnlessSupported(probe: () => Promise<unknown>): void {
   skipUnlessProbe(probe)
+}
+
+// ── Transaction probes ──────────────────────────────────────────────────────
+//
+// Well-formed requests against a table that does not exist. A target that
+// implements the operation answers with a 4xx (ResourceNotFoundException,
+// ValidationException or TransactionCanceledException, depending on the
+// target), which the probe reads as supported. Nothing is written, because
+// the table is not there. An empty TransactItems would also be rejected, but
+// it is malformed input, and a target that crashes on it would be skipped
+// rather than failed.
+
+const TRANSACT_PROBE_TABLE = 'transact_probe_absent'
+
+/** TransactGetItems input for a capability probe: one Get on a missing table. */
+export function transactGetProbeInput(): TransactGetItemsCommandInput {
+  return {
+    TransactItems: [{ Get: { TableName: absentTableName(TRANSACT_PROBE_TABLE), Key: { pk: { S: 'probe' } } } }],
+  }
+}
+
+/** TransactWriteItems input for a capability probe: one ConditionCheck on a
+ * missing table, which writes nothing whatever the answer. */
+export function transactWriteProbeInput(): TransactWriteItemsCommandInput {
+  return {
+    TransactItems: [
+      {
+        ConditionCheck: {
+          TableName: absentTableName(TRANSACT_PROBE_TABLE),
+          Key: { pk: { S: 'probe' } },
+          ConditionExpression: 'attribute_exists(pk)',
+        },
+      },
+    ],
+  }
+}
+
+interface ProbeClient {
+  send: (command: TransactGetItemsCommand | TransactWriteItemsCommand) => Promise<unknown>
+}
+
+/** Probe TransactGetItems. Pass to skipUnlessSupported or probeSupport. */
+export function probeTransactGet(client: ProbeClient = ddb): Promise<unknown> {
+  return client.send(new TransactGetItemsCommand(transactGetProbeInput()))
+}
+
+/** Probe TransactWriteItems. Pass to skipUnlessSupported or probeSupport. */
+export function probeTransactWrite(client: ProbeClient = ddb): Promise<unknown> {
+  return client.send(new TransactWriteItemsCommand(transactWriteProbeInput()))
 }
 
 // ── S3 (export / import) ────────────────────────────────────────────────────

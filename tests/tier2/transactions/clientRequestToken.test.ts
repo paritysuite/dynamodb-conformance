@@ -6,7 +6,7 @@ import {
   type TransactWriteItemsCommandOutput,
 } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
-import { skipUnlessSupported } from '../../../src/infra.js'
+import { skipUnlessSupported, probeTransactWrite } from '../../../src/infra.js'
 import { compositeIndexedTableDef, cleanupItems, expectDynamoError, declareTables } from '../../../src/helpers.js'
 
 declareTables(compositeIndexedTableDef)
@@ -32,7 +32,7 @@ type Key = Record<string, AttributeValue>
 describe('TransactWriteItems - ClientRequestToken replays on a table with indexes', { tags: ['transactions', 'data-plane', 'gsi', 'lsi'] }, () => {
   // An empty TransactItems is rejected by any target that implements the
   // operation, so this separates "not implemented" from "implemented".
-  skipUnlessSupported(() => ddb.send(new TransactWriteItemsCommand({ TransactItems: [] })))
+  skipUnlessSupported(probeTransactWrite)
 
   const keys: Key[] = []
   let attempt = 0

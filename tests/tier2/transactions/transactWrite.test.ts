@@ -8,7 +8,7 @@ import {
   type TransactWriteItem,
 } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
-import { skipUnlessSupported } from '../../../src/infra.js'
+import { skipUnlessSupported, probeTransactWrite } from '../../../src/infra.js'
 import {
   hashTableDef,
   compositeTableDef,
@@ -72,7 +72,7 @@ afterAll(async () => {
 describe('TransactWriteItems - basic functionality', { tags: ['transactions', 'data-plane'] }, () => {
   // An empty TransactItems is rejected by any target that implements the
   // operation, so this separates "not implemented" from "implemented".
-  skipUnlessSupported(() => ddb.send(new TransactWriteItemsCommand({ TransactItems: [] })))
+  skipUnlessSupported(probeTransactWrite)
 
   it('executes Put + Update + Delete atomically', async () => {
     // Seed items for update and delete
@@ -564,7 +564,7 @@ describe('TransactWriteItems - basic functionality', { tags: ['transactions', 'd
 describe('TransactWriteItems - multiple items', { tags: ['transactions', 'data-plane'] }, () => {
   // An empty TransactItems is rejected by any target that implements the
   // operation, so this separates "not implemented" from "implemented".
-  skipUnlessSupported(() => ddb.send(new TransactWriteItemsCommand({ TransactItems: [] })))
+  skipUnlessSupported(probeTransactWrite)
 
   it('puts multiple items in one transaction', async () => {
     await ddb.send(
@@ -680,7 +680,7 @@ describe('TransactWriteItems - multiple items', { tags: ['transactions', 'data-p
 describe('TransactWriteItems - validation', { tags: ['transactions', 'data-plane'] }, () => {
   // An empty TransactItems is rejected by any target that implements the
   // operation, so this separates "not implemented" from "implemented".
-  skipUnlessSupported(() => ddb.send(new TransactWriteItemsCommand({ TransactItems: [] })))
+  skipUnlessSupported(probeTransactWrite)
 
   it('rejects duplicate target items in same transaction', async () => {
     await expectDynamoError(
@@ -1068,7 +1068,7 @@ describe('TransactWriteItems - validation', { tags: ['transactions', 'data-plane
 describe('TransactWriteItems - ConditionExpression parens', { tags: ['transactions', 'data-plane'] }, () => {
   // An empty TransactItems is rejected by any target that implements the
   // operation, so this separates "not implemented" from "implemented".
-  skipUnlessSupported(() => ddb.send(new TransactWriteItemsCommand({ TransactItems: [] })))
+  skipUnlessSupported(probeTransactWrite)
 
   // Each action type (Put, Update, Delete, ConditionCheck) is exercised
   // through the transactional code path with a parenthesised ConditionExpression.
@@ -1264,7 +1264,7 @@ describe('TransactWriteItems - ConditionExpression parens', { tags: ['transactio
 describe('TransactWriteItems — ConsumedCapacity', { tags: ['transactions', 'data-plane'] }, () => {
   // An empty TransactItems is rejected by any target that implements the
   // operation, so this separates "not implemented" from "implemented".
-  skipUnlessSupported(() => ddb.send(new TransactWriteItemsCommand({ TransactItems: [] })))
+  skipUnlessSupported(probeTransactWrite)
 
   const keys = [{ pk: { S: 'tw-cap-1' } }, { pk: { S: 'tw-cap-2' } }]
 
@@ -1308,7 +1308,7 @@ describe('TransactWriteItems — ConsumedCapacity', { tags: ['transactions', 'da
 describe('TransactWriteItems — ConsumedCapacity: conditional, check, replay, cancel', { tags: ['transactions', 'data-plane'] }, () => {
   // An empty TransactItems is rejected by any target that implements the
   // operation, so this separates "not implemented" from "implemented".
-  skipUnlessSupported(() => ddb.send(new TransactWriteItemsCommand({ TransactItems: [] })))
+  skipUnlessSupported(probeTransactWrite)
 
   const hashKeys = [
     { pk: { S: 'tw-cap-uncond' } },
@@ -1468,7 +1468,7 @@ describe('TransactWriteItems — ConsumedCapacity: conditional, check, replay, c
 describe('TransactWriteItems - ClientRequestToken sent again with a changed request', { tags: ['transactions', 'data-plane'] }, () => {
   // An empty TransactItems is rejected by any target that implements the
   // operation, so this separates "not implemented" from "implemented".
-  skipUnlessSupported(() => ddb.send(new TransactWriteItemsCommand({ TransactItems: [] })))
+  skipUnlessSupported(probeTransactWrite)
 
   const TABLE = hashTableDef.name
   const MISMATCH = /^Specified idempotent token was used with different request parameters within the idempotency window$/

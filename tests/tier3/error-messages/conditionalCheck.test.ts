@@ -8,7 +8,7 @@ import {
   DynamoDBServiceException,
 } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
-import { supportsControlPlaneOp } from '../../../src/infra.js'
+import { supportsControlPlaneOp, probeTransactWrite } from '../../../src/infra.js'
 import {
   hashTableDef,
   cleanupItems,
@@ -135,8 +135,7 @@ describe('Conditional check — exact error messages', { tags: ['put-item', 'upd
   // UpdateItem and DeleteItem as well, and those must still run on a target
   // that lacks transactions.
   it('TransactionCanceledException message format', async ({ skip }) => {
-    if (!(await supportsControlPlaneOp(() =>
-      ddb.send(new TransactWriteItemsCommand({ TransactItems: [] }))))) {
+    if (!(await supportsControlPlaneOp(probeTransactWrite))) {
       return skip()
     }
 

@@ -4,7 +4,7 @@ import {
   TransactionCanceledException,
 } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
-import { skipUnlessSupported } from '../../../src/infra.js'
+import { skipUnlessSupported, probeTransactWrite } from '../../../src/infra.js'
 import {
   compositeIndexedTableDef,
   gsiBTableDef,
@@ -35,7 +35,7 @@ afterAll(async () => {
 describe('TransactWriteItems — index key error messages', { tags: ['transactions', 'data-plane', 'negative-path', 'gsi', 'lsi'] }, () => {
   // An empty TransactItems is rejected by any target that implements the
   // operation, so this separates "not implemented" from "implemented".
-  skipUnlessSupported(() => ddb.send(new TransactWriteItemsCommand({ TransactItems: [] })))
+  skipUnlessSupported(probeTransactWrite)
 
   // Invalid index key value inside a transact Put/Update. The error shape splits
   // by fault, captured from real AWS eu-west-2:

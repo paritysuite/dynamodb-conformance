@@ -12,7 +12,7 @@ import {
   type AttributeValue,
 } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
-import { skipUnlessSupported } from '../../../src/infra.js'
+import { skipUnlessSupported, probeTransactWrite } from '../../../src/infra.js'
 import { cleanupItems, declareTables, hashTableDef } from '../../../src/helpers.js'
 import { recordObserved } from '../../../src/observation-sink.js'
 
@@ -207,7 +207,7 @@ function recordOlderLayer(task: Parameters<typeof recordObserved>[0], got: strin
 }
 
 describe('Number values — transactions by region', { tags: ['transactions', 'data-plane', 'negative-path'] }, () => {
-  skipUnlessSupported(() => ddb.send(new TransactWriteItemsCommand({ TransactItems: [] })))
+  skipUnlessSupported(probeTransactWrite)
 
   // eu-west-2 runs the current layer here. On their latest answers, by
   // 2026-11-14, so did every other region but me-central-1, which ran the older
@@ -372,7 +372,7 @@ describe('Duplicate set members — messages by operation', { tags: ['put-item',
 })
 
 describe('Duplicate set members — transactions by region', { tags: ['transactions', 'data-plane', 'negative-path'] }, () => {
-  skipUnlessSupported(() => ddb.send(new TransactWriteItemsCommand({ TransactItems: [] })))
+  skipUnlessSupported(probeTransactWrite)
 
   // The transaction operations check every action's sets before running any
   // of them, so a duplicate is a top-level ValidationException, never a
