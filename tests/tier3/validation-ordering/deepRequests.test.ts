@@ -133,8 +133,7 @@ describe('Deep requests — legacy conditions', { tags: ['put-item', 'update-ite
 })
 
 describe('Deep requests — TransactWriteItems action order', { tags: ['transactions', 'data-plane', 'negative-path'] }, () => {
-  // An empty TransactItems is rejected by any target that implements the
-  // operation, so this separates "not implemented" from "implemented".
+  // Probe: a well-formed request on an absent table (transact*ProbeInput, src/infra.ts).
   skipUnlessSupported(probeTransactWrite)
 
   // TransactWriteItems checks its actions one at a time, in request order, and

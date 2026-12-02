@@ -40,8 +40,7 @@ function entryFor(entries: ConsumedCapacity[] | undefined, table: string): Consu
 // Every case starts from keys nothing has written to, because an earlier image
 // would be billed too.
 describe('TransactWriteItems - ConsumedCapacity arithmetic', { tags: ['transactions', 'data-plane'] }, () => {
-  // An empty TransactItems is rejected by any target that implements the
-  // operation, so this separates "not implemented" from "implemented".
+  // Probe: a well-formed request on an absent table (transact*ProbeInput, src/infra.ts).
   skipUnlessSupported(probeTransactWrite)
 
   const hashKeys: Record<string, AttributeValue>[] = []

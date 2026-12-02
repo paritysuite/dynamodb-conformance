@@ -31,8 +31,7 @@ afterAll(async () => {
 })
 
 describe('TransactWriteItems — index key validation', { tags: ['transactions', 'data-plane', 'negative-path', 'gsi', 'lsi'] }, () => {
-  // An empty TransactItems is rejected by any target that implements the
-  // operation, so this separates "not implemented" from "implemented".
+  // Probe: a well-formed request on an absent table (transact*ProbeInput, src/infra.ts).
   skipUnlessSupported(probeTransactWrite)
 
   // An item carrying a malformed secondary-index key value is rejected, but the

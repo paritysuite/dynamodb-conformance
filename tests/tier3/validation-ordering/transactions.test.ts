@@ -56,8 +56,7 @@ async function refusal(send: () => Promise<unknown>): Promise<string> {
 }
 
 describe('TransactWriteItems — validation ordering', { tags: ['transactions', 'data-plane', 'negative-path'] }, () => {
-  // An empty TransactItems is rejected by any target that implements the
-  // operation, so this separates "not implemented" from "implemented".
+  // Probe: a well-formed request on an absent table (transact*ProbeInput, src/infra.ts).
   skipUnlessSupported(probeTransactWrite)
 
   it('refuses an unknown ReturnConsumedCapacity and writes nothing', async () => {

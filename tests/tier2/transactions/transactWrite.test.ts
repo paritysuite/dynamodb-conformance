@@ -70,8 +70,7 @@ afterAll(async () => {
 })
 
 describe('TransactWriteItems - basic functionality', { tags: ['transactions', 'data-plane'] }, () => {
-  // An empty TransactItems is rejected by any target that implements the
-  // operation, so this separates "not implemented" from "implemented".
+  // Probe: a well-formed request on an absent table (transact*ProbeInput, src/infra.ts).
   skipUnlessSupported(probeTransactWrite)
 
   it('executes Put + Update + Delete atomically', async () => {
@@ -562,8 +561,7 @@ describe('TransactWriteItems - basic functionality', { tags: ['transactions', 'd
 })
 
 describe('TransactWriteItems - multiple items', { tags: ['transactions', 'data-plane'] }, () => {
-  // An empty TransactItems is rejected by any target that implements the
-  // operation, so this separates "not implemented" from "implemented".
+  // Probe: a well-formed request on an absent table (transact*ProbeInput, src/infra.ts).
   skipUnlessSupported(probeTransactWrite)
 
   it('puts multiple items in one transaction', async () => {
@@ -678,8 +676,7 @@ describe('TransactWriteItems - multiple items', { tags: ['transactions', 'data-p
 
 // no negative-path: acceptance-mixed (asserts accepted and rejected cases)
 describe('TransactWriteItems - validation', { tags: ['transactions', 'data-plane'] }, () => {
-  // An empty TransactItems is rejected by any target that implements the
-  // operation, so this separates "not implemented" from "implemented".
+  // Probe: a well-formed request on an absent table (transact*ProbeInput, src/infra.ts).
   skipUnlessSupported(probeTransactWrite)
 
   it('rejects duplicate target items in same transaction', async () => {
@@ -1066,8 +1063,7 @@ describe('TransactWriteItems - validation', { tags: ['transactions', 'data-plane
 })
 
 describe('TransactWriteItems - ConditionExpression parens', { tags: ['transactions', 'data-plane'] }, () => {
-  // An empty TransactItems is rejected by any target that implements the
-  // operation, so this separates "not implemented" from "implemented".
+  // Probe: a well-formed request on an absent table (transact*ProbeInput, src/infra.ts).
   skipUnlessSupported(probeTransactWrite)
 
   // Each action type (Put, Update, Delete, ConditionCheck) is exercised
@@ -1262,8 +1258,7 @@ describe('TransactWriteItems - ConditionExpression parens', { tags: ['transactio
 })
 
 describe('TransactWriteItems — ConsumedCapacity', { tags: ['transactions', 'data-plane'] }, () => {
-  // An empty TransactItems is rejected by any target that implements the
-  // operation, so this separates "not implemented" from "implemented".
+  // Probe: a well-formed request on an absent table (transact*ProbeInput, src/infra.ts).
   skipUnlessSupported(probeTransactWrite)
 
   const keys = [{ pk: { S: 'tw-cap-1' } }, { pk: { S: 'tw-cap-2' } }]
@@ -1306,8 +1301,7 @@ describe('TransactWriteItems — ConsumedCapacity', { tags: ['transactions', 'da
 // write, a standalone ConditionCheck, an idempotent replay, and a cancelled
 // transaction. All values characterised against real DynamoDB (eu-west-2). See #27.
 describe('TransactWriteItems — ConsumedCapacity: conditional, check, replay, cancel', { tags: ['transactions', 'data-plane'] }, () => {
-  // An empty TransactItems is rejected by any target that implements the
-  // operation, so this separates "not implemented" from "implemented".
+  // Probe: a well-formed request on an absent table (transact*ProbeInput, src/infra.ts).
   skipUnlessSupported(probeTransactWrite)
 
   const hashKeys = [
@@ -1466,8 +1460,7 @@ describe('TransactWriteItems — ConsumedCapacity: conditional, check, replay, c
 //
 // Captured in eu-west-2 and us-west-2, 2026-11-30.
 describe('TransactWriteItems - ClientRequestToken sent again with a changed request', { tags: ['transactions', 'data-plane'] }, () => {
-  // An empty TransactItems is rejected by any target that implements the
-  // operation, so this separates "not implemented" from "implemented".
+  // Probe: a well-formed request on an absent table (transact*ProbeInput, src/infra.ts).
   skipUnlessSupported(probeTransactWrite)
 
   const TABLE = hashTableDef.name

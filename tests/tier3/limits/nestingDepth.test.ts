@@ -375,8 +375,7 @@ describe('Nesting depth — BatchWriteItem', { tags: ['batch', 'get-item', 'data
 
 // no negative-path: acceptance-mixed (asserts accepted and rejected cases)
 describe('Nesting depth — TransactWriteItems', { tags: ['transactions', 'put-item', 'get-item', 'data-plane'] }, () => {
-  // An empty TransactItems is rejected by any target that implements the
-  // operation, so this separates "not implemented" from "implemented".
+  // Probe: a well-formed request on an absent table (transact*ProbeInput, src/infra.ts).
   skipUnlessSupported(probeTransactWrite)
 
   const keys = [

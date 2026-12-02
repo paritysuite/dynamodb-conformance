@@ -45,8 +45,7 @@ function cancellationCodes(outcome: RaceOutcome<unknown>): string[] {
 }
 
 describe('Transactions - racing other requests on the same items', { tags: ['transactions', 'data-plane'] }, () => {
-  // An empty TransactItems is rejected by any target that implements the
-  // operation, so this separates "not implemented" from "implemented".
+  // Probe: a well-formed request on an absent table (transact*ProbeInput, src/infra.ts).
   skipUnlessSupported(probeTransactWrite)
 
   const ROUNDS = 3

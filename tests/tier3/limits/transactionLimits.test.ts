@@ -29,8 +29,7 @@ afterAll(async () => {
 
 // no negative-path: acceptance-mixed (asserts accepted and rejected cases)
 describe('TransactWriteItems limits', { tags: ['transactions', 'data-plane'] }, () => {
-  // An empty TransactItems is rejected by any target that implements the
-  // operation, so this separates "not implemented" from "implemented".
+  // Probe: a well-formed request on an absent table (transact*ProbeInput, src/infra.ts).
   skipUnlessSupported(probeTransactWrite)
 
   it('TransactWriteItems with exactly 100 Put actions succeeds', async () => {
@@ -107,7 +106,7 @@ describe('TransactWriteItems limits', { tags: ['transactions', 'data-plane'] }, 
 
 // no negative-path: acceptance-mixed (asserts accepted and rejected cases)
 describe('TransactGetItems limits', { tags: ['transactions', 'data-plane'] }, () => {
-  // As above: an empty TransactItems is a rejection on an implementing target.
+  // Probe: a well-formed request on an absent table (transact*ProbeInput, src/infra.ts).
   skipUnlessSupported(probeTransactGet)
 
   // Seed 101 items for TransactGetItems tests
