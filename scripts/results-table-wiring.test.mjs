@@ -65,26 +65,27 @@ describe('the results table is not published past failing tooling tests', () => 
     expect(push.env?.BOT_TOKEN).toBe('${{ steps.app-token.outputs.token }}')
   })
 
-  it('refuses a board when main changed outside its own paths after the tests ran', () => {
-    // The tests ran on the board as built on BASE. A rebase onto a main that
-    // has since changed other files gives a tree they never saw, so the push
-    // stops and asks for a fresh dispatch. A change inside results/ or
-    // README.md still rebases.
+  it('refuses a board when main moved at all after the tests ran', () => {
+    // The tests ran on the board as built on BASE. Any commit on main since,
+    // README.md and results/ included, would combine with the board into a
+    // tree they never saw, so the push stops and asks for a fresh dispatch
+    // rather than rebasing.
     const push = publish.steps.find(runs('git push'))
     const body = push.run.replace(/^\s*#.*$/gm, '')
-    const pull = body.indexOf('if git pull --rebase; then')
-    const diff = body.indexOf(
-      `moved=$(git diff --name-only "$BASE" origin/main -- . ':!results/' ':!README.md')`,
-    )
-    const refusal = body.indexOf('if [ -n "$moved" ]; then', diff)
+    expect(body).not.toContain('git pull')
+    expect(body).not.toContain('rebase')
+    const fetch = body.indexOf('git fetch origin main')
+    const refusal = body.indexOf('if [ "$(git rev-parse origin/main)" != "$BASE" ]; then', fetch)
     const pushAt = body.indexOf('if git push; then pushed=1; break; fi')
-    expect(pull, 'the pull is no longer its own check').toBeGreaterThan(-1)
-    expect(diff).toBeGreaterThan(pull)
-    expect(refusal).toBeGreaterThan(diff)
+    expect(fetch, 'main is no longer fetched before the push').toBeGreaterThan(-1)
+    expect(refusal).toBeGreaterThan(fetch)
     expect(pushAt).toBeGreaterThan(refusal)
     const branch = body.slice(refusal, pushAt)
     expect(branch).toMatch(/echo "::error title=Results table::[^"]*Dispatch Update Results Table again/)
     expect(branch).toMatch(/exit 1\s*fi\s*$/)
+    // The loop is the only place the push happens, and it sits after the
+    // check on every attempt.
+    expect(body.indexOf('for i in 1 2 3; do')).toBeLessThan(fetch)
   })
 
   it('runs them whenever the board is published', () => {
