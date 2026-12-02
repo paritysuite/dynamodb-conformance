@@ -251,9 +251,12 @@ test("index documents the tier and capability vocabularies and the endpoints", (
 // 3 is the tier conversion plus the `total` -> `correctness` rename. Both
 // change what a field means rather than adding one, so a consumer pinned to 2
 // has to be told rather than left to read an inverted figure. 4 adds the
-// letter grade and its criteria, additively.
-test("schema version 4 reflects the grade addition", () => {
-  assert.equal(DATA_SCHEMA_VERSION, 4);
+// letter grade and its criteria, additively. 5 is grading criteria version
+// 2, which changes what divergence, coverage, `implemented`, correctness and
+// a region's `rate` mean on an emulator row by counting a test that got no
+// answer as a fail.
+test("schema version 5 reflects the change of meaning under grading criteria version 2", () => {
+  assert.equal(DATA_SCHEMA_VERSION, 5);
 });
 
 // The grade travels with the two values it reads, and the criteria travel in

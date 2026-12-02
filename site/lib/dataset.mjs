@@ -86,18 +86,22 @@ const coverageOf = (a, run) => axesFor(a, run).coverage;
 // scored as on any other, the `unscored` and `scored` movement states, and
 // the `unanswered` area and capability state.
 //
-// Also within 4, under grading criteria version 2: `metrics.grade.unanswered`
-// states the rule for a test that got no answer, `metrics.grade.versionEffective`
-// dates the version, and `movement.methodChange` marks the first movement that
-// crosses it. No existing field changes meaning: `failed` stays answered
-// fails and `indeterminate` stays unanswered tests. What moves is figures, as
-// a criteria change always moves them, which is what `gradingVersion` is for.
-//
-// Also additive, so within 4: `skippedOnFault` on every row's `counts`, the
-// skips whose capability probe the target crashed on (described in the
-// index's `counts` block). They are already in `skipped`, so the counts
-// still sum to `total` without it.
-export const DATA_SCHEMA_VERSION = 4;
+// 5 comes with grading criteria version 2, under which a test that got no
+// answer on an emulator counts as a fail. That changes what fields a schema 4
+// consumer already reads mean on an emulator row: divergence is
+// (failed + indeterminate) / total where it was failed / total, coverage and
+// `counts.implemented` count the unanswered tests as implemented, and
+// `correctness` and each region's `rate` count them as fails in their
+// denominator. A row with some tests unanswered, which published null figures
+// and no letter, now publishes numbers. Real DynamoDB's figures are
+// unchanged, and `failed` and `indeterminate` still count what they counted.
+// Additive alongside it: `metrics.grade.unanswered` states the rule,
+// `metrics.grade.versionEffective` dates it, `movement.methodChange` marks the
+// first movement that crosses that date, and `skippedOnFault` on every row's
+// `counts` is the part of `skipped` whose capability probe the target crashed
+// on (described in the index's `counts` block), so the counts still sum to
+// `total` without it.
+export const DATA_SCHEMA_VERSION = 5;
 
 // Tier metadata, surfaced so a consumer doesn't have to hard-code the names.
 export const TIERS = [
@@ -422,7 +426,7 @@ export function buildIndex(conformance, site, summary = null) {
     ...envelope(conformance, site, summary),
     name: "DynamoDB emulator conformance results",
     description:
-      "Divergence and coverage for DynamoDB-compatible emulators, overall and per tier, measured against live AWS DynamoDB and recorded run over run. Divergence is failed / total and coverage is implemented / total, reported apart and never summed. Identical schema for every target, including the live-AWS baseline. Use these endpoints instead of scraping the pages.",
+      "Divergence and coverage for DynamoDB-compatible emulators, overall and per tier, measured against live AWS DynamoDB and recorded run over run. Divergence is the share of the suite a target answers wrongly or not at all, and coverage is implemented / total, reported apart and never summed. Identical schema for every target, including the live-AWS baseline. Use these endpoints instead of scraping the pages.",
     documentation: site.url + "/for-agents",
     latestRun: latest?.id ?? null,
     runCount: runs.length,
@@ -440,7 +444,7 @@ export function buildIndex(conformance, site, summary = null) {
       suite:
         "A third axis, and the one that says what these figures were measured from. The `suite` block names the ref, its commit, the suite version at that ref, the region measured against, and when. `kind` is the field to branch on: `tag` means a released suite with a dated changelog entry behind it, anything else means a board measured from an unreleased commit. The denominator every figure divides by moves when a release moves it, not when the default branch does, so two boards carrying the same `suite.version` are comparable and two carrying different ones are not. Region health is the exception: it is read live rather than at the measured ref, so a board's regional cohorts can be recomputed after its measurement without the measurement changing.",
       gradingVersion:
-        "A separate axis, and the exception that matters. The grading criteria carry their own version (`metrics.grade.gradingVersion`), and a change to the criteria changes what a letter means without `schemaVersion` moving - the shape of the field is unaffected, so a schema bump would say nothing to a consumer parsing it. Anything storing or comparing letters over time should watch both numbers; anything reading only divergence and coverage can ignore the second.",
+        "A separate axis, and the exception that matters. The grading criteria carry their own version (`metrics.grade.gradingVersion`), and a change to the criteria changes what a letter means without the letter's shape changing, so a schema bump alone would say nothing to a consumer parsing it. A criteria change moves `schemaVersion` only when it also changes what a published figure means, as version 2 did: schema 5 is the change it made to divergence, coverage and correctness. Anything storing or comparing letters over time should watch both numbers; anything reading only divergence and coverage can watch `schemaVersion` alone.",
     },
     // What the raw counts on each row mean where the name alone does not say.
     counts: {

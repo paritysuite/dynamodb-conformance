@@ -8,6 +8,30 @@ section its date and version, so several branches can write ahead of one.
 
 ## Unreleased
 
+**Read this first if you consume the JSON.** The data endpoints go from schema 4
+to schema 5, because grading criteria version 2 changes what fields you already
+read mean on an emulator row. A test that got no answer (`indeterminate`) now
+counts as a fail:
+
+- `divergence` is `(failed + indeterminate) / total`, where it was
+  `failed / total`.
+- `coverage` is `(passed + failed + indeterminate) / total`, where it was
+  `(passed + failed) / total`, and `counts.implemented` counts the unanswered
+  tests the same way.
+- `correctness`, and each region's `rate` on the latest endpoint, is
+  `passed / (passed + failed + indeterminate)`, where the denominator left the
+  unanswered tests out.
+- A row with some tests unanswered used to publish null figures and no letter.
+  It now publishes numbers and a grade. Only a run that got no answer at all
+  still publishes nulls.
+
+Real DynamoDB's figures, overall and in each region, are unchanged: a test it
+gives no answer to still counts neither for nor against it. `failed` and
+`indeterminate` count what they counted. A consumer on schema 4 should
+recompute anything it derived from these fields with the formulas above, which
+`metrics.grade.unanswered` also carries, and stop reading a null figure as a
+sign that some tests got no answer.
+
 The suite now races requests against each other. Until now every write test
 sent one request at a time, so a target that lost an update or let two
 conditional writes through the same guard could still pass. 23 new tests send up
@@ -389,10 +413,11 @@ probe before their tests, as the other files do. Phoenix-Adapters' stored run
 was measured before this change, so all 603 of its tests that got no answer
 count as fails until it is next measured.
 
-No field in the data endpoints changes meaning: `failed` is still wrong answers
-and `indeterminate` the tests that got no answer. `correctness` and each
-region's `rate` are published again for graded rows, a test with no answer
-counting as a fail. `metrics.grade` gains `unanswered`, the rule with its
+The data endpoints go to schema 5 for this change, as the note at the top of
+this section explains. `failed` is still wrong answers and `indeterminate` the
+tests that got no answer. `correctness` and each region's `rate` are published
+again for graded rows, a test with no answer counting as a fail.
+`metrics.grade` gains `unanswered`, the rule with its
 formulas, and `versionEffective`, the date version 2 took effect, and
 `movement.methodChange` marks the first movement across that date. Each row's
 counts gain `skippedOnFault`, described in the `counts` block of
