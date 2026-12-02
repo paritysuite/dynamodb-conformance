@@ -135,3 +135,28 @@ test("findingsOf and unansweredOf split a results file by verdict, not by status
   const u = unansweredOf(raw);
   assert.deepEqual(u.map((f) => [f.fullName, f.reason]), [["no answer", "transport"]]);
 });
+
+test("a test that got no answer on its re-run too says so, and one that never was re-run does not", () => {
+  const ar = (title, meta) => ({ title, fullName: title, status: "failed", failureMessages: [], meta });
+  const raw = {
+    testResults: [
+      {
+        name: "/ci/tests/tier1/putItem/basic.test.ts",
+        assertionResults: [
+          ar("twice", { indeterminate: { reason: "throttle-exhausted", at: "test" }, rerun: { firstReason: "transport" } }),
+          ar("once", { indeterminate: { reason: "transport", at: "test" } }),
+        ],
+      },
+    ],
+  };
+  const u = unansweredOf(raw);
+  assert.deepEqual(u.map((f) => [f.fullName, f.reason, f.noAnswerTwice]), [
+    ["twice", "throttle-exhausted", true],
+    ["once", "transport", undefined],
+  ]);
+  const listed = unansweredByArea(u)[0].tests;
+  assert.deepEqual(listed.map((t) => [t.fullName, t.reasonWords, t.attemptWords]), [
+    ["twice", "throttling that outlasted the retries", "no answer on both attempts"],
+    ["once", "a transport failure or 5xx", null],
+  ]);
+});

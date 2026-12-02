@@ -120,7 +120,10 @@ function recordsOf(raw, meta, verdictKept) {
       const fullName = ar.fullName || ar.title || "(unnamed test)";
       const key = normaliseName(fullName);
       const reason = verdictKept === "indeterminate" ? (verdict.reason?.reason ?? null) : undefined;
-      rows.push({ fullName, key, file, area, tags: ar.tags ?? [], messages: (ar.failureMessages ?? []).join("\n"), reason });
+      // Re-run on an emulator and still no answer: the classifier lifts the
+      // first attempt's reason onto the verdict (scripts/lib/classify.mjs).
+      const twice = verdictKept === "indeterminate" && Boolean(verdict.rerun);
+      rows.push({ fullName, key, file, area, tags: ar.tags ?? [], messages: (ar.failureMessages ?? []).join("\n"), reason, twice });
     }
   }
 
@@ -144,6 +147,7 @@ function recordsOf(raw, meta, verdictKept) {
       version: meta.version ?? null,
       sha: meta.sha ?? null,
       ...(r.reason !== undefined ? { reason: r.reason } : {}),
+      ...(r.twice ? { noAnswerTwice: true } : {}),
     };
   });
 

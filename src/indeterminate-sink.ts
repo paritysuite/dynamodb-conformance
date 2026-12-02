@@ -34,6 +34,14 @@ import { indeterminateFrom, type IndeterminateReason } from './indeterminate.js'
 declare module 'vitest' {
   interface TaskMeta {
     indeterminate?: { reason: IndeterminateReason; at: 'test' }
+    /**
+     * Set on a describe, as `{ meta: { sequential: true } }`, whose tests
+     * depend on state the earlier ones leave. Vitest copies it onto every
+     * test in the describe, so the emulator re-run of unanswered tests
+     * (scripts/rerun-unanswered.mjs) re-runs the whole describe around a test
+     * that got no answer rather than that test alone.
+     */
+    sequential?: boolean
   }
 }
 

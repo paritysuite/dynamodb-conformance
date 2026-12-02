@@ -17,6 +17,9 @@ export { reasonWords };
 // The methodology section that states the rule, linked from every statement.
 export const NO_ANSWER_HREF = "/methodology#when-a-test-gets-no-answer";
 
+// Said of a test that got no answer on the run and again on its re-run.
+export const BOTH_ATTEMPTS = "no answer on both attempts";
+
 const plural = (n, one, many) => (n === 1 ? one : many);
 const tests = (n) => plural(n, "test", "tests");
 
@@ -96,13 +99,14 @@ export function failCountLine(row) {
 }
 
 // The unanswered tests grouped by operation, as the findings are, most first,
-// each test carrying its reason in words.
+// each test carrying its reason in words, and saying so when the emulator
+// re-run tried it again and got no answer then either.
 export function unansweredByArea(records) {
   const by = new Map();
   for (const r of records ?? []) {
     const key = r.areaKey ?? `${r.tier}/${r.group}`;
     if (!by.has(key)) by.set(key, { key, tier: r.tier, group: r.group, tests: [] });
-    by.get(key).tests.push({ ...r, reasonWords: reasonWords(r.reason) });
+    by.get(key).tests.push({ ...r, reasonWords: reasonWords(r.reason), attemptWords: r.noAnswerTwice ? BOTH_ATTEMPTS : null });
   }
   return [...by.values()].sort((a, b) => b.tests.length - a.tests.length || a.key.localeCompare(b.key));
 }

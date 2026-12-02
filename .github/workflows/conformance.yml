@@ -689,6 +689,11 @@ jobs:
           - 8000:8000
 
     steps:
+      # The re-run of unanswered tests below reads this, to be sure the results
+      # file it touches was written by this job and not committed by an earlier run.
+      - name: Note when this job started
+        run: echo "CONFORMANCE_JOB_STARTED_AT=$(( $(date +%s) * 1000 ))" >>"$GITHUB_ENV"
+
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.changes.outputs.ref }}
@@ -708,6 +713,17 @@ jobs:
           AWS_SECRET_ACCESS_KEY: fakeSecretAccessKey
           AWS_REGION: us-east-1
         run: npm test
+
+      - name: Re-run the tests that got no answer
+        continue-on-error: true
+        timeout-minutes: 25
+        env:
+          CONFORMANCE_TARGET: dynamodb-local
+          DYNAMODB_ENDPOINT: http://localhost:8000
+          AWS_ACCESS_KEY_ID: fakeAccessKeyId
+          AWS_SECRET_ACCESS_KEY: fakeSecretAccessKey
+          AWS_REGION: us-east-1
+        run: node scripts/rerun-unanswered.mjs
 
       - name: Record target version
         continue-on-error: true
@@ -740,6 +756,11 @@ jobs:
           LOCALSTACK_AUTH_TOKEN: ${{ secrets.LOCALSTACK_AUTH_TOKEN }}
 
     steps:
+      # The re-run of unanswered tests below reads this, to be sure the results
+      # file it touches was written by this job and not committed by an earlier run.
+      - name: Note when this job started
+        run: echo "CONFORMANCE_JOB_STARTED_AT=$(( $(date +%s) * 1000 ))" >>"$GITHUB_ENV"
+
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.changes.outputs.ref }}
@@ -759,6 +780,17 @@ jobs:
           AWS_SECRET_ACCESS_KEY: fakeSecretAccessKey
           AWS_REGION: us-east-1
         run: npm test
+
+      - name: Re-run the tests that got no answer
+        continue-on-error: true
+        timeout-minutes: 25
+        env:
+          CONFORMANCE_TARGET: localstack
+          DYNAMODB_ENDPOINT: http://localhost:4566
+          AWS_ACCESS_KEY_ID: fakeAccessKeyId
+          AWS_SECRET_ACCESS_KEY: fakeSecretAccessKey
+          AWS_REGION: us-east-1
+        run: node scripts/rerun-unanswered.mjs
 
       - name: Record target version
         continue-on-error: true
@@ -780,6 +812,11 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      # The re-run of unanswered tests below reads this, to be sure the results
+      # file it touches was written by this job and not committed by an earlier run.
+      - name: Note when this job started
+        run: echo "CONFORMANCE_JOB_STARTED_AT=$(( $(date +%s) * 1000 ))" >>"$GITHUB_ENV"
+
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.changes.outputs.ref }}
@@ -804,6 +841,17 @@ jobs:
           AWS_SECRET_ACCESS_KEY: fakeSecretAccessKey
           AWS_REGION: us-east-1
         run: npm test
+
+      - name: Re-run the tests that got no answer
+        continue-on-error: true
+        timeout-minutes: 25
+        env:
+          CONFORMANCE_TARGET: dynoxide
+          DYNAMODB_ENDPOINT: http://localhost:8001
+          AWS_ACCESS_KEY_ID: fakeAccessKeyId
+          AWS_SECRET_ACCESS_KEY: fakeSecretAccessKey
+          AWS_REGION: us-east-1
+        run: node scripts/rerun-unanswered.mjs
 
       - name: Record target version
         continue-on-error: true
@@ -834,6 +882,11 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      # The re-run of unanswered tests below reads this, to be sure the results
+      # file it touches was written by this job and not committed by an earlier run.
+      - name: Note when this job started
+        run: echo "CONFORMANCE_JOB_STARTED_AT=$(( $(date +%s) * 1000 ))" >>"$GITHUB_ENV"
+
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.changes.outputs.ref }}
@@ -924,6 +977,13 @@ jobs:
           CONFORMANCE_TARGET: dynoxide-wasm
         run: npm test
 
+      - name: Re-run the tests that got no answer
+        continue-on-error: true
+        timeout-minutes: 25
+        env:
+          CONFORMANCE_TARGET: dynoxide-wasm
+        run: node scripts/rerun-unanswered.mjs
+
       - name: Record target version
         continue-on-error: true
         env:
@@ -957,6 +1017,11 @@ jobs:
     timeout-minutes: 120
 
     steps:
+      # The re-run of unanswered tests below reads this, to be sure the results
+      # file it touches was written by this job and not committed by an earlier run.
+      - name: Note when this job started
+        run: echo "CONFORMANCE_JOB_STARTED_AT=$(( $(date +%s) * 1000 ))" >>"$GITHUB_ENV"
+
       # No git credential left in the workspace: a third-party project is built
       # in the same tree. Nothing below needs one.
       - uses: actions/checkout@v7
@@ -1034,6 +1099,17 @@ jobs:
           AWS_REGION: us-east-1
         run: npm test
 
+      - name: Re-run the tests that got no answer
+        continue-on-error: true
+        timeout-minutes: 25
+        env:
+          CONFORMANCE_TARGET: phoenix-adapters
+          DYNAMODB_ENDPOINT: http://localhost:8842
+          AWS_ACCESS_KEY_ID: fakeAccessKeyId
+          AWS_SECRET_ACCESS_KEY: fakeSecretAccessKey
+          AWS_REGION: us-east-1
+        run: node scripts/rerun-unanswered.mjs
+
       - name: Record target version
         continue-on-error: true
         env:
@@ -1059,6 +1135,11 @@ jobs:
           - 4566:4566
 
     steps:
+      # The re-run of unanswered tests below reads this, to be sure the results
+      # file it touches was written by this job and not committed by an earlier run.
+      - name: Note when this job started
+        run: echo "CONFORMANCE_JOB_STARTED_AT=$(( $(date +%s) * 1000 ))" >>"$GITHUB_ENV"
+
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.changes.outputs.ref }}
@@ -1078,6 +1159,17 @@ jobs:
           AWS_SECRET_ACCESS_KEY: fakeSecretAccessKey
           AWS_REGION: us-east-1
         run: npm test
+
+      - name: Re-run the tests that got no answer
+        continue-on-error: true
+        timeout-minutes: 25
+        env:
+          CONFORMANCE_TARGET: floci
+          DYNAMODB_ENDPOINT: http://localhost:4566
+          AWS_ACCESS_KEY_ID: fakeAccessKeyId
+          AWS_SECRET_ACCESS_KEY: fakeSecretAccessKey
+          AWS_REGION: us-east-1
+        run: node scripts/rerun-unanswered.mjs
 
       - name: Record target version
         continue-on-error: true
@@ -1104,6 +1196,11 @@ jobs:
           - 4566:4566
 
     steps:
+      # The re-run of unanswered tests below reads this, to be sure the results
+      # file it touches was written by this job and not committed by an earlier run.
+      - name: Note when this job started
+        run: echo "CONFORMANCE_JOB_STARTED_AT=$(( $(date +%s) * 1000 ))" >>"$GITHUB_ENV"
+
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.changes.outputs.ref }}
@@ -1123,6 +1220,17 @@ jobs:
           AWS_SECRET_ACCESS_KEY: fakeSecretAccessKey
           AWS_REGION: us-east-1
         run: npm test
+
+      - name: Re-run the tests that got no answer
+        continue-on-error: true
+        timeout-minutes: 25
+        env:
+          CONFORMANCE_TARGET: ministack
+          DYNAMODB_ENDPOINT: http://localhost:4566
+          AWS_ACCESS_KEY_ID: fakeAccessKeyId
+          AWS_SECRET_ACCESS_KEY: fakeSecretAccessKey
+          AWS_REGION: us-east-1
+        run: node scripts/rerun-unanswered.mjs
 
       - name: Record target version
         continue-on-error: true
@@ -1149,6 +1257,11 @@ jobs:
           - 4566:4566
 
     steps:
+      # The re-run of unanswered tests below reads this, to be sure the results
+      # file it touches was written by this job and not committed by an earlier run.
+      - name: Note when this job started
+        run: echo "CONFORMANCE_JOB_STARTED_AT=$(( $(date +%s) * 1000 ))" >>"$GITHUB_ENV"
+
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.changes.outputs.ref }}
@@ -1168,6 +1281,17 @@ jobs:
           AWS_SECRET_ACCESS_KEY: fakeSecretAccessKey
           AWS_REGION: us-east-1
         run: npm test
+
+      - name: Re-run the tests that got no answer
+        continue-on-error: true
+        timeout-minutes: 25
+        env:
+          CONFORMANCE_TARGET: kumo
+          DYNAMODB_ENDPOINT: http://localhost:4566
+          AWS_ACCESS_KEY_ID: fakeAccessKeyId
+          AWS_SECRET_ACCESS_KEY: fakeSecretAccessKey
+          AWS_REGION: us-east-1
+        run: node scripts/rerun-unanswered.mjs
 
       - name: Record target version
         continue-on-error: true
@@ -1192,6 +1316,11 @@ jobs:
     # and a write-isolation mode is mandatory with no default.
 
     steps:
+      # The re-run of unanswered tests below reads this, to be sure the results
+      # file it touches was written by this job and not committed by an earlier run.
+      - name: Note when this job started
+        run: echo "CONFORMANCE_JOB_STARTED_AT=$(( $(date +%s) * 1000 ))" >>"$GITHUB_ENV"
+
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.changes.outputs.ref }}
@@ -1237,6 +1366,17 @@ jobs:
           AWS_REGION: us-east-1
         run: npm test
 
+      - name: Re-run the tests that got no answer
+        continue-on-error: true
+        timeout-minutes: 25
+        env:
+          CONFORMANCE_TARGET: alternator
+          DYNAMODB_ENDPOINT: http://localhost:8000
+          AWS_ACCESS_KEY_ID: fakeAccessKeyId
+          AWS_SECRET_ACCESS_KEY: fakeSecretAccessKey
+          AWS_REGION: us-east-1
+        run: node scripts/rerun-unanswered.mjs
+
       # The ScyllaDB release is asked of the container started above, by name;
       # the image digest is the fallback if that answers nothing.
       - name: Record target version
@@ -1259,6 +1399,11 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      # The re-run of unanswered tests below reads this, to be sure the results
+      # file it touches was written by this job and not committed by an earlier run.
+      - name: Note when this job started
+        run: echo "CONFORMANCE_JOB_STARTED_AT=$(( $(date +%s) * 1000 ))" >>"$GITHUB_ENV"
+
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.changes.outputs.ref }}
@@ -1284,6 +1429,17 @@ jobs:
           AWS_REGION: us-east-1
         run: npm test
 
+      - name: Re-run the tests that got no answer
+        continue-on-error: true
+        timeout-minutes: 25
+        env:
+          CONFORMANCE_TARGET: dynalite
+          DYNAMODB_ENDPOINT: http://localhost:8002
+          AWS_ACCESS_KEY_ID: fakeAccessKeyId
+          AWS_SECRET_ACCESS_KEY: fakeSecretAccessKey
+          AWS_REGION: us-east-1
+        run: node scripts/rerun-unanswered.mjs
+
       - name: Record target version
         continue-on-error: true
         run: scripts/record-version.sh dynalite
@@ -1308,6 +1464,11 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      # The re-run of unanswered tests below reads this, to be sure the results
+      # file it touches was written by this job and not committed by an earlier run.
+      - name: Note when this job started
+        run: echo "CONFORMANCE_JOB_STARTED_AT=$(( $(date +%s) * 1000 ))" >>"$GITHUB_ENV"
+
       # No git credential left in the workspace: a third-party binary runs
       # beside it. Nothing below needs one.
       - uses: actions/checkout@v7
@@ -1420,6 +1581,13 @@ jobs:
           CONFORMANCE_TARGET: aws-emulator
         run: npm test
 
+      - name: Re-run the tests that got no answer
+        continue-on-error: true
+        timeout-minutes: 25
+        env:
+          CONFORMANCE_TARGET: aws-emulator
+        run: node scripts/rerun-unanswered.mjs
+
       - name: Record target version
         continue-on-error: true
         run: scripts/record-version.sh aws-emulator
@@ -1457,6 +1625,11 @@ jobs:
           --health-retries 10
 
     steps:
+      # The re-run of unanswered tests below reads this, to be sure the results
+      # file it touches was written by this job and not committed by an earlier run.
+      - name: Note when this job started
+        run: echo "CONFORMANCE_JOB_STARTED_AT=$(( $(date +%s) * 1000 ))" >>"$GITHUB_ENV"
+
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.changes.outputs.ref }}
@@ -1513,6 +1686,13 @@ jobs:
           CONFORMANCE_TARGET: extenddb
         run: npm test
 
+      - name: Re-run the tests that got no answer
+        continue-on-error: true
+        timeout-minutes: 25
+        env:
+          CONFORMANCE_TARGET: extenddb
+        run: node scripts/rerun-unanswered.mjs
+
       - name: Record target version
         continue-on-error: true
         env:
@@ -1543,6 +1723,11 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      # The re-run of unanswered tests below reads this, to be sure the results
+      # file it touches was written by this job and not committed by an earlier run.
+      - name: Note when this job started
+        run: echo "CONFORMANCE_JOB_STARTED_AT=$(( $(date +%s) * 1000 ))" >>"$GITHUB_ENV"
+
       # No git credential left in the workspace: this job compiles a third-party
       # project from source in the same tree, so build scripts and proc macros
       # run as arbitrary code beside it. Nothing here needs one - npm ci, the
@@ -1604,6 +1789,13 @@ jobs:
           CONFORMANCE_TARGET: extenddb-sqlite
         run: npm test
 
+      - name: Re-run the tests that got no answer
+        continue-on-error: true
+        timeout-minutes: 25
+        env:
+          CONFORMANCE_TARGET: extenddb-sqlite
+        run: node scripts/rerun-unanswered.mjs
+
       - name: Record target version
         continue-on-error: true
         env:
@@ -1638,6 +1830,11 @@ jobs:
     timeout-minutes: 60
 
     steps:
+      # The re-run of unanswered tests below reads this, to be sure the results
+      # file it touches was written by this job and not committed by an earlier run.
+      - name: Note when this job started
+        run: echo "CONFORMANCE_JOB_STARTED_AT=$(( $(date +%s) * 1000 ))" >>"$GITHUB_ENV"
+
       # No git credential left in the workspace, for the same reason as the
       # SQLite job: a third-party build runs as arbitrary code beside it.
       - uses: actions/checkout@v7
@@ -1719,6 +1916,13 @@ jobs:
         env:
           CONFORMANCE_TARGET: extenddb-mongodb
         run: npm test
+
+      - name: Re-run the tests that got no answer
+        continue-on-error: true
+        timeout-minutes: 25
+        env:
+          CONFORMANCE_TARGET: extenddb-mongodb
+        run: node scripts/rerun-unanswered.mjs
 
       - name: Record target version
         continue-on-error: true

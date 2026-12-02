@@ -18,6 +18,13 @@
 //                       published beside coverage. It is still a skip.
 //   indeterminate     - a failed observation: timeout, exhausted throttle,
 //                       transport fault. Nobody knows what the answer was.
+//                       An indeterminate carries `rerun: { firstReason }` when
+//                       the emulator re-run (scripts/rerun-unanswered.mjs)
+//                       tried it again and got no answer on both attempts:
+//                       `reason` is the second attempt's, `firstReason` the
+//                       first's. A test the re-run answered carries the same
+//                       `meta.rerun` marker in the results file, but reads as an
+//                       ordinary pass or fail here.
 // A skip and an indeterminate are different absences and the distinction is
 // load-bearing: both are excluded from scores, but a skip is a property of
 // the target while an indeterminate is a property of the run.
@@ -83,14 +90,29 @@ function probeServerFaultEntry(ar) {
 }
 
 /**
+ * Validate a test's re-run marker (scripts/rerun-unanswered.mjs) and return
+ * it as a spreadable fragment, so a test that was never re-run adds no key.
+ */
+function rerunEntry(ar) {
+  const marker = ar.meta?.rerun
+  if (marker === undefined) return {}
+  if (typeof marker !== 'object' || marker === null || typeof marker.firstReason !== 'string' || marker.firstReason === '') {
+    throw new Error(`malformed rerun marker on ${ar.fullName}`)
+  }
+  return { rerun: { firstReason: marker.firstReason } }
+}
+
+/**
  * Classify every test in a Vitest JSON document, merging the run's
  * indeterminate sidecar (or null when the run wrote none).
  *
- * Returns [{ file, fullName, title, verdict, observed?, reason?, probeServerFault? }].
+ * Returns [{ file, fullName, title, verdict, observed?, reason?, rerun?, probeServerFault? }].
  * `observed` carries the target's recorded answer for a split behaviour, so
  * per-region scoring can compare it against each region's recorded answer.
  * `reason` is set only on indeterminate verdicts, carrying why the
  * observation failed and whether it failed at test or run level.
+ * `rerun` is set only on indeterminate verdicts, for a test that got no answer
+ * on the emulator re-run either, and carries the first attempt's reason.
  * `probeServerFault` is set only on skip verdicts, for a test whose capability
  * probe got a server fault on two attempts against an emulator.
  */
@@ -131,7 +153,7 @@ function classifyOne(ar, runLevel) {
     if (typeof marker.reason !== 'string' || marker.reason === '') {
       throw new Error(`malformed indeterminate marker on ${ar.fullName}`)
     }
-    return { verdict: 'indeterminate', reason: marker }
+    return { verdict: 'indeterminate', reason: marker, ...rerunEntry(ar) }
   }
 
   if (ar.status === 'passed') return { verdict: 'pass' }

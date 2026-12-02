@@ -107,6 +107,30 @@ describe('classifyResults', () => {
     )
   })
 
+  it('reads a re-run test by its result, and lifts the first reason onto a second no-answer', () => {
+    const rerun = { firstReason: 'transport' }
+    const verdicts = classifyResults(
+      doc([
+        { status: 'passed', meta: { rerun } },
+        { status: 'failed', meta: { rerun } },
+        { status: 'failed', meta: { rerun, indeterminate: { reason: 'throttle-exhausted', at: 'test' } } },
+        { status: 'failed', meta: { indeterminate: { reason: 'transport', at: 'test' } } },
+      ]),
+    )
+    expect(verdicts.map((v) => v.verdict)).toEqual(['pass', 'fail', 'indeterminate', 'indeterminate'])
+    expect(verdicts[0]).not.toHaveProperty('reason')
+    expect(verdicts[2]).toMatchObject({ reason: { reason: 'throttle-exhausted', at: 'test' }, rerun })
+    // A no-answer that was never re-run adds no key.
+    expect('rerun' in verdicts[3]).toBe(false)
+  })
+
+  it('rejects a malformed re-run marker on a no-answer loudly', () => {
+    const indeterminate = { reason: 'transport', at: 'test' }
+    expect(() => classifyResults(doc([{ status: 'failed', meta: { indeterminate, rerun: true } }]))).toThrow(
+      /malformed rerun marker/,
+    )
+  })
+
   it('an empty run-level array means a clean run, not indeterminacy', () => {
     const verdicts = classifyResults(doc([{ status: 'passed' }]), { runLevel: [] })
     expect(verdicts[0].verdict).toBe('pass')
