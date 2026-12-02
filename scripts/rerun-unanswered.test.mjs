@@ -191,6 +191,21 @@ describe('merging a re-run back', () => {
     expect(JSON.stringify(merged)).toBe(JSON.stringify(first))
   })
 
+  it('a test whose file failed provisioning on both attempts stays a no-answer and keeps both reasons', () => {
+    // Vitest reports a test in a file whose beforeAll threw as skipped; the
+    // no-answer marker is what tells it apart from an ordinary skip.
+    const first = vitestDoc([
+      fileResult(A, [assertion(['A', 'passes'], 'passed')]),
+      fileResult(B, [assertion(['B', 'unprovisioned'], 'skipped', noAnswer('transport'))]),
+    ])
+    const merged = merge(first, rerunOf([[B, [assertion(['B', 'unprovisioned'], 'skipped', noAnswer('table-active-timeout'))]]]))
+    expect(verdictOf(merged, B, ['B', 'unprovisioned'])).toMatchObject({
+      verdict: 'indeterminate',
+      reason: { reason: 'table-active-timeout', at: 'test' },
+      rerun: { firstReason: 'transport' },
+    })
+  })
+
   it('merges only the requested test from a re-run of its whole sequential describe', () => {
     const first = firstRun()
     const merged = merge(
@@ -288,6 +303,17 @@ describe('when the re-run does not run', () => {
     const decision = gate({ ...ok, doc: firstRun(), ...change })
     expect(decision.run).toBe(false)
     expect(decision.reason).toMatch(why)
+  })
+
+  it('runs for an emulator run where one file failed provisioning and another provisioned', () => {
+    // No sidecar: the run provisioned, so the failed file's tests carry the
+    // test-level marker instead.
+    const doc = vitestDoc([
+      fileResult(A, [assertion(['A', 'passes'], 'passed')]),
+      fileResult(B, [assertion(['B', 'one'], 'skipped', noAnswer('transport')), assertion(['B', 'two'], 'skipped', noAnswer('transport'))]),
+    ])
+    expect(gate({ ...ok, doc })).toEqual({ run: true })
+    expect(unansweredTests(doc).map((r) => r.names)).toEqual([['B', 'one'], ['B', 'two']])
   })
 
   it('skips when no test got a test-level no-answer', () => {

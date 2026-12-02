@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { classifyResults } from './classify.mjs'
+import { AWS_RULE, axesOf, scoreVerdicts } from './score.mjs'
 
 // Build a minimal Vitest-shaped result document.
 function doc(assertions) {
@@ -67,6 +68,21 @@ describe('classifyResults', () => {
       'indeterminate',
     ])
     expect(verdicts[0].reason.at).toBe('run')
+  })
+
+  it('reads a skipped test with the no-answer marker as a test-level no-answer, a fail on an emulator', () => {
+    // An emulator run where one file's provisioning failed and another's
+    // succeeded: no sidecar, and the failed file's tests reported skipped
+    // with the marker (src/indeterminate-sink.ts stampProvisioningFailure).
+    const marker = { indeterminate: { reason: 'transport', at: 'test' } }
+    const verdicts = classifyResults(
+      doc([{ status: 'passed' }, { status: 'skipped', meta: marker }, { status: 'skipped' }]),
+    )
+    expect(verdicts.map((v) => v.verdict)).toEqual(['pass', 'indeterminate', 'skip'])
+    expect(verdicts[1].reason).toEqual({ reason: 'transport', at: 'test' })
+    const counts = scoreVerdicts(verdicts)
+    expect(axesOf(counts)).toEqual({ divergence: (1 / 3) * 100, coverage: (2 / 3) * 100 })
+    expect(axesOf(counts, { rule: AWS_RULE })).toEqual({ divergence: null, coverage: null })
   })
 
   it('keeps a skipped test a skip: honest scope is not a failed observation', () => {

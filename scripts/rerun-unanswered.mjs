@@ -20,6 +20,9 @@
  *   - the re-run skipped it (a probe declined this time), lacks it, holds it
  *     twice, or failed as a whole (a run-level sidecar): the test was not
  *     observed, so its first result stands untouched.
+ * A test in a file whose provisioning failed is reported skipped but carries
+ * the no-answer marker (src/indeterminate-sink.ts), so it is requested and
+ * merged like any other no-answer.
  * Tests nobody asked for are ignored, and every other test in the file is left
  * exactly as it was.
  *
@@ -80,8 +83,6 @@ import {
   timedOut,
   vitestBin,
 } from './lib/vitest-subset.mjs'
-
-const SKIP_STATUSES = new Set(['skipped', 'pending', 'todo', 'disabled'])
 
 // Linux caps one command-line argument at 128 KiB, and a batch's name pattern
 // is one argument, so batches are cut to keep each pattern under this.
@@ -297,7 +298,9 @@ export function mergeRerun(first, rerun, { requested, rerunSidecar = null, cwd }
     const matches = byKey.get(key) ?? []
     if (matches.length !== 1) continue
     const [next] = matches
-    if (SKIP_STATUSES.has(next.ar.status) || next.verdict.verdict === 'skip') continue
+    // Read by verdict, not status: a test in a file whose provisioning failed
+    // is reported skipped, but its marker makes it a no-answer.
+    if (next.verdict.verdict === 'skip') continue
     if (next.verdict.verdict === 'indeterminate') again++
     else replaced++
     doc.testResults[a.ti].assertionResults[a.ai] = {

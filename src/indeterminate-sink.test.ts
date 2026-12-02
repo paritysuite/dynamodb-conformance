@@ -15,6 +15,7 @@ import {
   resultsDir,
   sidecarPath,
   stampIndeterminateMarker,
+  stampProvisioningFailure,
 } from './indeterminate-sink.js'
 import { IndeterminateError } from './indeterminate.js'
 
@@ -84,6 +85,67 @@ describe('recordRunLevel', () => {
   it('records nothing at all for a clean run: no file exists', () => {
     // Absence of the sidecar is the signal that nothing was absent.
     expect(existsSync(sidecarPath('dynamodb', dir))).toBe(false)
+  })
+})
+
+describe('a provisioning failure in one file of a run', () => {
+  const entry = { reason: 'transport' as const, phase: 'provisioning' as const, message: 'ECONNREFUSED' }
+  const sidecarIn = () => sidecarPath('emu', dir)
+
+  it('on an emulator, a later success removes the sidecar an earlier failure wrote', () => {
+    recordRunLevel(entry, { slug: 'emu', dir, emulator: true })
+    expect(existsSync(sidecarIn())).toBe(true)
+    noteProvisioningSucceeded({ emulator: true })
+    expect(existsSync(sidecarIn())).toBe(false)
+  })
+
+  it('on an emulator, a failure after a success writes no sidecar', () => {
+    noteProvisioningSucceeded({ emulator: true })
+    recordRunLevel(entry, { slug: 'emu', dir, emulator: true })
+    expect(existsSync(sidecarIn())).toBe(false)
+  })
+
+  it('on an emulator, a run that never provisions keeps its sidecar', () => {
+    for (let i = 0; i < 3; i++) recordRunLevel(entry, { slug: 'emu', dir, emulator: true })
+    expect(JSON.parse(readFileSync(sidecarIn(), 'utf8'))).toEqual({ target: 'emu', runLevel: [entry] })
+  })
+
+  it('against real DynamoDB, a failure in any file keeps the sidecar, before or after a success', () => {
+    recordRunLevel(entry, { slug: 'emu', dir, emulator: false })
+    noteProvisioningSucceeded({ emulator: false })
+    expect(JSON.parse(readFileSync(sidecarIn(), 'utf8'))).toEqual({ target: 'emu', runLevel: [entry] })
+
+    resetSinkForTesting()
+    rmSync(sidecarIn())
+    noteProvisioningSucceeded({ emulator: false })
+    recordRunLevel(entry, { slug: 'emu', dir, emulator: false })
+    expect(JSON.parse(readFileSync(sidecarIn(), 'utf8'))).toEqual({ target: 'emu', runLevel: [entry] })
+  })
+})
+
+describe('stampProvisioningFailure', () => {
+  it('marks every test set to run in the file, nested describes included, and nothing else', () => {
+    const test = (mode: string) => ({ type: 'test', mode, meta: {} as Record<string, unknown> })
+    const runs = test('run')
+    const nested = test('run')
+    const declaredSkip = test('skip')
+    const filteredOut = test('skip')
+    const todo = test('todo')
+    const file = {
+      tasks: [
+        runs,
+        { type: 'suite', mode: 'run', meta: {}, tasks: [nested, declaredSkip] },
+        filteredOut,
+        todo,
+      ],
+    }
+    stampProvisioningFailure(file, 'transport')
+    expect(runs.meta).toEqual({ indeterminate: { reason: 'transport', at: 'test' } })
+    expect(nested.meta).toEqual({ indeterminate: { reason: 'transport', at: 'test' } })
+    expect(declaredSkip.meta).toEqual({})
+    expect(filteredOut.meta).toEqual({})
+    expect(todo.meta).toEqual({})
+    expect(file.tasks[1].meta).toEqual({})
   })
 })
 

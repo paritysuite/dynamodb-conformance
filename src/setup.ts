@@ -1,3 +1,4 @@
+import { isEmulator } from './aws-config.js'
 import { cleanupAllTablesOnce, provisionDeclaredTables } from './helpers.js'
 import { IndeterminateError, indeterminateFrom } from './indeterminate.js'
 import {
@@ -8,6 +9,7 @@ import {
   provisioningAbandoned,
   recordRunLevel,
   stampIndeterminateMarker,
+  stampProvisioningFailure,
 } from './indeterminate-sink.js'
 import { clearObservedMarker } from './observation-sink.js'
 
@@ -18,13 +20,16 @@ import { clearObservedMarker } from './observation-sink.js'
 // axis from creating its tables. Both steps are guarded in src/helpers.ts:
 // tables are memoised by name, the sweep separately so it stays one pass at
 // run start. Final teardown runs once in src/global-teardown.ts.
-beforeAll(async () => {
+//
+// The hook's second argument is the test file. Vitest requires the first, the
+// fixture context, to be written as a destructuring pattern, hence `{}`.
+beforeAll(async ({}, file) => {
   try {
     // A target that has failed provisioning this many files running is
-    // unreachable for this run, and the sidecar saying so was written by the
-    // first of those failures. Attempting again cannot change the run's verdict
-    // and costs another full retry budget, so the remaining files give up
-    // immediately - see ABANDON_PROVISIONING_AFTER for why the retry is bounded
+    // unreachable for this run, and the first of those failures already
+    // recorded it (src/indeterminate-sink.ts). Attempting again cannot change
+    // the run's verdict and costs another full retry budget, so the remaining
+    // files give up immediately - see ABANDON_PROVISIONING_AFTER for why the retry is bounded
     // rather than removed.
     if (provisioningAbandoned()) {
       throw new IndeterminateError(
@@ -36,14 +41,18 @@ beforeAll(async () => {
     await provisionDeclaredTables()
     noteProvisioningSucceeded()
   } catch (e: unknown) {
-    // Vitest does not retry beforeAll, so a provisioning failure takes out the
-    // whole run and no test ever executes to annotate itself. When the failure
-    // is a failed observation (a slow region, a transport fault) rather than a
-    // real answer, record it at run level so the run reads as "this region
-    // produced nothing" instead of several hundred behavioural disagreements.
+    // Vitest does not retry beforeAll, so a provisioning failure takes out
+    // this file and no test in it executes to annotate itself. When the
+    // failure is a failed observation (a slow region, a transport fault)
+    // rather than a real answer, record it at run level so a run that never
+    // provisions reads as "this region produced nothing" instead of several
+    // hundred behavioural disagreements. On an emulator the file's tests are
+    // also marked unanswered one by one, which is how they read once another
+    // file has provisioned (see src/indeterminate-sink.ts).
     const indeterminate = indeterminateFrom(e)
     if (indeterminate) {
       noteProvisioningFailed()
+      if (isEmulator) stampProvisioningFailure(file, indeterminate.reason)
       recordRunLevel({
         reason: indeterminate.reason,
         phase: 'provisioning',

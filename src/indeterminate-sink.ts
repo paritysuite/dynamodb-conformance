@@ -8,14 +8,22 @@
 //   `assertionResults[].meta`, so the marker lands in `results/<slug>.json`
 //   without changing the published file's shape at all.
 //
-// - Run level: the shared tables are provisioned once per run in a global
-//   beforeAll, and Vitest does not retry beforeAll. If provisioning fails with
-//   an indeterminate error, no test ever executes, so no test can annotate
-//   itself - without this channel one slow region would present as several
-//   hundred simultaneous behavioural disagreements. The sink records the
-//   failure and writes a sidecar, `<results dir>/<slug>.indeterminate.json`,
+// - Run level: the shared tables are provisioned in a beforeAll that runs
+//   per test file, and Vitest does not retry beforeAll. If provisioning fails
+//   with an indeterminate error, no test in that file executes, so none can
+//   annotate itself - without this channel one slow region would present as
+//   several hundred simultaneous behavioural disagreements. The sink records
+//   the failure and writes a sidecar, `<results dir>/<slug>.indeterminate.json`,
 //   next to the results file it qualifies. The sidecar is a new file, never a
 //   modification to `results/<slug>.json`.
+//
+// Against real DynamoDB a provisioning failure in any file keeps the sidecar,
+// so the whole run reads as not observed. On an emulator the sidecar stands
+// only while provisioning has never succeeded in the run. Once any file
+// provisions, the sidecar is removed (or never written), and the tests in each
+// file that failed carry the test-level marker instead
+// (stampProvisioningFailure), so they count as unanswered tests: fails on an
+// emulator, and candidates for the re-run of unanswered tests.
 //
 // The sidecar is written from the worker process as soon as the failure is
 // recorded: provisioning happens in a test worker while global teardown runs
@@ -26,6 +34,7 @@
 
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { isEmulator } from './aws-config.js'
 import { indeterminateFrom, type IndeterminateReason } from './indeterminate.js'
 
 // Typed shape for the test-level marker, merged into Vitest's TaskMeta so the
@@ -75,19 +84,28 @@ export function sidecarPath(slug: string, dir: string): string {
 
 const recorded: RunLevelIndeterminate[] = []
 
+// Whether any test file has provisioned in this run, and the sidecar this
+// process wrote, so a later success on an emulator can remove it.
+let provisionedOnce = false
+let writtenSidecar: string | null = null
+
 /**
  * Record a run-level indeterminate failure and write the sidecar immediately.
  * Recording the same reason and phase twice (the guarded beforeAll retries
  * provisioning once per test file) keeps a single entry.
+ *
+ * On an emulator, once provisioning has succeeded for some file, nothing is
+ * written: the failed file's tests carry the test-level marker instead.
  */
 export function recordRunLevel(
   entry: RunLevelIndeterminate,
-  opts: { slug?: string; dir?: string } = {},
+  opts: { slug?: string; dir?: string; emulator?: boolean } = {},
 ): void {
   const duplicate = recorded.some(
     (r) => r.reason === entry.reason && r.phase === entry.phase,
   )
   if (!duplicate) recorded.push(entry)
+  if ((opts.emulator ?? isEmulator) && provisionedOnce) return
 
   const slug = opts.slug ?? resultSlug()
   const path = sidecarPath(slug, opts.dir ?? resultsDir())
@@ -96,6 +114,7 @@ export function recordRunLevel(
     path,
     JSON.stringify({ target: slug, runLevel: recorded }, null, 2) + '\n',
   )
+  writtenSidecar = path
 }
 
 /** Entries recorded so far in this process. */
@@ -125,9 +144,20 @@ export const ABANDON_PROVISIONING_AFTER = 3
 
 let consecutiveProvisioningFailures = 0
 
-/** Note that provisioning succeeded, clearing any run of failures before it. */
-export function noteProvisioningSucceeded(): void {
+/**
+ * Note that a test file's provisioning succeeded, clearing any run of failures
+ * before it. A file that declares no tables counts too: its beforeAll reached
+ * the target (the sweep) and its tests run and answer. On an emulator the
+ * first success also removes a sidecar an earlier failure wrote, because the
+ * run is no longer one that answered nothing.
+ */
+export function noteProvisioningSucceeded(opts: { emulator?: boolean } = {}): void {
   consecutiveProvisioningFailures = 0
+  provisionedOnce = true
+  if ((opts.emulator ?? isEmulator) && writtenSidecar) {
+    rmSync(writtenSidecar, { force: true })
+    writtenSidecar = null
+  }
 }
 
 /** Note that provisioning failed on a failed observation. Determinate
@@ -154,6 +184,29 @@ export function clearStaleSidecar(opts: { slug?: string; dir?: string } = {}): v
 export function resetSinkForTesting(): void {
   recorded.length = 0
   consecutiveProvisioningFailures = 0
+  provisionedOnce = false
+  writtenSidecar = null
+}
+
+interface TaskTree {
+  type?: string
+  mode?: string
+  meta: { indeterminate?: { reason: IndeterminateReason; at: 'test' } }
+  tasks?: TaskTree[]
+}
+
+/**
+ * Stamp the test-level marker on every test in a file whose provisioning
+ * failed on a failed observation. Vitest reports those tests as skipped, and
+ * the marker is what makes them read as unanswered rather than out of scope.
+ * Only tests set to run are stamped; one skipped by its own declaration or
+ * filtered out of the run stays a skip.
+ */
+export function stampProvisioningFailure(suite: { tasks?: TaskTree[] }, reason: IndeterminateReason): void {
+  for (const task of suite.tasks ?? []) {
+    if (task.type === 'suite') stampProvisioningFailure(task, reason)
+    else if (task.mode === 'run') task.meta.indeterminate = { reason, at: 'test' }
+  }
 }
 
 // ── Test-level marker hooks ─────────────────────────────────────────────────
