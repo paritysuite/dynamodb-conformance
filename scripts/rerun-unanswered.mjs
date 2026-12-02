@@ -42,7 +42,8 @@
  *
  * The tests run in batches, one after another, each small enough that its name
  * pattern fits in one command-line argument and that its time limit
- * (rerunTimeoutMs) stays below the ceiling, so no batch is stopped for running
+ * (rerunTimeoutMs, which allows for each file's setup beforeAll) stays below
+ * the ceiling, so no batch is stopped for running
  * as long as it was expected to: whole files together where they fit, a file's
  * tests split across batches where one file alone does not, and a sequential
  * describe never split (one too long for a batch of its own is not re-run).
@@ -103,13 +104,14 @@ export const DEFAULT_BUDGET_MS = 22 * 60_000
 
 /**
  * The least budget worth starting a batch with: its listing, plus a re-run of
- * a single test (start-up, the file's beforeAll and teardown at the hook
- * timeout, and one test at the test timeout for each attempt). With less than
+ * a single test in a single file (start-up, that file's beforeAll and the
+ * teardown at the hook timeout, and one test at the test timeout for each
+ * attempt). With less than
  * that, a slow target could not answer even one test before the budget ran
  * out, so starting would spend the time and merge nothing.
  */
 export function minBatchStartMs({ listTimeoutMs, testTimeout, hookTimeout, retry = 0, ceilingMs }) {
-  return listTimeoutMs + rerunTimeoutMs(1, { testTimeout, hookTimeout, retry, ceilingMs })
+  return listTimeoutMs + rerunTimeoutMs(1, { testTimeout, hookTimeout, retry, ceilingMs, files: 1 })
 }
 
 const say = (line) => `rerun-unanswered: ${line}`
@@ -206,29 +208,38 @@ export function selectionOf(doc, units, cwd) {
 }
 
 /**
- * The most tests one batch may select so that its time limit is the full
- * rerunTimeoutMs estimate, below the ceiling. A batch past this would have
- * its limit cut to the ceiling, and a batch stopped at its limit keeps every
- * test on its first result, the answered ones included.
+ * Whether a re-run of `tests` tests across `files` files has its full
+ * rerunTimeoutMs estimate below the ceiling. A batch past this would have its
+ * limit cut to the ceiling, and a batch stopped at its limit keeps every test
+ * on its first result, the answered ones included.
  */
-export function maxTestsPerBatch({ testTimeout, hookTimeout, retry = 0, ceilingMs }) {
-  const uncapped = (n) => rerunTimeoutMs(n, { testTimeout, hookTimeout, retry, ceilingMs: Infinity })
+export function fitsBelowCeiling(tests, files, { testTimeout, hookTimeout, retry = 0, ceilingMs }) {
+  return rerunTimeoutMs(tests, { testTimeout, hookTimeout, retry, ceilingMs: Infinity, files }) < ceilingMs
+}
+
+/** The most tests a batch of `files` files may select and stay below the ceiling. */
+export function maxTestsPerBatch(limits, files = 1) {
   let n = 0
-  while (n < 1_000_000 && uncapped(n + 1) < ceilingMs) n++
+  while (n < 1_000_000 && fitsBelowCeiling(n + 1, files, limits)) n++
   return n
 }
 
 /**
- * Cut units into batches whose name pattern stays within `limitBytes` and
- * which select at most `maxTests` tests: whole files together where they fit,
- * a file's units apart where the file alone does not. A unit (one test, or a
- * whole sequential describe) is never split; one whose pattern is too big even
- * alone is returned in `tooBig`, and one with more tests than `maxTests` in
- * `tooLong`. Neither is run.
+ * Cut units into batches whose name pattern stays within `limitBytes` and,
+ * given `limits` (the suite's timeouts, retry and ceiling), whose time limit
+ * for their tests and files stays below the ceiling: whole files together
+ * where they fit, a file's units apart where the file alone does not. A unit
+ * (one test, or a whole sequential describe) is never split; one whose
+ * pattern is too big even alone is returned in `tooBig`, and one too long for
+ * a batch of its own in `tooLong`. Neither is run.
  */
-export function batchesOf(doc, units, { limitBytes = PATTERN_LIMIT_BYTES, maxTests = Infinity, cwd } = {}) {
+export function batchesOf(doc, units, { limitBytes = PATTERN_LIMIT_BYTES, limits = null, cwd } = {}) {
   const patternFits = (us) => Buffer.byteLength(selectionOf(doc, us, cwd).pattern) <= limitBytes
-  const countFits = (us) => selectionOf(doc, us, cwd).selection.length <= maxTests
+  const countFits = (us) => {
+    if (!limits) return true
+    const { selection, files } = selectionOf(doc, us, cwd)
+    return fitsBelowCeiling(selection.length, files.length, limits)
+  }
   const fits = (us) => us.length > 0 && countFits(us) && patternFits(us)
   const byFile = new Map()
   for (const u of units) byFile.set(u.file, [...(byFile.get(u.file) ?? []), u])
@@ -424,10 +435,10 @@ export async function run({
 
   const limits = timeouts ?? readSuiteTimeouts(join(cwd, 'vitest.config.ts'))
   const retry = Number(env.CONFORMANCE_RETRY ?? 0)
-  const maxTests = maxTestsPerBatch({ ...limits, retry, ceilingMs })
+  const timeLimits = { ...limits, retry, ceilingMs }
   const requested = unansweredTests(first, { cwd })
   const plan = planRerun(first, requested, { cwd })
-  const { batches, tooBig, tooLong } = batchesOf(first, plan.units, { limitBytes: patternLimitBytes, maxTests, cwd })
+  const { batches, tooBig, tooLong } = batchesOf(first, plan.units, { limitBytes: patternLimitBytes, limits: timeLimits, cwd })
   log(
     say(
       `${requested.length} test(s) got no answer in ${new Set(requested.map((r) => r.file)).size} file(s); ` +
@@ -442,7 +453,7 @@ export async function run({
       log(
         say(
           `${u.file}: ${joined(names)} keeps its first result; its sequential describe has ${u.members.length} tests, ` +
-            `more than the ${maxTests} one re-run can finish inside its ${Math.round(ceilingMs / 1000)}s limit`,
+            `more than the ${maxTestsPerBatch(timeLimits)} one re-run can finish inside its ${Math.round(ceilingMs / 1000)}s limit`,
         ),
       )
     }
@@ -520,7 +531,7 @@ async function runBatch({ first, batchUnits, batchTests, planned, label, cwd, en
   try {
     const outputFile = join(dir, 'rerun.json')
     // The batch's own limit, or what the step budget has left, if less.
-    const ownLimit = rerunTimeoutMs(selection.length, { ...limits, retry, ceilingMs })
+    const ownLimit = rerunTimeoutMs(selection.length, { ...limits, retry, ceilingMs, files: files.length })
     const left = budgetLeft()
     if (left < 1) {
       log(say(`${label}: the step budget ran out while it was listed, so its ${tests.length} test(s) keep their first result`))

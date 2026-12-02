@@ -363,10 +363,12 @@ export function readSuiteTimeouts(path = 'vitest.config.ts') {
 }
 
 /**
- * How long one re-run process may take: start-up, the file's beforeAll and
- * the teardown at the suite's hook timeout each, and every selected test at
- * the test timeout for each of its attempts, capped by `ceilingMs`.
+ * How long one re-run process may take: start-up, each file's setup beforeAll
+ * (src/setup.ts runs once per test file) and the teardown at the suite's hook
+ * timeout each, and every selected test at the test timeout for each of its
+ * attempts, capped by `ceilingMs`. `files` is how many test files the process
+ * runs.
  */
-export function rerunTimeoutMs(testCount, { testTimeout, hookTimeout, retry = 0, ceilingMs = 20 * 60_000 }) {
-  return wholeMs(Math.min(ceilingMs, 60_000 + 2 * hookTimeout + testCount * testTimeout * (retry + 1)))
+export function rerunTimeoutMs(testCount, { testTimeout, hookTimeout, retry = 0, ceilingMs = 20 * 60_000, files = 1 }) {
+  return wholeMs(Math.min(ceilingMs, 60_000 + (files + 1) * hookTimeout + testCount * testTimeout * (retry + 1)))
 }

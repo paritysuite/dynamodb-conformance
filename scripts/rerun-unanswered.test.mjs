@@ -606,13 +606,52 @@ describe('batches', () => {
       fileResult(F, [1, 2, 3].map((i) => assertion(['S1', `q${i}`], 'failed', { ...SEQ, ...noAnswer('transport') }))),
     ])
     const units = planRerun(doc, unansweredTests(doc)).units
-    const sizes = (maxTests) => {
-      const { batches, tooLong } = batchesOf(doc, units, { maxTests })
+    // No hook time, so only the test count decides: 60 s start-up and 10 s a
+    // test, with a ceiling just past room for `n` tests.
+    const room = (n) => ({ testTimeout: 10_000, hookTimeout: 0, ceilingMs: 60_000 + n * 10_000 + 1 })
+    const sizes = (limits) => {
+      const { batches, tooLong } = batchesOf(doc, units, { limits })
       return { batches: batches.map((b) => b.flatMap((u) => u.members).length), tooLong: tooLong.length }
     }
-    expect(sizes(Infinity)).toEqual({ batches: [8], tooLong: 0 })
-    expect(sizes(5)).toEqual({ batches: [5, 3], tooLong: 0 })
-    expect(sizes(2)).toEqual({ batches: [2, 2, 1], tooLong: 1 })
+    expect(sizes(null)).toEqual({ batches: [8], tooLong: 0 })
+    expect(sizes(room(5))).toEqual({ batches: [5, 3], tooLong: 0 })
+    expect(sizes(room(2))).toEqual({ batches: [2, 2, 1], tooLong: 1 })
+  })
+
+  it("allows for each file's setup beforeAll when it fills a batch", () => {
+    // Ten files with one unanswered test each. A file adds its 180 s setup
+    // hook as well as its 30 s test: 60 s start-up and the 180 s teardown,
+    // then 210 s a file, so four files fit below the 1200 s ceiling and five
+    // do not.
+    const files = Array.from({ length: 10 }, (_, i) => `tests/tier1/f${i}.test.ts`)
+    const doc = vitestDoc(files.map((f, i) => fileResult(f, [assertion([`F${i}`, 'stuck'], 'failed', noAnswer('transport'))])))
+    const units = planRerun(doc, unansweredTests(doc)).units
+    const limits = { testTimeout: 30_000, hookTimeout: 180_000, ceilingMs: 20 * 60_000 }
+    const { batches } = batchesOf(doc, units, { limits })
+    expect(batches.map((b) => b.length)).toEqual([4, 4, 2])
+    expect(rerunTimeoutMs(4, { ...limits, files: 4 })).toBe(1_080_000)
+    expect(rerunTimeoutMs(5, { ...limits, ceilingMs: Infinity, files: 5 })).toBe(1_290_000)
+  })
+
+  it("gives each batch's run a limit that counts its files' setup hooks", async () => {
+    const cwd = workspace()
+    const tmpRoot = workspace()
+    mkdirSync(join(cwd, 'results'))
+    const resultsFile = join(cwd, 'results', 'emu.json')
+    const files = Array.from({ length: 10 }, (_, i) => `tests/tier1/f${i}.test.ts`)
+    const doc = vitestDoc([
+      fileResult(E, [assertion(['S0', 'answers'], 'passed')]),
+      ...files.map((f, i) => fileResult(f, [assertion([`F${i}`, 'stuck'], 'failed', noAnswer('transport'))])),
+    ])
+    writeFileSync(resultsFile, JSON.stringify(doc))
+    const fake = fakeVitest({ listing: files.map((f, i) => ({ name: `F${i} > stuck`, file: f })) })
+    await run(batchOptions({ cwd, tmpRoot, resultsFile }, fake, { patternLimitBytes: 120_000, budgetMs: Infinity }))
+    const runs = fake.calls.filter((c) => c.verb === 'run')
+    expect(runs.map((c) => [c.files.length, c.timeout])).toEqual([
+      [4, 1_080_000],
+      [4, 1_080_000],
+      [2, 660_000],
+    ])
   })
 
   it('runs ~600 unanswered tests in batches none of which reaches the ceiling, and merges them all', async () => {
