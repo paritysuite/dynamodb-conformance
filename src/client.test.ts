@@ -3,7 +3,12 @@ import type { AddressInfo } from 'node:net'
 import { readFileSync } from 'node:fs'
 import { DynamoDBClient, ListTablesCommand } from '@aws-sdk/client-dynamodb'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { REQUEST_TIMEOUT_MS, requestHandlerConfig, retryConfig } from './client.js'
+import {
+  PROVISIONING_HOOK_TIMEOUT_MS,
+  REQUEST_TIMEOUT_MS,
+  requestHandlerConfig,
+  retryConfig,
+} from './client.js'
 import { indeterminateFrom } from './indeterminate.js'
 
 // A target that accepts the connection and never answers. Without a request
@@ -50,12 +55,15 @@ describe('the suite client bounds a request that never gets an answer', () => {
   }, 5_000)
 
   it('gives up, across every retry, well inside the provisioning hook timeout', () => {
-    // Read from vitest.config.ts rather than restated, so raising the timeout
-    // here or lowering the hook timeout there cannot drift apart unnoticed.
-    const config = readFileSync('vitest.config.ts', 'utf8')
-    const match = /hookTimeout:\s*([\d_]+)/.exec(config)
-    expect(match, 'vitest.config.ts no longer sets hookTimeout').not.toBeNull()
-    const hookTimeoutMs = Number(match![1].replaceAll('_', ''))
+    // The provisioning hook passes its own timeout, which overrides the
+    // hookTimeout default in vitest.config.ts, so that is the bound that
+    // matters. It is read from the constant src/setup.ts passes, and the hook
+    // is checked to pass it, so the two cannot drift apart unnoticed.
+    const setup = readFileSync('src/setup.ts', 'utf8')
+    expect(setup, 'src/setup.ts no longer bounds its hook with PROVISIONING_HOOK_TIMEOUT_MS').toMatch(
+      /^\}, PROVISIONING_HOOK_TIMEOUT_MS\)$/m,
+    )
+    const hookTimeoutMs = PROVISIONING_HOOK_TIMEOUT_MS
 
     // The connection and request timers start together when an attempt is
     // issued, so the request timeout is the whole per-attempt bound.

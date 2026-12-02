@@ -27,8 +27,8 @@ export const CONNECTION_TIMEOUT_MS = 5_000
 // issues the request (connecting included) until the response headers arrive.
 // The SDK sets none, so a target that accepts the connection and never answers
 // holds the call open indefinitely. In a test file's provisioning hook that
-// runs into Vitest's 180-second hookTimeout, and Vitest rejects the hook from
-// outside the callback, so src/setup.ts never sees an error to classify and the
+// runs into the hook's own timeout (PROVISIONING_HOOK_TIMEOUT_MS below), and
+// Vitest rejects the hook from outside the callback, so src/setup.ts never sees an error to classify and the
 // file's tests come out as plain skips rather than no-answers. Bounded here,
 // the hang surfaces as the SDK's TimeoutError (code ETIMEDOUT), which
 // src/indeterminate.ts reads as `transport`.
@@ -49,7 +49,20 @@ export const CONNECTION_TIMEOUT_MS = 5_000
 //
 // The timer stops once the response headers arrive, so a response that starts
 // and then stalls mid-body is not bounded by this.
+//
+// A write that times out may still have been applied. The SDK's retry then
+// sends it again, and the answer to the second attempt is about a table or
+// item the first one already changed: a conditional write can come back as
+// ConditionalCheckFailedException, a CreateTable as ResourceInUseException.
+// That reads as a real answer rather than a failed observation. It needs a
+// target to apply a request and then not answer it for 30 seconds, and is
+// accepted rather than classified.
 export const REQUEST_TIMEOUT_MS = 30_000
+
+// How long src/setup.ts gives each test file's provisioning hook. Here, beside
+// the request bound, so the test that holds the two apart reads the value the
+// hook actually uses.
+export const PROVISIONING_HOOK_TIMEOUT_MS = 180_000
 
 export const requestHandlerConfig = {
   connectionTimeout: CONNECTION_TIMEOUT_MS,
