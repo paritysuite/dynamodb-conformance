@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { SCENARIOS } from "../fixtures/not-scored-models.mjs";
 import { findingsOf, unansweredOf } from "./findings.mjs";
-import { failCountLine, notScoredKind, notScoredScope, notScoredShort, notScoredStatement, reasonCounts, reasonWords, unansweredByArea } from "./unanswered.mjs";
+import { failCountLine, notScoredKind, notScoredScope, notScoredShort, notScoredStatement, reasonWords, unansweredByArea } from "./unanswered.mjs";
 import { axesOf } from "./scoring.mjs";
 
 // A row shaped like a board row: its counts and the figures axesOf gives them.
@@ -12,7 +12,6 @@ const row = (passed, failed, skipped, indeterminate) => {
   const { divergence, coverage } = axesOf(counts);
   return { ...counts, divergenceValue: divergence, coverageValue: coverage };
 };
-const records = (byReason) => Object.entries(byReason).flatMap(([reason, n]) => Array.from({ length: n }, () => ({ reason })));
 
 // A test that got no answer counts as a fail, so a row with some is scored and
 // makes no not-scored statement: it says how its fails divide instead.
@@ -37,18 +36,10 @@ test("one unanswered test of one is the whole run, and a row implementing none s
   assert.equal(notScoredStatement(lone).text, "Not scored: it implements none of the suite's 1 test.");
 });
 
-test("the reasons are counted only when the records account for every unanswered test", () => {
-  const r = row(10, 0, 0, 3);
-  assert.equal(reasonCounts(r, records({ transport: 2 })), null, "two records for three tests says nothing about the third");
-  assert.deepEqual(reasonCounts(r, records({ transport: 2, "import-timeout": 1 })).map((x) => [x.reason, x.count]), [["transport", 2], ["import-timeout", 1]]);
-});
-
 test("a reason with no words is named neutrally, never printed as its code", () => {
   assert.equal(reasonWords("http-5xx"), "another reason");
   assert.equal(reasonWords(null), "another reason");
   assert.equal(reasonWords("throttle-exhausted"), "throttling that outlasted the retries");
-  const counted = reasonCounts(row(10, 0, 0, 3), records({ transport: 1, "http-5xx": 1, "disk-on-fire": 1 }));
-  assert.deepEqual(counted.map((x) => [x.words, x.count]), [["another reason", 2], ["a transport failure or 5xx", 1]], "two unworded codes are one reason to a reader");
 });
 
 test("a row that implements none of the suite says so, in place of its dashes", () => {

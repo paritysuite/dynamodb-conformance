@@ -66,7 +66,7 @@ function latestResults(conformance) {
     // A row not scored because tests got no answer has no figure for the
     // clauses below, so it says what its page says instead.
     const pt = conformance.perTarget?.[r.slug];
-    const statement = notScoredStatement(r, { runUnanswered: pt?.runUnanswered, records: pt?.unanswered });
+    const statement = notScoredStatement(r, { runUnanswered: pt?.runUnanswered });
     if (statement) return `- ${r.display}${build}${closed} - ${statement.text} Version ${r.version}.`;
     return `- ${r.display}${baseline}${build}${closed} - grade ${grade.letter ?? grade.qualifier}${cap}${regionalNote}; diverges ${r.divergence} of the suite; covers ${r.coverage}; diverges per tier ${tiers}; version ${r.version}`;
   });

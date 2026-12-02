@@ -34,13 +34,13 @@
          run's figures, so a dated view and the current one read alike. -->
     <div class="shrink-0 text-left sm:text-right">
       <grade-chip :row="$data.point" :slug="$data.pair.slug" :size="'text-3xl'"></grade-chip>
-      <p webc:if="notScoredStatement($data.point, $data.point.runUnanswered, $data.point.unanswered)" class="mt-2 max-w-sm sm:ml-auto text-sm text-zinc-600 dark:text-zinc-300" :data-not-scored="$data.pair.slug" @html="notScoredStatement($data.point, $data.point.runUnanswered, $data.point.unanswered)"></p><div webc:if="!notScoredStatement($data.point, $data.point.runUnanswered, $data.point.unanswered)" class="mt-2 text-sm font-medium text-zinc-700 dark:text-zinc-200">
+      <p webc:if="notScoredStatement($data.point, $data.point.runUnanswered)" class="mt-2 max-w-sm sm:ml-auto text-sm text-zinc-600 dark:text-zinc-300" :data-not-scored="$data.pair.slug" @html="notScoredStatement($data.point, $data.point.runUnanswered)"></p><div webc:if="!notScoredStatement($data.point, $data.point.runUnanswered)" class="mt-2 text-sm font-medium text-zinc-700 dark:text-zinc-200">
         <span @text="gradeForRow($data.point, $data.pair.slug).qualifier"></span><span webc:if="capClause($data.point, $data.pair.slug)" class="font-normal text-zinc-500 dark:text-zinc-400" @text="' · ' + capClause($data.point, $data.pair.slug)"></span>
       </div>
-      <div webc:if="!notScoredStatement($data.point, $data.point.runUnanswered, $data.point.unanswered)" class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+      <div webc:if="!notScoredStatement($data.point, $data.point.runUnanswered)" class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
         answers <span class="font-mono tnum" @text="$data.point.divergence"></span> of the suite differently from real DynamoDB
       </div>
-      <div webc:if="!notScoredStatement($data.point, $data.point.runUnanswered, $data.point.unanswered)" class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+      <div webc:if="!notScoredStatement($data.point, $data.point.runUnanswered)" class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
         <span class="font-mono tnum" @text="$data.point.coverage"></span> covered<span webc:if="$data.point.skipped"> · <span class="tnum" @text="$data.point.skipped"></span> unsupported</span><probe-fault-note :row="$data.point"></probe-fault-note>
       </div>
     </div>

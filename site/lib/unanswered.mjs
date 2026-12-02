@@ -31,24 +31,6 @@ export function unansweredCount(row) {
   return n > 0 ? n : 0;
 }
 
-// The reasons recorded for the unanswered tests, most common first. Only when
-// the records account for every unanswered test the row counts: the records
-// are read from one results file and the count from the suite's summary, and
-// if the two ever disagree the sentence states the count and nothing it
-// cannot stand behind.
-export function reasonCounts(row, records) {
-  const n = unansweredCount(row);
-  if (!n || !Array.isArray(records) || records.length !== n) return null;
-  const by = new Map();
-  for (const r of records) {
-    const words = reasonWords(r.reason);
-    const seen = by.get(words);
-    if (seen) seen.count++;
-    else by.set(words, { reason: r.reason ?? null, count: 1, words });
-  }
-  return [...by.values()].sort((a, b) => b.count - a.count || a.words.localeCompare(b.words));
-}
-
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 // Why a not-scored row is not scored, or null for a scored one: "run" when
@@ -61,10 +43,6 @@ export function notScoredKind(row, { runUnanswered = false } = {}) {
   if ((row.passed ?? 0) + (row.failed ?? 0) + unansweredCount(row) === 0 && (row.count ?? 0) > 0) return "none";
   return null;
 }
-
-// Whether a row is not scored because its run got no answer, rather than for
-// having no figures at all.
-export const isUnanswered = (row) => notScoredKind(row) === "run";
 
 // The statement for a not-scored row, as plain text and as HTML. "Not scored:"
 // leads for a sighted reader and is hidden from a screen reader, which has
