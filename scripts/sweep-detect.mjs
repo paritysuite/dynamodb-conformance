@@ -852,18 +852,28 @@ export async function listSelected({
 }
 
 /**
- * The suite's own test and hook timeouts, read from its vitest config so a
- * re-run's time limit follows the config rather than a copy of it. Throws if
- * either cannot be found: a guessed limit could kill a healthy re-run.
+ * The suite's own test and hook timeouts, read from the checkout at `root` so
+ * a re-run's time limit follows the suite rather than a copy of it: the test
+ * timeout from its vitest config, and the hook timeout from the constant
+ * src/setup.ts passes to its provisioning hook, which overrides the config's
+ * hookTimeout default for that hook. Throws if either cannot be found: a
+ * guessed limit could kill a healthy re-run.
  */
-export function readSuiteTimeouts(path = 'vitest.config.ts') {
-  const text = readFileSync(path, 'utf8')
-  const read = (name) => {
-    const m = text.match(new RegExp(`${name}:\\s*([\\d_]+)`))
+export function readSuiteTimeouts(root = '.') {
+  const read = (file, pattern, name) => {
+    const path = join(root, file)
+    const m = readFileSync(path, 'utf8').match(pattern)
     if (!m) throw new Error(`${path} sets no ${name}; cannot bound a confirmation re-run`)
     return Number(m[1].replace(/_/g, ''))
   }
-  return { testTimeout: read('testTimeout'), hookTimeout: read('hookTimeout') }
+  return {
+    testTimeout: read('vitest.config.ts', /testTimeout:\s*([\d_]+)/, 'testTimeout'),
+    hookTimeout: read(
+      'src/client.ts',
+      /export const PROVISIONING_HOOK_TIMEOUT_MS = ([\d_]+)/,
+      'PROVISIONING_HOOK_TIMEOUT_MS',
+    ),
+  }
 }
 
 /**
@@ -996,7 +1006,7 @@ export function makeVitestRunner({
     try {
       const slug = `confirm-${region}`
       const outputFile = join(dir, `${slug}.json`)
-      const limits = timeouts ?? readSuiteTimeouts(join(cwd, 'vitest.config.ts'))
+      const limits = timeouts ?? readSuiteTimeouts(cwd)
       const own = rerunTimeoutMs(toRun.length, {
         ...limits,
         retry: Number(env.CONFORMANCE_RETRY ?? 0),

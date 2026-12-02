@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -1130,8 +1130,28 @@ describe('makeVitestRunner', () => {
     expect(lines.filter((l) => /^o\d+$/.test(l))).toEqual(Array.from({ length: 40 }, (_, i) => `o${i + 10}`))
   })
 
-  it('reads the re-run time limit from the suite config, and bounds it', () => {
-    expect(readSuiteTimeouts('vitest.config.ts')).toEqual({ testTimeout: 30_000, hookTimeout: 180_000 })
+  it('reads the hook term from the provisioning hook, not the config default', async () => {
+    // The provisioning hook passes its own timeout, so that is what a re-run's
+    // beforeAll can take. Read against the constant itself, so the two cannot
+    // drift, and against a checkout where the config's default differs.
+    const { PROVISIONING_HOOK_TIMEOUT_MS } = await import('../src/client.ts')
+    expect(readSuiteTimeouts().hookTimeout).toBe(PROVISIONING_HOOK_TIMEOUT_MS)
+
+    const root = mkdtempSync(join(tmpdir(), 'suite-timeouts-'))
+    try {
+      writeFileSync(join(root, 'vitest.config.ts'), 'testTimeout: 7_000,\nhookTimeout: 1_000,\n')
+      mkdirSync(join(root, 'src'))
+      writeFileSync(join(root, 'src/client.ts'), 'export const PROVISIONING_HOOK_TIMEOUT_MS = 9_000\n')
+      expect(readSuiteTimeouts(root)).toEqual({ testTimeout: 7_000, hookTimeout: 9_000 })
+      writeFileSync(join(root, 'src/client.ts'), '')
+      expect(() => readSuiteTimeouts(root)).toThrow(/PROVISIONING_HOOK_TIMEOUT_MS/)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('reads the re-run time limit from the suite, and bounds it', () => {
+    expect(readSuiteTimeouts()).toEqual({ testTimeout: 30_000, hookTimeout: 180_000 })
     const limits = { testTimeout: 30_000, hookTimeout: 180_000 }
     expect(rerunTimeoutMs(1, limits)).toBe(450_000)
     expect(rerunTimeoutMs(12, limits)).toBe(780_000)
