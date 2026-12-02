@@ -128,10 +128,11 @@ so a skip records scope rather than a gap in correctness. A test that gets no
 answer - a timeout, an exhausted throttle, a transport fault - counts as a fail
 on an emulator, so not answering can never score better than a wrong answer.
 The Fail column includes these tests and says in brackets how many got no
-answer. A run that got no answer to any test is not scored: its row reads
-`not scored`, with no divergence, coverage or region count, and so does its
-badge. Real DynamoDB keeps the earlier rule, under which a test with
-no answer counts neither for nor against it.
+answer. Each emulator job re-runs those tests once, and only a second no-answer
+stands. A run that got no answer to any of its tests is not scored: its row
+reads `not scored`, with no divergence, coverage or region count, and so does
+its badge. Real DynamoDB keeps the earlier rule, under which a test with no
+answer counts neither for nor against it.
 
 DynamoDB is the ground truth, recorded per region. Real DynamoDB disagrees with
 itself in a handful of places (the admitted cases are in `registry/splits.json`),

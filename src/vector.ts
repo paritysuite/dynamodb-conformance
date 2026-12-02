@@ -9,7 +9,8 @@
 //
 // The waiters follow the shape of waitUntilActive / waitForGsiConsistency in
 // helpers.ts: a ceiling expiring is an IndeterminateError (a failed
-// observation), never a divergence.
+// observation), not a wrong answer. Against real DynamoDB that counts neither
+// way; on an emulator it counts as a fail (axesOf in scripts/lib/score.mjs).
 //
 // The readiness contract they implement - poll DescribeTable until IndexStatus
 // is ACTIVE and Backfilling is not true, then prove it with a real search in a

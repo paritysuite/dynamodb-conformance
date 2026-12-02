@@ -348,6 +348,58 @@ statement is refused first for the statement's length, which is capped at
 8,192 characters, not bytes. Verified against real AWS in eu-west-2 and
 us-west-2.
 
+A test that got no answer now counts as a fail on an emulator, under grading
+criteria version 2. It counts against divergence, coverage, correctness and each
+region's rate as a wrong answer does, where until now one such test left the
+whole run without a letter or figures. Leaving it out of the totals let a target
+buy a better letter by not answering, and counting it against coverage alone
+priced it as a skip. As a fail, not answering can never score better than
+answering wrongly. A run that got no answer to any of its tests is still not
+scored. Real DynamoDB keeps the earlier rule, so a test it gives no answer to
+counts neither for nor against it. The vector index waiters still record no
+answer when an index is not ready at their time limit, and on an emulator that
+is now a fail.
+
+Every stored run is regraded under version 2. DynamoDB Local, Alternator and
+Phoenix-Adapters, which were not scored, now read D, F and F. The Fail column in
+the results table includes the tests that got no answer and says how many in
+brackets, such as DynamoDB Local's "581 (3 no answer)", so a row's fails divided
+by the suite size still give its divergence. The target and run pages list those
+tests apart from the wrong answers, with a line saying how the two make up the
+fails. The first movement of each target across the change reads "method
+changed", because runs measured before it had neither the re-run nor the probe
+change below.
+
+Each emulator job now re-runs the tests that got no answer, once, straight after
+the main run. Only those tests run, in batches, and the answers go back into the
+run's results. An answer replaces the first result. A test that gets no answer
+again stays a fail, and its page gives the second reason with "no answer on both
+attempts" beside it. A re-run that fails or runs out of time leaves the first
+results standing.
+
+On an emulator, a capability probe that keeps getting a server fault (a 5xx
+other than 501, or a response the SDK can't parse) now reads as "not
+implemented". A target that crashes on a feature it hasn't built has that
+feature skipped and counted against coverage, rather than a fail for every test
+in it. A throttle or a timeout at a probe is not a decline, and probes on real
+DynamoDB are unchanged. The target and run pages show how many tests were
+skipped this way beside coverage, as "skipped because the target crashed on its
+probe". TransactGetItems and the multi-attribute index key error messages now
+probe before their tests, as the other files do. Phoenix-Adapters' stored run
+was measured before this change, so all 603 of its tests that got no answer
+count as fails until it is next measured.
+
+No field in the data endpoints changes meaning: `failed` is still wrong answers
+and `indeterminate` the tests that got no answer. `correctness` and each
+region's `rate` are published again for graded rows, a test with no answer
+counting as a fail. `metrics.grade` gains `unanswered`, the rule with its
+formulas, and `versionEffective`, the date version 2 took effect, and
+`movement.methodChange` marks the first movement across that date. Each row's
+counts gain `skippedOnFault`, described in the `counts` block of
+`/data/index.json`. The `?` mark on an operation or feature is now kept for a
+run that got no answer at all. One where none of the tests got an answer, in a
+run answered elsewhere, reads ✗ "no answer" and counts as all wrong.
+
 ## 2026-11-22 (3.11.0)
 
 UpdateItem now caps the finished item at exactly 409,600 bytes, key included,

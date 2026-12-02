@@ -1,7 +1,7 @@
 ---
 layout: layouts/prose.webc
 # Hand-authored page: bump when the prose changes so the sitemap stays honest.
-lastmod: "2026-08-13"
+lastmod: "2026-12-02"
 meta:
   title: About
   description: "Why an independent DynamoDB conformance suite exists, how it scores emulators against live AWS, and what the tiers mean."
@@ -53,6 +53,6 @@ The suite and this site are built and maintained by [Martin Hicks](https://marti
 
 What is reproducible is the scoring, not the site. Clone the repository and you can rerun the scorer over the committed results and get the figures published here, test by test. A local build of the site itself renders a smaller thing: the pages assemble a timeline by fetching the history of `results/` from the API, and without a token that fetch falls back to a committed snapshot. The deploy sets `FAIL_ON_FALLBACK` precisely so a scheduled build refuses the snapshot rather than quietly publishing a thinner board.
 
-The letter grades need a second answer, because that argument only covers the figures. Where the bands sit was a choice, and moving one regrades targets whose results never changed - no run required, nothing to notice. So the [criteria are versioned and dated](/methodology#grading): they are grading criteria version {{ gradingCriteria.version }}, and any change to a band, the coverage weight or the A+ gate bumps the version and is dated on that page. Both figures print beside the letter on every surface the board controls, so you can recompute a grade yourself and check it, and a retune leaves a record rather than a quietly different board.
+The letter grades need a second answer, because that argument only covers the figures. Where the bands sit was a choice, and moving one regrades targets whose results never changed - no run required, nothing to notice. So the [criteria are versioned and dated](/methodology#grading): they are grading criteria version {{ gradingCriteria.version }}, and any change to a band, the coverage weight, the A+ gate or how a test that got no answer counts bumps the version and is dated on that page. Both figures print beside the letter on every surface the board controls, so you can recompute a grade yourself and check it, and a retune leaves a record rather than a quietly different board.
 
 The bands are not the only hand-picked input, and the other one deserves naming. The [split registry](/ground-truth) is written by hand by design: it records the behaviours where real DynamoDB's own regions disagree, with the evidence each region returned, and a target matching any recorded answer is scored as conformant rather than wrong. Admitting a row there can turn a fail into a pass with no re-run and no results file changing, which is the one thing "a score can't be tuned without changing the published results first" does not cover. So the registry is public, every row carries the captured evidence and the date it was refreshed, and a behaviour enters only once confirmed across regions.{% if splits.available %} It currently holds {{ splits.count | countWord }} rows, and they are the entire set of behaviours on which matching one region rather than another can turn a fail into a pass.{% endif %}

@@ -26,8 +26,10 @@
 //                       `meta.rerun` marker in the results file, but reads as an
 //                       ordinary pass or fail here.
 // A skip and an indeterminate are different absences and the distinction is
-// load-bearing: both are excluded from scores, but a skip is a property of
-// the target while an indeterminate is a property of the run.
+// load-bearing: a skip is a property of the target and is excluded from what
+// it implements, while an indeterminate is a property of the run. On an
+// emulator an indeterminate counts as a fail (axesOf in score.mjs); against
+// real DynamoDB it counts neither way.
 //
 // Takes documents, not paths, so the same function serves both namespaces:
 // target results (results/<slug>.json) and per-region ground truth. Pure, with
