@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { classifyResults } from './lib/classify.mjs'
 import { rerunTimeoutMs, testNamesPattern } from './lib/vitest-subset.mjs'
-import { batchesOf, gate, maxTestsPerBatch, mergeRerun, parseArgs, planRerun, run, unansweredTests } from './rerun-unanswered.mjs'
+import { DEFAULT_BUDGET_MS, batchesOf, gate, maxTestsPerBatch, minBatchStartMs, mergeRerun, parseArgs, planRerun, run, unansweredTests } from './rerun-unanswered.mjs'
 
 // The emulator re-run. The merge is a pure function over two Vitest JSON
 // documents, so most of what can go wrong with it is pinned here without
@@ -101,6 +101,10 @@ const othersOf = (doc, except) =>
       .filter((a) => !except.some(([f, n]) => tr.name === f && a.fullName === n.join(' ')))
       .map((a) => `${tr.name}\n${JSON.stringify(a)}`),
   )
+
+// The 600-test cases plan and merge a large document many times over, which
+// takes about 0.4 s alone and many times that on a busy machine.
+const LARGE_RUN_MS = 60_000
 
 const merge = (first, rerun, sidecar = null) =>
   mergeRerun(first, rerun, { requested: unansweredTests(first), rerunSidecar: sidecar }).doc
@@ -608,7 +612,72 @@ describe('batches', () => {
     expect(runs).toHaveLength(Math.ceil(600 / 25))
     for (const r of runs) expect(r.timeout).toBeLessThan(ceilingMs)
     expect(outcome).toMatchObject({ replaced: 600, kept: 0 })
-  })
+  }, LARGE_RUN_MS)
+
+  // 600 unanswered tests in one file, the run answering every one, with each
+  // batch's run taking `runMs` on a fake clock.
+  const largeRun = ({ runMs, onRun = () => undefined }) => {
+    const cwd = workspace()
+    const tmpRoot = workspace()
+    mkdirSync(join(cwd, 'results'))
+    const resultsFile = join(cwd, 'results', 'emu.json')
+    const names = Array.from({ length: 600 }, (_, i) => `t${i}`)
+    writeFileSync(
+      resultsFile,
+      JSON.stringify(vitestDoc([fileResult(E, [assertion(['S0', 'answers'], 'passed'), ...names.map((n) => assertion(['S0', n], 'failed', noAnswer('transport')))])])),
+    )
+    let clock = 0
+    const fake = fakeVitest({
+      listing: names.map((n) => ({ name: `S0 > ${n}`, file: E })),
+      rerun: () => rerunOf([[E, names.map((n) => assertion(['S0', n], 'passed'))]]),
+      onSpawn: (verb) => { if (verb === 'run') clock += runMs },
+      outcome: (verb, files) => (verb === 'run' ? onRun(fake.calls.at(-1)) : undefined),
+    })
+    return { ws: { cwd, tmpRoot, resultsFile }, fake, now: () => clock }
+  }
+
+  it('starts every batch of 600 unanswered tests that the default budget has room for, and merges them all', async () => {
+    // 24 batches of 25 at 25 s a run: ten minutes, inside the 22-minute
+    // default. Reserving each batch's worst case (60 s to list and 1170 s to
+    // run) before starting it let only the first four start.
+    const { ws, fake, now } = largeRun({ runMs: 25_000 })
+    const lines = []
+    const outcome = await run(batchOptions(ws, fake, { patternLimitBytes: 120_000, budgetMs: DEFAULT_BUDGET_MS, now, log: (l) => lines.push(l) }))
+    expect(fake.calls.filter((c) => c.verb === 'run')).toHaveLength(24)
+    expect(outcome).toMatchObject({ batches: 24, replaced: 600, kept: 0, notStarted: 0 })
+    expect(lines.some((l) => /stopped/.test(l))).toBe(false)
+  }, LARGE_RUN_MS)
+
+  it('cuts a batch\'s run to what the budget has left, and keeps its tests on their first result when the budget stops it', async () => {
+    const limits = { listTimeoutMs: 60_000, testTimeout: 30_000, hookTimeout: 180_000, ceilingMs: 20 * 60_000 }
+    const floorMs = minBatchStartMs(limits)
+    // 60 s to list, plus 60 s start-up, two 180 s hooks and one 30 s test.
+    expect(floorMs).toBe(510_000)
+    // Batch 1 takes 1000 s. Batch 2 then has 700 s left (at least the
+    // 510 s floor), so it starts with a 700 s limit instead of its own
+    // 1170 s, and runs into it. Nothing is left for batch 3.
+    const budgetMs = 1_700_000
+    const { ws, fake, now } = largeRun({
+      runMs: 0,
+      onRun: (call) => {
+        const runs = fake.calls.filter((c) => c.verb === 'run').length
+        if (runs === 1) { clockAdd(1_000_000); return undefined }
+        clockAdd(call.timeout)
+        return { status: null, signal: 'SIGKILL', timedOut: true }
+      },
+    })
+    let extra = 0
+    const clockAdd = (ms) => { extra += ms }
+    const lines = []
+    const outcome = await run(batchOptions(ws, fake, { patternLimitBytes: 120_000, budgetMs, now: () => now() + extra, log: (l) => lines.push(l) }))
+    const runs = fake.calls.filter((c) => c.verb === 'run')
+    expect(runs).toHaveLength(2)
+    expect(runs[0].timeout).toBe(1_170_000)
+    expect(runs[1].timeout).toBe(700_000)
+    expect(lines.some((l) => /batch 2 of 24: the re-run was stopped by the step budget after 700s, so its 25 test\(s\) keep their first result/.test(l))).toBe(true)
+    expect(lines.some((l) => /stopped before batch 3 of 24: the 1700s step budget has 0s left.*550 test\(s\) keep their first result/.test(l))).toBe(true)
+    expect(outcome).toMatchObject({ replaced: 25, kept: 575, notStarted: 550 })
+  }, LARGE_RUN_MS)
 
   it('does not run a sequential describe too long for a batch of its own, and says why', async () => {
     const cwd = workspace()

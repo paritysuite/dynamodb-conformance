@@ -44,12 +44,18 @@
  * (rerunTimeoutMs) stays below the ceiling, so no batch is stopped for running
  * as long as it was expected to: whole files together where they fit, a file's
  * tests split across batches where one file alone does not, and a sequential
- * describe never split (one too long for a batch of its own is not re-run). Each batch is listed, run and merged on
- * its own, so a batch that fails as a whole (a run-level sidecar, a timeout)
- * leaves only its own tests with their first result. Each spawn is bounded by
- * rerunTimeoutMs, and no batch starts unless its spawns' limits fit in what is
- * left of the step's budget; the tests in batches never started keep their
- * first result, and the log says how many.
+ * describe never split (one too long for a batch of its own is not re-run).
+ * Each batch is listed, run and merged on its own, so a batch that fails as a
+ * whole (a run-level sidecar, a timeout) leaves only its own tests with their
+ * first result.
+ *
+ * A batch starts while enough of the step's budget is left to list it and
+ * re-run one test (minBatchStartMs). Its run is bounded by its own
+ * rerunTimeoutMs or by what is left of the budget after listing, whichever is
+ * less, so a batch can be stopped by the budget; its tests then keep their
+ * first result, as after any timeout, and the log says the budget stopped it.
+ * The tests in batches never started keep their first result too, and the log
+ * says how many.
  *
  * The re-run writes only to temp directories: its results via --outputFile
  * and its sidecar via CONFORMANCE_RESULTS_DIR, because any results/<name>.json
@@ -84,6 +90,7 @@ import {
   testNamesPattern,
   timedOut,
   vitestBin,
+  wholeMs,
 } from './lib/vitest-subset.mjs'
 
 // Linux caps one command-line argument at 128 KiB, and a batch's name pattern
@@ -91,9 +98,18 @@ import {
 export const PATTERN_LIMIT_BYTES = 120_000
 
 // The whole step's time, inside the workflow's 25-minute timeout on the step.
-// The largest single batch (a minute's listing and rerunTimeoutMs's 20-minute
-// ceiling) still fits, so the first batch always starts.
 export const DEFAULT_BUDGET_MS = 22 * 60_000
+
+/**
+ * The least budget worth starting a batch with: its listing, plus a re-run of
+ * a single test (start-up, the file's beforeAll and teardown at the hook
+ * timeout, and one test at the test timeout for each attempt). With less than
+ * that, a slow target could not answer even one test before the budget ran
+ * out, so starting would spend the time and merge nothing.
+ */
+export function minBatchStartMs({ listTimeoutMs, testTimeout, hookTimeout, retry = 0, ceilingMs }) {
+  return listTimeoutMs + rerunTimeoutMs(1, { testTimeout, hookTimeout, retry, ceilingMs })
+}
 
 const say = (line) => `rerun-unanswered: ${line}`
 
@@ -431,23 +447,25 @@ export async function run({
   let replaced = 0
   let again = 0
   let notStarted = 0
+  const floorMs = minBatchStartMs({ listTimeoutMs, ...limits, retry, ceilingMs })
+  const budgetLeft = () => budgetMs - (now() - started)
 
   for (const [i, batchUnits] of batches.entries()) {
     const label = `batch ${i + 1} of ${batches.length}`
     const batchTests = requested.filter(requestedIn(batchUnits))
     const planned = selectionOf(first, batchUnits, cwd)
-    const needMs = listTimeoutMs + rerunTimeoutMs(planned.selection.length, { ...limits, retry, ceilingMs })
-    if (now() - started + needMs > budgetMs) {
+    if (budgetLeft() < floorMs) {
       notStarted = batches.slice(i).reduce((n, us) => n + requested.filter(requestedIn(us)).length, 0)
       log(
         say(
-          `stopped before ${label}: it could take ${Math.round(needMs / 1000)}s and the ${Math.round(budgetMs / 1000)}s budget ` +
-            `has ${Math.round((budgetMs - (now() - started)) / 1000)}s left, so ${notStarted} test(s) keep their first result`,
+          `stopped before ${label}: the ${Math.round(budgetMs / 1000)}s step budget has ${Math.round(budgetLeft() / 1000)}s left, ` +
+            `less than the ${Math.round(floorMs / 1000)}s needed to list a batch and re-run one test, ` +
+            `so ${notStarted} test(s) keep their first result`,
         ),
       )
       break
     }
-    const outcome = await runBatch({ first, batchUnits, batchTests, planned, label, cwd, env, spawn, tmpRoot, listTimeoutMs, limits, retry, ceilingMs, log })
+    const outcome = await runBatch({ first, batchUnits, batchTests, planned, label, cwd, env, spawn, tmpRoot, listTimeoutMs, limits, retry, ceilingMs, budgetLeft, log })
     if (!outcome) continue
     const merged = mergeRerun(doc, outcome.rerun, { requested: outcome.tests, rerunSidecar: outcome.sidecar, cwd })
     if (merged.replaced + merged.again > 0) {
@@ -469,7 +487,7 @@ export async function run({
 // once, run the rest, and read back what the run wrote. Resolves to
 // { rerun, sidecar, tests } or null when the batch produced nothing to merge,
 // having logged why.
-async function runBatch({ first, batchUnits, batchTests, planned, label, cwd, env, spawn, tmpRoot, listTimeoutMs, limits, retry, ceilingMs, log }) {
+async function runBatch({ first, batchUnits, batchTests, planned, label, cwd, env, spawn, tmpRoot, listTimeoutMs, limits, retry, ceilingMs, budgetLeft = () => Infinity, log }) {
   let listed
   try {
     listed = await listSelected({ cwd, env, file: planned.files, pattern: planned.pattern, spawn, tmpRoot, timeoutMs: listTimeoutMs })
@@ -495,7 +513,14 @@ async function runBatch({ first, batchUnits, batchTests, planned, label, cwd, en
   const dir = mkdtempSync(join(tmpRoot, 'rerun-unanswered-'))
   try {
     const outputFile = join(dir, 'rerun.json')
-    const timeout = rerunTimeoutMs(selection.length, { ...limits, retry, ceilingMs })
+    // The batch's own limit, or what the step budget has left, if less.
+    const ownLimit = rerunTimeoutMs(selection.length, { ...limits, retry, ceilingMs })
+    const left = budgetLeft()
+    if (left < 1) {
+      log(say(`${label}: the step budget ran out while it was listed, so its ${tests.length} test(s) keep their first result`))
+      return null
+    }
+    const timeout = Math.min(ownLimit, wholeMs(left))
     const res = await spawn(
       process.execPath,
       [vitestBin(cwd), 'run', ...files, `--testNamePattern=${pattern}`, '--reporter=json', `--outputFile=${outputFile}`],
@@ -506,7 +531,13 @@ async function runBatch({ first, batchUnits, batchTests, planned, label, cwd, en
       log(say(`${label}: ${why}, so its ${tests.length} test(s) keep their first result`))
       return null
     }
-    if (timedOut(res)) return keepFirst(`the re-run ran past its ${Math.round(timeout / 1000)}s limit and was stopped`)
+    if (timedOut(res)) {
+      return keepFirst(
+        timeout < ownLimit
+          ? `the re-run was stopped by the step budget after ${Math.round(timeout / 1000)}s`
+          : `the re-run ran past its ${Math.round(timeout / 1000)}s limit and was stopped`,
+      )
+    }
     const signal = killedBy(res)
     if (signal) return keepFirst(`the re-run was ended by ${signal}`)
     if (!existsSync(outputFile)) return keepFirst(`the re-run wrote no results (exit ${res?.status})`)
