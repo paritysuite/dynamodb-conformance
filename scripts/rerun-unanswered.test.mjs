@@ -3,8 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { classifyResults } from './lib/classify.mjs'
-import { testNamesPattern } from './lib/vitest-subset.mjs'
-import { batchesOf, gate, mergeRerun, parseArgs, planRerun, run, unansweredTests } from './rerun-unanswered.mjs'
+import { rerunTimeoutMs, testNamesPattern } from './lib/vitest-subset.mjs'
+import { batchesOf, gate, maxTestsPerBatch, mergeRerun, parseArgs, planRerun, run, unansweredTests } from './rerun-unanswered.mjs'
 
 // The emulator re-run. The merge is a pure function over two Vitest JSON
 // documents, so most of what can go wrong with it is pinned here without
@@ -557,6 +557,81 @@ describe('batches', () => {
     expect(names(22)).toEqual({ batches: [['S0 > a', 'S0 > b'], ['S1 > c']], tooBig: 1 })
     // At 15 bytes E alone (19) does not fit, so it is split, one test per batch.
     expect(names(15)).toEqual({ batches: [['S0 > a'], ['S0 > b'], ['S1 > c']], tooBig: 1 })
+  })
+
+  it('holds no more tests in a batch than one re-run can finish below the ceiling', () => {
+    const limits = { testTimeout: 30_000, hookTimeout: 180_000, ceilingMs: 20 * 60_000 }
+    // 60s start-up and two 180s hooks leave 780s of the 1200s ceiling, 30s a
+    // test: 25 fit below it, and a 26th would reach it.
+    expect(maxTestsPerBatch(limits)).toBe(25)
+    expect(maxTestsPerBatch({ ...limits, retry: 1 })).toBe(12)
+    for (const retry of [0, 1, 2]) {
+      const n = maxTestsPerBatch({ ...limits, retry })
+      const uncapped = (k) => rerunTimeoutMs(k, { ...limits, retry, ceilingMs: Infinity })
+      expect(uncapped(n)).toBeLessThan(limits.ceilingMs)
+      expect(uncapped(n + 1)).toBeGreaterThanOrEqual(limits.ceilingMs)
+    }
+  })
+
+  it('cuts a file into batches by test count, and never splits a sequential describe', () => {
+    const doc = vitestDoc([
+      fileResult(E, [1, 2, 3, 4, 5].map((i) => assertion(['S0', `t${i}`], 'failed', noAnswer('transport')))),
+      fileResult(F, [1, 2, 3].map((i) => assertion(['S1', `q${i}`], 'failed', { ...SEQ, ...noAnswer('transport') }))),
+    ])
+    const units = planRerun(doc, unansweredTests(doc)).units
+    const sizes = (maxTests) => {
+      const { batches, tooLong } = batchesOf(doc, units, { maxTests })
+      return { batches: batches.map((b) => b.flatMap((u) => u.members).length), tooLong: tooLong.length }
+    }
+    expect(sizes(Infinity)).toEqual({ batches: [8], tooLong: 0 })
+    expect(sizes(5)).toEqual({ batches: [5, 3], tooLong: 0 })
+    expect(sizes(2)).toEqual({ batches: [2, 2, 1], tooLong: 1 })
+  })
+
+  it('runs ~600 unanswered tests in batches none of which reaches the ceiling, and merges them all', async () => {
+    const cwd = workspace()
+    const tmpRoot = workspace()
+    mkdirSync(join(cwd, 'results'))
+    const resultsFile = join(cwd, 'results', 'emu.json')
+    const names = Array.from({ length: 600 }, (_, i) => `t${i}`)
+    const doc = vitestDoc([
+      fileResult(E, [assertion(['S0', 'answers'], 'passed'), ...names.map((n) => assertion(['S0', n], 'failed', noAnswer('transport')))]),
+    ])
+    writeFileSync(resultsFile, JSON.stringify(doc))
+    const fake = fakeVitest({
+      listing: names.map((n) => ({ name: `S0 > ${n}`, file: E })),
+      rerun: () => rerunOf([[E, names.map((n) => assertion(['S0', n], 'passed'))]]),
+    })
+    const ceilingMs = 20 * 60_000
+    const outcome = await run(batchOptions({ cwd, tmpRoot, resultsFile }, fake, { patternLimitBytes: 120_000, ceilingMs, budgetMs: Infinity }))
+    const runs = fake.calls.filter((c) => c.verb === 'run')
+    expect(runs).toHaveLength(Math.ceil(600 / 25))
+    for (const r of runs) expect(r.timeout).toBeLessThan(ceilingMs)
+    expect(outcome).toMatchObject({ replaced: 600, kept: 0 })
+  })
+
+  it('does not run a sequential describe too long for a batch of its own, and says why', async () => {
+    const cwd = workspace()
+    const tmpRoot = workspace()
+    mkdirSync(join(cwd, 'results'))
+    const resultsFile = join(cwd, 'results', 'emu.json')
+    const names = Array.from({ length: 30 }, (_, i) => `q${i}`)
+    const doc = vitestDoc([
+      fileResult(E, [assertion(['S0', 'stuck'], 'failed', noAnswer('transport'))]),
+      fileResult(F, names.map((n, i) => assertion(['S1', n], i === 0 ? 'failed' : 'passed', i === 0 ? { ...SEQ, ...noAnswer('transport') } : SEQ))),
+    ])
+    writeFileSync(resultsFile, JSON.stringify(doc))
+    const fake = fakeVitest({
+      listing: [{ name: 'S0 > stuck', file: E }, ...names.map((n) => ({ name: `S1 > ${n}`, file: F }))],
+      rerun: rerunOf([[E, [assertion(['S0', 'stuck'], 'passed')]]]),
+    })
+    const lines = []
+    const outcome = await run(batchOptions({ cwd, tmpRoot, resultsFile }, fake, { patternLimitBytes: 120_000, log: (l) => lines.push(l) }))
+    expect(fake.calls.filter((c) => c.verb === 'run').map((c) => c.files)).toEqual([[E]])
+    const merged = JSON.parse(readFileSync(resultsFile, 'utf8'))
+    expect(JSON.stringify(find(merged, F, ['S1', 'q0']))).toBe(JSON.stringify(find(doc, F, ['S1', 'q0'])))
+    expect(outcome).toMatchObject({ replaced: 1, kept: 1 })
+    expect(lines.some((l) => /S1 > q0 keeps its first result; its sequential describe has 30 tests, more than the 25/.test(l))).toBe(true)
   })
 
   const setUpBatches = () => {

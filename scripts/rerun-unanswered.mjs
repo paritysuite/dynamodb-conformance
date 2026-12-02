@@ -40,9 +40,11 @@
  * every test did.
  *
  * The tests run in batches, one after another, each small enough that its name
- * pattern fits in one command-line argument: whole files together where they
- * fit, a file's tests split across batches where one file alone does not, and
- * a sequential describe never split. Each batch is listed, run and merged on
+ * pattern fits in one command-line argument and that its time limit
+ * (rerunTimeoutMs) stays below the ceiling, so no batch is stopped for running
+ * as long as it was expected to: whole files together where they fit, a file's
+ * tests split across batches where one file alone does not, and a sequential
+ * describe never split (one too long for a batch of its own is not re-run). Each batch is listed, run and merged on
  * its own, so a batch that fails as a whole (a run-level sidecar, a timeout)
  * leaves only its own tests with their first result. Each spawn is bounded by
  * rerunTimeoutMs, and no batch starts unless its spawns' limits fit in what is
@@ -187,17 +189,35 @@ export function selectionOf(doc, units, cwd) {
 }
 
 /**
- * Cut units into batches whose name pattern stays within `limitBytes`: whole
- * files together where they fit, a file's units apart where the file alone
- * does not. A unit (one test, or a whole sequential describe) is never split;
- * one too big to fit even alone is returned in `tooBig` and not run.
+ * The most tests one batch may select so that its time limit is the full
+ * rerunTimeoutMs estimate, below the ceiling. A batch past this would have
+ * its limit cut to the ceiling, and a batch stopped at its limit keeps every
+ * test on its first result, the answered ones included.
  */
-export function batchesOf(doc, units, { limitBytes = PATTERN_LIMIT_BYTES, cwd } = {}) {
-  const fits = (us) => us.length > 0 && Buffer.byteLength(selectionOf(doc, us, cwd).pattern) <= limitBytes
+export function maxTestsPerBatch({ testTimeout, hookTimeout, retry = 0, ceilingMs }) {
+  const uncapped = (n) => rerunTimeoutMs(n, { testTimeout, hookTimeout, retry, ceilingMs: Infinity })
+  let n = 0
+  while (n < 1_000_000 && uncapped(n + 1) < ceilingMs) n++
+  return n
+}
+
+/**
+ * Cut units into batches whose name pattern stays within `limitBytes` and
+ * which select at most `maxTests` tests: whole files together where they fit,
+ * a file's units apart where the file alone does not. A unit (one test, or a
+ * whole sequential describe) is never split; one whose pattern is too big even
+ * alone is returned in `tooBig`, and one with more tests than `maxTests` in
+ * `tooLong`. Neither is run.
+ */
+export function batchesOf(doc, units, { limitBytes = PATTERN_LIMIT_BYTES, maxTests = Infinity, cwd } = {}) {
+  const patternFits = (us) => Buffer.byteLength(selectionOf(doc, us, cwd).pattern) <= limitBytes
+  const countFits = (us) => selectionOf(doc, us, cwd).selection.length <= maxTests
+  const fits = (us) => us.length > 0 && countFits(us) && patternFits(us)
   const byFile = new Map()
   for (const u of units) byFile.set(u.file, [...(byFile.get(u.file) ?? []), u])
   const batches = []
   const tooBig = []
+  const tooLong = []
   let current = []
   const close = () => {
     if (current.length > 0) batches.push(current)
@@ -211,7 +231,8 @@ export function batchesOf(doc, units, { limitBytes = PATTERN_LIMIT_BYTES, cwd } 
       current = [...group]
     } else {
       for (const u of group) {
-        if (!fits([u])) tooBig.push(u)
+        if (!patternFits([u])) tooBig.push(u)
+        else if (!countFits([u])) tooLong.push(u)
         else if (fits([...current, u])) current.push(u)
         else {
           close()
@@ -221,7 +242,7 @@ export function batchesOf(doc, units, { limitBytes = PATTERN_LIMIT_BYTES, cwd } 
     }
   }
   close()
-  return { batches, tooBig }
+  return { batches, tooBig, tooLong }
 }
 
 // Whether a requested test is one of the requested tests of these units.
@@ -379,9 +400,12 @@ export async function run({
   const decision = gate({ endpoint: env.DYNAMODB_ENDPOINT, sidecar, doc: first, jobStartMs })
   if (!decision.run) return skip(decision.reason)
 
+  const limits = timeouts ?? readSuiteTimeouts(join(cwd, 'vitest.config.ts'))
+  const retry = Number(env.CONFORMANCE_RETRY ?? 0)
+  const maxTests = maxTestsPerBatch({ ...limits, retry, ceilingMs })
   const requested = unansweredTests(first, { cwd })
   const plan = planRerun(first, requested, { cwd })
-  const { batches, tooBig } = batchesOf(first, plan.units, { limitBytes: patternLimitBytes, cwd })
+  const { batches, tooBig, tooLong } = batchesOf(first, plan.units, { limitBytes: patternLimitBytes, maxTests, cwd })
   log(
     say(
       `${requested.length} test(s) got no answer in ${new Set(requested.map((r) => r.file)).size} file(s); ` +
@@ -391,9 +415,17 @@ export async function run({
   for (const u of tooBig) {
     for (const names of u.requested) log(say(`${u.file}: ${joined(names)} keeps its first result; its name pattern alone is past ${patternLimitBytes} bytes`))
   }
+  for (const u of tooLong) {
+    for (const names of u.requested) {
+      log(
+        say(
+          `${u.file}: ${joined(names)} keeps its first result; its sequential describe has ${u.members.length} tests, ` +
+            `more than the ${maxTests} one re-run can finish inside its ${Math.round(ceilingMs / 1000)}s limit`,
+        ),
+      )
+    }
+  }
 
-  const limits = timeouts ?? readSuiteTimeouts(join(cwd, 'vitest.config.ts'))
-  const retry = Number(env.CONFORMANCE_RETRY ?? 0)
   const indent = text.startsWith('{\n') ? 2 : undefined
   let doc = first
   let replaced = 0
