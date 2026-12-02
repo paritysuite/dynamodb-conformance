@@ -6,6 +6,7 @@ import {
 } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
 import { uniqueTableName, waitUntilActive, deleteTable } from '../../../src/helpers.js'
+import { probeSupport, skipIfDeclined, SUPPORTED, type ProbeOutcome } from '../../../src/probe.js'
 
 // Exact AWS strings for Query key conditions on a global secondary index whose
 // key is one HASH attribute and four RANGE attributes (multi-attribute keys),
@@ -20,6 +21,7 @@ import { uniqueTableName, waitUntilActive, deleteTable } from '../../../src/help
 describe('Query - multi-attribute GSI key exact error messages', { tags: ['query', 'gsi', 'data-plane', 'negative-path'] }, () => {
   const tableName = uniqueTableName('multiKeyGsiMsg')
   const indexName = 'gsi'
+  let probe: ProbeOutcome = SUPPORTED
   const needsEquality = (missing: string, present: string) =>
     `RANGE key attributes ${missing} must have equality conditions specified in the query because a condition is present on key attribute ${present}`
 
@@ -46,7 +48,18 @@ describe('Query - multi-attribute GSI key exact error messages', { tags: ['query
       }],
     }))
     await waitUntilActive(tableName)
+    // A well-formed Query on the index, which reads nothing: a target that
+    // implements multi-attribute keys answers it, and one that does not says
+    // so, or on an emulator crashes on it, before every case below does.
+    probe = await probeSupport(() => ddb.send(new QueryCommand({
+      TableName: tableName,
+      IndexName: indexName,
+      KeyConditionExpression: 'h = :h AND a = :a',
+      ExpressionAttributeValues: { ':h': values[':h'], ':a': values[':a'] },
+    })))
   })
+
+  beforeEach((ctx) => skipIfDeclined(ctx, probe))
 
   afterAll(async () => {
     await deleteTable(tableName)

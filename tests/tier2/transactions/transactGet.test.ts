@@ -11,8 +11,14 @@ import {
   declareTables,
   absentTableName
 } from '../../../src/helpers.js'
+import { skipUnlessSupported } from '../../../src/infra.js'
 
 declareTables(hashTableDef, compositeTableDef)
+
+// An empty TransactItems is rejected by any target that implements the
+// operation, so this separates "not implemented" from "implemented". Each
+// block below probes with it, as the other transactions files do.
+const probeTransactGet = () => ddb.send(new TransactGetItemsCommand({ TransactItems: [] }))
 
 const hashKeys = [
   { pk: { S: 'tg-basic-1' } },
@@ -32,6 +38,8 @@ afterAll(async () => {
 })
 
 describe('TransactGetItems - basic', { tags: ['transactions', 'data-plane'] }, () => {
+  skipUnlessSupported(probeTransactGet)
+
   it('gets multiple items atomically', async () => {
     // Seed items
     for (const i of [1, 2, 3]) {
@@ -197,6 +205,8 @@ describe('TransactGetItems - basic', { tags: ['transactions', 'data-plane'] }, (
 })
 
 describe('TransactGetItems - validation', { tags: ['transactions', 'data-plane', 'negative-path'] }, () => {
+  skipUnlessSupported(probeTransactGet)
+
   it('rejects empty TransactItems', async () => {
     await expectDynamoError(
       () =>
@@ -255,6 +265,8 @@ describe('TransactGetItems - validation', { tags: ['transactions', 'data-plane',
 })
 
 describe('TransactGetItems — ConsumedCapacity', { tags: ['transactions', 'data-plane'] }, () => {
+  skipUnlessSupported(probeTransactGet)
+
   const present = { pk: { S: 'tg-cap-present' } }
 
   beforeAll(async () => {
@@ -307,6 +319,8 @@ describe('TransactGetItems — ConsumedCapacity', { tags: ['transactions', 'data
 })
 
 describe('TransactGetItems — projection matching nothing', { tags: ['transactions', 'data-plane'] }, () => {
+  skipUnlessSupported(probeTransactGet)
+
   const present = { pk: { S: 'tg-proj-present' } }
 
   beforeAll(async () => {
