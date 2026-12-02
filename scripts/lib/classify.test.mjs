@@ -73,7 +73,7 @@ describe('classifyResults', () => {
   it('reads a skipped test with the no-answer marker as a test-level no-answer, a fail on an emulator', () => {
     // An emulator run where one file's provisioning failed and another's
     // succeeded: no sidecar, and the failed file's tests reported skipped
-    // with the marker (src/indeterminate-sink.ts stampProvisioningFailure).
+    // with the marker (src/indeterminate-sink.ts stampUnanswered).
     const marker = { indeterminate: { reason: 'transport', at: 'test' } }
     const verdicts = classifyResults(
       doc([{ status: 'passed' }, { status: 'skipped', meta: marker }, { status: 'skipped' }]),

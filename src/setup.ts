@@ -9,7 +9,7 @@ import {
   provisioningAbandoned,
   recordRunLevel,
   stampIndeterminateMarker,
-  stampProvisioningFailure,
+  stampUnanswered,
 } from './indeterminate-sink.js'
 import { clearObservedMarker } from './observation-sink.js'
 
@@ -24,6 +24,14 @@ import { clearObservedMarker } from './observation-sink.js'
 // The hook's second argument is the test file. Vitest requires the first, the
 // fixture context, to be written as a destructuring pattern, hence `{}`.
 beforeAll(async ({}, file) => {
+  // On an emulator, mark every test in the file unanswered before anything
+  // can fail. The beforeEach below clears the mark as each test starts, so it
+  // stays only on a test that never starts: one under a beforeAll, here or in
+  // the file, that threw or ran out of time. Vitest reports those as skipped,
+  // and this is the one point before that where a mark can still reach the
+  // results (see stampUnanswered). Real DynamoDB keeps its rule: such a test
+  // stays a skip, and a provisioning failure is recorded for the whole run.
+  if (isEmulator) stampUnanswered(file, 'setup-failed')
   try {
     // A target that has failed provisioning this many files running is
     // unreachable for this run, and the first of those failures already
@@ -47,12 +55,13 @@ beforeAll(async ({}, file) => {
     // rather than a real answer, record it at run level so a run that never
     // provisions reads as "this region produced nothing" instead of several
     // hundred behavioural disagreements. On an emulator the file's tests are
-    // also marked unanswered one by one, which is how they read once another
-    // file has provisioned (see src/indeterminate-sink.ts).
+    // already marked unanswered (above); this gives them the reason, which is
+    // how they read once another file has provisioned (see
+    // src/indeterminate-sink.ts).
     const indeterminate = indeterminateFrom(e)
     if (indeterminate) {
       noteProvisioningFailed()
-      if (isEmulator) stampProvisioningFailure(file, indeterminate.reason)
+      if (isEmulator) stampUnanswered(file, indeterminate.reason)
       recordRunLevel({
         reason: indeterminate.reason,
         phase: 'provisioning',
@@ -68,14 +77,16 @@ beforeAll(async ({}, file) => {
 // marker stamped on a failing first attempt would otherwise survive into a
 // passing retry - an indeterminate marker silently demoting a healthy test out
 // of the denominator, a stale observation misreporting what the retry saw.
+// This is also what lifts the emulator's setup-failed mark from a test that
+// gets as far as starting.
 beforeEach((ctx) => {
   clearIndeterminateMarker(ctx.task)
   clearObservedMarker(ctx.task)
 })
 
 // Stamp the marker when the attempt that just finished failed on a failed
-// observation (timeout, retry-exhausted throttle, transport fault) rather than
-// a real answer. The JSON reporter serialises task.meta into the results file,
+// observation (a timeout, Vitest's own test timeout included, a
+// retry-exhausted throttle or a transport fault) rather than a real answer. The JSON reporter serialises task.meta into the results file,
 // which is how the classifier later tells the two kinds of red apart.
 afterEach((ctx) => {
   stampIndeterminateMarker(ctx.task)

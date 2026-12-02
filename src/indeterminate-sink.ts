@@ -21,9 +21,11 @@
 // so the whole run reads as not observed. On an emulator the sidecar stands
 // only while provisioning has never succeeded in the run. Once any file
 // provisions, the sidecar is removed (or never written), and the tests in each
-// file that failed carry the test-level marker instead
-// (stampProvisioningFailure), so they count as unanswered tests: fails on an
-// emulator, and candidates for the re-run of unanswered tests.
+// file that failed carry the test-level marker instead (stampUnanswered), so
+// they count as unanswered tests: fails on an emulator, and candidates for the
+// re-run of unanswered tests. On an emulator the same marker covers a test
+// that never started because one of its file's own beforeAll hooks failed or
+// timed out.
 //
 // The sidecar is written from the worker process as soon as the failure is
 // recorded: provisioning happens in a test worker while global teardown runs
@@ -198,15 +200,24 @@ interface TaskTree {
 }
 
 /**
- * Stamp the test-level marker on every test in a file whose provisioning
- * failed on a failed observation. Vitest reports those tests as skipped, and
- * the marker is what makes them read as unanswered rather than out of scope.
- * Only tests set to run are stamped; one skipped by its own declaration or
- * filtered out of the run stays a skip.
+ * Stamp the test-level marker on every test in a suite that is set to run.
+ * One skipped by its own declaration or filtered out of the run stays a skip.
+ *
+ * When a beforeAll fails or times out, Vitest reports every test under it as
+ * skipped, not failed, and runs no beforeEach or afterEach for them, so none
+ * can mark itself. The marker is what makes those tests read as unanswered
+ * rather than out of scope. It has to be on the task before Vitest marks them
+ * skipped, because that is when it sends each test's result and meta to the
+ * reporters, and a hook that times out is rejected from outside its own
+ * callback, so nothing in the hook gets to run first. src/setup.ts therefore
+ * stamps every test on an emulator before any of the file's own hooks run,
+ * with `setup-failed`, and the per-attempt beforeEach clears it as each test
+ * starts. A test that never starts keeps it. A failed provisioning stamps
+ * again with the reason it classified.
  */
-export function stampProvisioningFailure(suite: { tasks?: TaskTree[] }, reason: IndeterminateReason): void {
+export function stampUnanswered(suite: { tasks?: TaskTree[] }, reason: IndeterminateReason): void {
   for (const task of suite.tasks ?? []) {
-    if (task.type === 'suite') stampProvisioningFailure(task, reason)
+    if (task.type === 'suite') stampUnanswered(task, reason)
     else if (task.mode === 'run') task.meta.indeterminate = { reason, at: 'test' }
   }
 }

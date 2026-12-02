@@ -15,7 +15,7 @@ import {
   resultsDir,
   sidecarPath,
   stampIndeterminateMarker,
-  stampProvisioningFailure,
+  stampUnanswered,
 } from './indeterminate-sink.js'
 import { IndeterminateError } from './indeterminate.js'
 
@@ -138,7 +138,7 @@ describe('the suite config the sink relies on', () => {
   })
 })
 
-describe('stampProvisioningFailure', () => {
+describe('stampUnanswered', () => {
   it('marks every test set to run in the file, nested describes included, and nothing else', () => {
     const test = (mode: string) => ({ type: 'test', mode, meta: {} as Record<string, unknown> })
     const runs = test('run')
@@ -154,7 +154,7 @@ describe('stampProvisioningFailure', () => {
         todo,
       ],
     }
-    stampProvisioningFailure(file, 'transport')
+    stampUnanswered(file, 'transport')
     expect(runs.meta).toEqual({ indeterminate: { reason: 'transport', at: 'test' } })
     expect(nested.meta).toEqual({ indeterminate: { reason: 'transport', at: 'test' } })
     expect(declaredSkip.meta).toEqual({})

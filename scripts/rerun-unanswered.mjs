@@ -20,10 +20,11 @@
  *   - the re-run skipped it (a probe declined this time), lacks it, holds it
  *     twice, or failed as a whole (a run-level sidecar): the test was not
  *     observed, so its first result stands untouched.
- * A test in a file whose provisioning failed is reported skipped but carries
- * the no-answer marker (src/indeterminate-sink.ts), so it is requested and
- * merged like any other no-answer. It never reached its capability probe, so
- * if the probe declines on the re-run, the re-run's skip replaces it.
+ * A test that never started, because a beforeAll above it failed or ran out
+ * of time (provisioning included), is reported skipped but carries the
+ * no-answer marker (src/indeterminate-sink.ts), so it is requested and merged
+ * like any other no-answer. It never reached its capability probe, so if the
+ * probe declines on the re-run, the re-run's skip replaces it.
  * Tests nobody asked for are ignored, and every other test in the file is left
  * exactly as it was.
  *
@@ -351,14 +352,14 @@ export function mergeRerun(first, rerun, { requested, rerunSidecar = null, cwd }
     const matches = byKey.get(key) ?? []
     if (matches.length !== 1) continue
     const [next] = matches
-    // Read by verdict, not status: a test in a file whose provisioning failed
-    // is reported skipped, but its marker makes it a no-answer. Such a test
-    // never ran its capability probe, so a skip on the re-run is the first
-    // answer about scope it has had, and it is taken, server-fault marker
-    // and all. A test that ran and got no answer keeps its first result when
-    // the re-run skips it.
-    const unprovisioned = a.ar.status === 'skipped'
-    if (next.verdict.verdict === 'skip' && !unprovisioned) continue
+    // Read by verdict, not status: a test that never started because a
+    // beforeAll above it failed is reported skipped, but its marker makes it
+    // a no-answer. Such a test never ran its capability probe, so a skip on
+    // the re-run is the first answer about scope it has had, and it is taken,
+    // server-fault marker and all. A test that ran and got no answer keeps
+    // its first result when the re-run skips it.
+    const unstarted = a.ar.status === 'skipped'
+    if (next.verdict.verdict === 'skip' && !unstarted) continue
     if (next.verdict.verdict === 'indeterminate') again++
     else replaced++
     doc.testResults[a.ti].assertionResults[a.ai] = {
