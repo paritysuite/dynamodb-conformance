@@ -28,10 +28,11 @@ export const CONNECTION_TIMEOUT_MS = 5_000
 // The SDK sets none, so a target that accepts the connection and never answers
 // holds the call open indefinitely. In a test file's provisioning hook that
 // runs into the hook's own timeout (PROVISIONING_HOOK_TIMEOUT_MS below), and
-// Vitest rejects the hook from outside the callback, so src/setup.ts never sees an error to classify and the
-// file's tests come out as plain skips rather than no-answers. Bounded here,
-// the hang surfaces as the SDK's TimeoutError (code ETIMEDOUT), which
-// src/indeterminate.ts reads as `transport`.
+// Vitest rejects the hook from outside the callback, so src/setup.ts never
+// sees an error to classify and the file's tests come out as plain skips
+// rather than no-answers. Bounded here, a hang in that hook surfaces as the
+// SDK's TimeoutError (code ETIMEDOUT), which src/indeterminate.ts reads as
+// `transport`, and the hook records it as no answer for the run.
 //
 // Why 30 seconds. It bounds a single HTTP request, not an operation: every
 // long wait in the suite (a table or index reaching ACTIVE, a GSI backfill, an
@@ -39,8 +40,7 @@ export const CONNECTION_TIMEOUT_MS = 5_000
 // CreateTable, DeleteTable, ImportTable and the backup and export calls return
 // once the work is accepted. Most targets answer any single request in well
 // under a second, but the slowest committed result has a CreateTable that took
-// over 11 seconds to come back, so the bound sits well clear of that. It is
-// also the test timeout, so no request in a test body could use more anyway.
+// over 11 seconds to come back, so the bound sits well clear of that.
 // The SDK retries a TimeoutError, so a hung call gives up after maxAttempts
 // attempts: about 90 seconds, half the hook timeout.
 //

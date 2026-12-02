@@ -353,11 +353,12 @@ bounded only the connection, so a target that accepted a request and never
 answered held it until the test runner's 180-second hook timeout ended the
 file's table setup. The runner ends a hook from outside it, so the setup never
 saw an error to record, and every test in the file came out as a plain skip
-rather than as no answer. Now the request fails with a timeout, which is
-recorded as no answer. The SDK retries it twice, so a hung call gives up after
-about 90 seconds. The long waits in the suite are loops of short status checks,
-and the slowest single answer found in the committed results, a CreateTable,
-took just over 11 seconds.
+rather than as no answer. A hung request in that table setup now fails with a
+timeout, which the setup records as no answer for the run. The SDK retries it
+twice, so a hung call gives up after about 90 seconds, inside the hook's 180.
+The long waits in the suite are loops of short status checks, and the slowest
+single answer found in the committed results, a CreateTable, took just over 11
+seconds.
 
 The job that publishes the board now runs the tooling tests on the regenerated
 table, summary and badges before it commits them. Until now a scoring change
