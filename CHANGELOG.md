@@ -362,9 +362,9 @@ index answers first.
 `streams/atTimestamp` has 8 tests on GetShardIterator with `AT_TIMESTAMP`. The
 iterator starts at the first record written at or after the time, at the oldest
 record for a time before the stream, and past the end for a time after the
-last record. A missing or zero `Timestamp`, a future one, a `Timestamp` with
-another iterator type, a `SequenceNumber` beside it and a string in its place
-are each refused with their own message.
+last record. A missing or zero `Timestamp` is refused with one message. A
+future one, a `Timestamp` with another iterator type, a `SequenceNumber` beside
+it and a string in its place are each refused with their own.
 
 `validation-ordering/createTable` has 16 tests on a provisioned table, with
 `BillingMode` sent or left out, that has no throughput and one other fault. An

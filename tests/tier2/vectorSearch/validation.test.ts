@@ -93,7 +93,6 @@ function searchTableInput(): CreateTableCommandInput {
       { AttributeName: 'category', AttributeType: 'S' },
       { AttributeName: 'price', AttributeType: 'N' },
       { AttributeName: 'rating', AttributeType: 'N' },
-      { AttributeName: 'serial', AttributeType: 'N' },
     ],
     VectorIndexes: [
       ...input.VectorIndexes!,
@@ -110,14 +109,6 @@ function searchTableInput(): CreateTableCommandInput {
           { AttributeName: 'rating', SearchSchemaElementType: 'INLINE_FILTER' },
         ],
       },
-      {
-        IndexName: 'byserial',
-        VectorAttribute: { AttributeName: 'embedding' },
-        Dimensions: 3,
-        DistanceFunction: 'COSINE',
-        Projection: { ProjectionType: 'KEYS_ONLY' },
-        SearchSchema: [{ AttributeName: 'serial', SearchSchemaElementType: 'HASH' }],
-      },
     ],
   }
 }
@@ -133,22 +124,6 @@ const ITEMS: Record<string, [string, string, number, number, number[]]> = {
   p4: ['t1', 'c2', 40, 4, [0.6, 0.8, 0]],
   p5: ['t2', 'c1', 20, 2, [1, 0, 0]],
 }
-
-// Tenant t3 is for the filter operators. Two items each lack one filter
-// attribute, and q5's price is 20 to 17 significant digits, a different number
-// from q2's 20 that rounds to the same double. The values are strings so they
-// reach the table as written.
-const T3_ITEMS: Record<string, { category?: string; price?: string; embedding: number[] }> = {
-  q1: { category: 'c1', price: '10', embedding: [1, 0, 0] },
-  q2: { category: 'c2', price: '20', embedding: [0, 1, 0] },
-  q3: { price: '30', embedding: [0, 0, 1] },
-  q4: { category: 'c1', embedding: [0.6, 0.8, 0] },
-  q5: { category: 'c3', price: '20.000000000000001', embedding: [0.8, 0.6, 0] },
-}
-
-// For the Number HASH attribute of the byserial index: two serials that are
-// different numbers but the same double.
-const SERIAL_ITEMS: Record<string, string> = { s1: '20', s2: '20.000000000000001' }
 
 let created = false
 
@@ -169,13 +144,6 @@ beforeAll(async () => {
     searchConditionExpression: 'tenant = :t',
     expressionAttributeValues: { ':t': S('probe') },
   })
-  await waitForVectorIndexSearchable({
-    tableName,
-    indexName: 'byserial',
-    searchVector: QUERY,
-    searchConditionExpression: 'serial = :n',
-    expressionAttributeValues: { ':n': N(-1) },
-  })
   for (const [pk, [tenant, category, price, rating, embedding]] of Object.entries(ITEMS)) {
     await ddb.send(
       new PutItemCommand({
@@ -191,21 +159,7 @@ beforeAll(async () => {
       }),
     )
   }
-  for (const [pk, { category, price, embedding }] of Object.entries(T3_ITEMS)) {
-    const item: Record<string, AttributeValue> = { pk: S(pk), tenant: S('t3'), embedding: { L: vec(...embedding) } }
-    if (category !== undefined) item.category = S(category)
-    if (price !== undefined) item.price = { N: price }
-    await ddb.send(new PutItemCommand({ TableName: tableName, Item: item }))
-  }
-  for (const [pk, serial] of Object.entries(SERIAL_ITEMS)) {
-    await ddb.send(
-      new PutItemCommand({
-        TableName: tableName,
-        Item: { pk: S(pk), tenant: S('t9'), serial: { N: serial }, embedding: { L: vec(1, 0, 0) } },
-      }),
-    )
-  }
-  // Positive evidence that the index holds each tenant before any case reads a
+  // Positive evidence that the index holds tenant t1 before any case reads a
   // result as the answer to its condition.
   await waitForVectorSearchable({
     tableName,
@@ -215,24 +169,6 @@ beforeAll(async () => {
     searchConditionExpression: 'tenant = :t',
     expressionAttributeValues: { ':t': S('t1') },
   })
-  await waitForVectorSearchable({
-    tableName,
-    indexName: 'filters',
-    searchVector: QUERY,
-    expectedCount: 5,
-    searchConditionExpression: 'tenant = :t',
-    expressionAttributeValues: { ':t': S('t3') },
-  })
-  for (const serial of Object.values(SERIAL_ITEMS)) {
-    await waitForVectorSearchable({
-      tableName,
-      indexName: 'byserial',
-      searchVector: QUERY,
-      expectedCount: 1,
-      searchConditionExpression: 'serial = :n',
-      expressionAttributeValues: { ':n': { N: serial } },
-    })
-  }
 })
 
 afterAll(async () => {
@@ -455,15 +391,44 @@ describe('SearchVectors — comparisons on Number filter attributes', { tags: ['
   })
 })
 
-
 // The operators an INLINE_FILTER attribute takes beyond =, and what each does
 // with an item that lacks the attribute (eu-west-2 and us-west-2, 2026-12-02,
 // identical in both and on repeats). <>, NOT and attribute_not_exists match
 // such an item; =, IN, the range operators and BETWEEN do not. Numbers on a
 // filter attribute compare as doubles, so 20 and 20.000000000000001 are equal
-// there, while the HASH attribute matches the number exactly.
+// there.
 describe('SearchVectors — filter operators and missing attributes', { tags: ['search-vectors', 'data-plane', 'vector'] }, () => {
   skipUnlessVectorSearch()
+
+  // Tenant t3 on the shared table, written here so that only this block depends
+  // on it. Two items each lack one filter attribute, and q5's price is 20 to 17
+  // significant digits, a different number from q2's 20 that rounds to the same
+  // double. The values are strings so they reach the table as written.
+  const T3_ITEMS: Record<string, { category?: string; price?: string; embedding: number[] }> = {
+    q1: { category: 'c1', price: '10', embedding: [1, 0, 0] },
+    q2: { category: 'c2', price: '20', embedding: [0, 1, 0] },
+    q3: { price: '30', embedding: [0, 0, 1] },
+    q4: { category: 'c1', embedding: [0.6, 0.8, 0] },
+    q5: { category: 'c3', price: '20.000000000000001', embedding: [0.8, 0.6, 0] },
+  }
+
+  beforeAll(async () => {
+    if (!(await supportsVectorSearch())) return
+    for (const [pk, { category, price, embedding }] of Object.entries(T3_ITEMS)) {
+      const item: Record<string, AttributeValue> = { pk: S(pk), tenant: S('t3'), embedding: { L: vec(...embedding) } }
+      if (category !== undefined) item.category = S(category)
+      if (price !== undefined) item.price = { N: price }
+      await ddb.send(new PutItemCommand({ TableName: tableName, Item: item }))
+    }
+    await waitForVectorSearchable({
+      tableName,
+      indexName: 'filters',
+      searchVector: QUERY,
+      expectedCount: 5,
+      searchConditionExpression: 'tenant = :t',
+      expressionAttributeValues: { ':t': S('t3') },
+    })
+  })
 
   /** The keys a condition on the `filters` index returns within tenant t3, sorted. */
   async function matchingT3(expression: string, values: Record<string, AttributeValue> = {}): Promise<string[]> {
@@ -505,12 +470,77 @@ describe('SearchVectors — filter operators and missing attributes', { tags: ['
     expect(await matchingT3('price = :p', { ':p': { N: '20.000000000000001' } })).toEqual(['q2', 'q5'])
     expect(await matchingT3('price > :p', { ':p': N(20) })).toEqual(['q3'])
   })
+})
+
+// A Number HASH attribute, on a table of its own because it needs another
+// search schema (eu-west-2 and us-west-2, 2026-12-02). Unlike a filter
+// attribute, it matches the number exactly: 20 and 20.000000000000001 are two
+// values here, though they are the same double.
+describe('SearchVectors — Number HASH attribute', { tags: ['search-vectors', 'data-plane', 'vector'] }, () => {
+  skipUnlessVectorSearch()
+
+  const serialTable = uniqueTableName('vec_serial')
+  const SERIAL_ITEMS: Record<string, string> = { s1: '20', s2: '20.000000000000001' }
+  let serialCreated = false
+
+  beforeAll(async () => {
+    if (!(await supportsVectorSearch())) return
+    serialCreated = true
+    await ddb.send(new CreateTableCommand({
+      TableName: serialTable,
+      AttributeDefinitions: [
+        { AttributeName: 'pk', AttributeType: 'S' },
+        { AttributeName: 'serial', AttributeType: 'N' },
+      ],
+      KeySchema: [{ AttributeName: 'pk', KeyType: 'HASH' }],
+      BillingMode: 'PAY_PER_REQUEST',
+      VectorIndexes: [
+        {
+          IndexName: 'byserial',
+          VectorAttribute: { AttributeName: 'embedding' },
+          Dimensions: 3,
+          DistanceFunction: 'COSINE',
+          Projection: { ProjectionType: 'KEYS_ONLY' },
+          SearchSchema: [{ AttributeName: 'serial', SearchSchemaElementType: 'HASH' }],
+        },
+      ],
+    }))
+    await waitForVectorIndexSearchable({
+      tableName: serialTable,
+      indexName: 'byserial',
+      searchVector: QUERY,
+      searchConditionExpression: 'serial = :n',
+      expressionAttributeValues: { ':n': N(-1) },
+    })
+    for (const [pk, serial] of Object.entries(SERIAL_ITEMS)) {
+      await ddb.send(
+        new PutItemCommand({
+          TableName: serialTable,
+          Item: { pk: S(pk), serial: { N: serial }, embedding: { L: vec(1, 0, 0) } },
+        }),
+      )
+    }
+    for (const serial of Object.values(SERIAL_ITEMS)) {
+      await waitForVectorSearchable({
+        tableName: serialTable,
+        indexName: 'byserial',
+        searchVector: QUERY,
+        expectedCount: 1,
+        searchConditionExpression: 'serial = :n',
+        expressionAttributeValues: { ':n': { N: serial } },
+      })
+    }
+  })
+
+  afterAll(async () => {
+    if (serialCreated) await deleteTable(serialTable)
+  })
 
   it('matches a Number HASH attribute exactly, not as a double', async () => {
     const bySerial = async (serial: string) => {
       const res = await ddb.send(
         new SearchVectorsCommand({
-          TableName: tableName,
+          TableName: serialTable,
           IndexName: 'byserial',
           SearchVector: QUERY,
           TopK: 10,
@@ -532,17 +562,10 @@ describe('SearchVectors — filter operators and missing attributes', { tags: ['
 describe('SearchVectors — search condition limits and operand rules', { tags: ['search-vectors', 'data-plane', 'vector', 'negative-path'] }, () => {
   skipUnlessVectorSearch()
 
-  /** The keys a condition on the `filters` index returns within tenant t3, sorted. */
-  async function matchingT3(expression: string, values: Record<string, AttributeValue> = {}): Promise<string[]> {
-    const res = await ddb.send(
-      new SearchVectorsCommand(filtered([`tenant = :t AND ${expression}`, { ':t': S('t3'), ...values }])),
-    )
-    return (res.SearchResults ?? []).map((r) => r.Item!.pk!.S!).sort()
-  }
-
+  // Every case runs against tenant t1 of the shared table.
   const refuses = (expression: string, values: Record<string, AttributeValue>, message: string) =>
     expectDynamoError(
-      () => ddb.send(new SearchVectorsCommand(filtered([expression, { ':t': S('t3'), ...values }]))),
+      () => ddb.send(new SearchVectorsCommand(filtered([expression, { ':t': S('t1'), ...values }]))),
       'ValidationException',
       exactly(message),
     )
@@ -570,7 +593,8 @@ describe('SearchVectors — search condition limits and operand rules', { tags: 
       return [parts.join(' AND '), values] as const
     }
     const [fifty, fiftyValues] = conditions(50)
-    expect(await matchingT3(fifty.replace('tenant = :t AND ', ''), fiftyValues)).toEqual(['q1', 'q2', 'q3', 'q4', 'q5'])
+    const res = await ddb.send(new SearchVectorsCommand(filtered([fifty, { ':t': S('t1'), ...fiftyValues }])))
+    expect((res.SearchResults ?? []).map((r) => r.Item!.pk!.S!).sort()).toEqual(['p1', 'p2', 'p3', 'p4'])
     const [fiftyOne, fiftyOneValues] = conditions(51)
     await refuses(fiftyOne, fiftyOneValues, invalid('The expression contains too many conditions; number of conditions: 51, maximum: 50'))
   })

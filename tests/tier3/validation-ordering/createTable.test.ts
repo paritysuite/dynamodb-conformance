@@ -3,7 +3,7 @@ import {
   DynamoDBServiceException,
 } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
-import { absentTableName, deleteTable } from '../../../src/helpers.js'
+import { absentTableName, deleteTable, uniqueTableName } from '../../../src/helpers.js'
 import { indeterminateFrom } from '../../../src/indeterminate.js'
 
 describe('CreateTable — validation ordering', { tags: ['create-table', 'control-plane', 'negative-path'] }, () => {
@@ -163,8 +163,12 @@ describe('CreateTable — validation ordering', { tags: ['create-table', 'contro
 // us-west-2 on 2 December 2026, the same in both and on repeats: an enum fault
 // and the tag limit are reported ahead of the missing throughput, while
 // OnDemandThroughput, an empty index list, an unused attribute definition or a
-// disabled stream with a view type is reported as the missing throughput. The enum messages are matched on their stable core, since the
-// envelope and the echoed value are not part of the contract.
+// disabled stream with a view type is reported as the missing throughput.
+//
+// The enum messages are matched on the echoed value, the member path and the
+// constraint. The "1 validation error detected: " envelope and the list of
+// allowed values after "enum value set" are left out, so a target is not held
+// to the order it lists the values in.
 describe('CreateTable — missing ProvisionedThroughput beside another fault', { tags: ['create-table', 'gsi', 'lsi', 'control-plane', 'negative-path'] }, () => {
   const THROUGHPUT = 'ReadCapacityUnits and WriteCapacityUnits must both be specified when BillingMode is PROVISIONED'
   const faults: [string, Record<string, unknown>, string[]][] = [
@@ -181,7 +185,7 @@ describe('CreateTable — missing ProvisionedThroughput beside another fault', {
   for (const [mode, billing] of [['sent as PROVISIONED', { BillingMode: 'PROVISIONED' }], ['left out', {}]] as const) {
     for (const [fault, extra, fragments] of faults) {
       it(`reports ${fragments[0] === THROUGHPUT ? 'the missing throughput' : fault} when BillingMode is ${mode} and the request has ${fault}`, async () => {
-        const TableName = absentTableName('prov_fault_order')
+        const TableName = uniqueTableName('prov_fault_order')
         let thrown: unknown
         try {
           await ddb.send(new CreateTableCommand({

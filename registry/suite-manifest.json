@@ -1,6 +1,6 @@
 {
   "generated": "2026-12-02",
-  "commit": "0e616ffbbcc8de2f4ee1b82939d1c868a1b8bddd",
+  "commit": "186721a95d08af66134badd6d73b3d299afd8d9f",
   "count": 2747,
   "tests": [
     "tests/tier1/batchGetItem/basic.test.ts::BatchGetItem — ProjectionExpression returns only projected attributes",
@@ -1699,6 +1699,7 @@
     "tests/tier2/vectorSearch/updateLifecycle.test.ts::UpdateTable — vector index lifecycle reports UPDATING with Backfilling false while allocating, and takes a cancel only once backfilling starts",
     "tests/tier2/vectorSearch/validation.test.ts::CreateTable — vector index request validation rejects Dimensions of 0 at the request model layer",
     "tests/tier2/vectorSearch/validation.test.ts::CreateTable — vector index request validation rejects an index name shorter than 3 characters",
+    "tests/tier2/vectorSearch/validation.test.ts::SearchVectors — Number HASH attribute matches a Number HASH attribute exactly, not as a double",
     "tests/tier2/vectorSearch/validation.test.ts::SearchVectors — comparisons on Number filter attributes applies = and a range operator on one Number filter attribute together, in either order",
     "tests/tier2/vectorSearch/validation.test.ts::SearchVectors — comparisons on Number filter attributes applies a comparison written value-first as the comparison it states",
     "tests/tier2/vectorSearch/validation.test.ts::SearchVectors — comparisons on Number filter attributes applies range comparisons on two Number filter attributes, in any order",
@@ -1707,7 +1708,6 @@
     "tests/tier2/vectorSearch/validation.test.ts::SearchVectors — filter operators and missing attributes applies IN with one value and with several",
     "tests/tier2/vectorSearch/validation.test.ts::SearchVectors — filter operators and missing attributes applies OR between filter conditions, and NOT around a group",
     "tests/tier2/vectorSearch/validation.test.ts::SearchVectors — filter operators and missing attributes compares Number filter values as doubles",
-    "tests/tier2/vectorSearch/validation.test.ts::SearchVectors — filter operators and missing attributes matches a Number HASH attribute exactly, not as a double",
     "tests/tier2/vectorSearch/validation.test.ts::SearchVectors — filter operators and missing attributes matches an item that lacks the attribute with <> and with NOT",
     "tests/tier2/vectorSearch/validation.test.ts::SearchVectors — filter operators and missing attributes matches presence with attribute_exists and attribute_not_exists",
     "tests/tier2/vectorSearch/validation.test.ts::SearchVectors — request validation rejects TopK of 0 at the request model layer",
