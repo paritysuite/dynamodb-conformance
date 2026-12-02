@@ -379,10 +379,14 @@ whole run without a letter or figures. Leaving it out of the totals let a target
 buy a better letter by not answering, and counting it against coverage alone
 priced it as a skip. As a fail, not answering can never score better than
 answering wrongly. A run that got no answer to any of its tests is still not
-scored. Real DynamoDB keeps the earlier rule, so a test it gives no answer to
-counts neither for nor against it. The vector index waiters still record no
-answer when an index is not ready at their time limit, and on an emulator that
-is now a fail.
+scored. On an emulator, a failed observation while provisioning one test file's
+tables no longer leaves the whole run unscored when other files provisioned: the
+tests in that file count as no-answers, so as fails, and get the one re-run like
+any other. A run where provisioning never succeeded is still not scored. Real
+DynamoDB keeps the earlier rule, so a test it gives no answer to counts neither
+for nor against it, and a provisioning failure in any file still leaves its run
+unscored. The vector index waiters still record no answer when an index is not
+ready at their time limit, and on an emulator that is now a fail.
 
 Every stored run is regraded under version 2. DynamoDB Local, Alternator and
 Phoenix-Adapters, which were not scored, now read D, F and F. The Fail column in
@@ -392,26 +396,41 @@ by the suite size still give its divergence. The target and run pages list those
 tests apart from the wrong answers, with a line saying how the two make up the
 fails. The first movement of each target across the change reads "method
 changed", because runs measured before it had neither the re-run nor the probe
-change below.
+changes below.
 
 Each emulator job now re-runs the tests that got no answer, once, straight after
 the main run. Only those tests run, in batches, and the answers go back into the
 run's results. An answer replaces the first result. A test that gets no answer
 again stays a fail, and its page gives the second reason with "no answer on both
-attempts" beside it. A re-run that fails or runs out of time leaves the first
-results standing.
+attempts" beside it. Each batch is cut so that its own time limit stays below
+the 20-minute ceiling, since a batch stopped at the ceiling would keep every
+test in it on its first result, the ones that answered included. A batch starts
+while the step's budget has room to list it and re-run one test, and its run is
+limited to what the budget has left if that is less than its own limit. A batch
+that fails, or that the budget stops, and any batch that never starts, keeps its
+tests on their first result, and the log says so. A group of tests that must run
+in order and is too long for a batch of its own is not re-run.
+`scripts/rerun-unanswered.mjs` refuses a flag with no value, an unknown flag,
+and a budget that isn't a positive number, whether from `--budget-ms` or
+`CONFORMANCE_RERUN_BUDGET_MS`.
 
-On an emulator, a capability probe that keeps getting a server fault (a 5xx
-other than 501, or a response the SDK can't parse) now reads as "not
-implemented". A target that crashes on a feature it hasn't built has that
-feature skipped and counted against coverage, rather than a fail for every test
-in it. A throttle or a timeout at a probe is not a decline, and probes on real
-DynamoDB are unchanged. The target and run pages show how many tests were
-skipped this way beside coverage, as "skipped because the target crashed on its
-probe". TransactGetItems and the multi-attribute index key error messages now
-probe before their tests, as the other files do. Phoenix-Adapters' stored run
-was measured before this change, so all 603 of its tests that got no answer
-count as fails until it is next measured.
+On an emulator, a capability probe that gets a server fault (a 5xx other than
+501, or a response the SDK can't parse) on two attempts, a second apart, now
+reads as "not implemented". The pause means a fault the target recovers from
+straight away is not read as a decline. A target that crashes on a feature it
+hasn't built has that feature skipped and counted against coverage, rather than
+a fail for every test in it. A throttle or a timeout at a probe is not a
+decline, and probes on real DynamoDB are unchanged. The target and run pages
+show how many tests were skipped this way beside coverage, as "skipped because
+the target crashed on its probe". TransactGetItems and the multi-attribute index
+key error messages now probe before their tests, as the other files do. The
+transaction probes send one well-formed request against a table that does not
+exist: a Get for TransactGetItems and a ConditionCheck for TransactWriteItems.
+They used to send an empty TransactItems, which is malformed input, so an
+emulator that implements transactions but crashed on the empty list had its
+transaction tests skipped as not implemented. Those tests now run and are
+scored. Phoenix-Adapters' stored run was measured before this change, so all 603
+of its tests that got no answer count as fails until it is next measured.
 
 The data endpoints go to schema 5 for this change, as the note at the top of
 this section explains. `failed` is still wrong answers and `indeterminate` the
