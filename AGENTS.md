@@ -114,7 +114,9 @@ Before opening a PR that adds or modifies a test:
    inside the `try` that makes the request: the `catch` would judge that
    assertion as if the target had said it. The helper also rethrows a
    throttle or transport fault untouched, so it is recorded as no answer
-   rather than a failure. Where the helper can't express the check (the
+   rather than a wrong answer. On an emulator a no-answer gets one re-run
+   and counts as a fail if that gets no answer either; against real
+   DynamoDB it counts neither way. Where the helper can't express the check (the
    exact messages in `error-messages/`, which it only matches with
    `toContain`), catch the error, rethrow it if `indeterminateFrom`
    classifies it, and only then assert on it, as
