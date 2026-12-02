@@ -1,4 +1,6 @@
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { AWS_RULE, EMULATOR_RULE, axesOf, isRunUnanswered, scoreVerdicts } from './score.mjs'
 import { classifyResults } from './classify.mjs'
 import { describe, expect, it } from 'vitest'
@@ -251,6 +253,30 @@ describe('gradeOf', () => {
     expect(GRADING_CRITERIA_EFFECTIVE).toBe('2026-08-12')
     expect(GRADING_VERSION_EFFECTIVE).toMatch(/^\d{4}-\d{2}-\d{2}$/)
     expect(GRADING_VERSION_EFFECTIVE > GRADING_CRITERIA_EFFECTIVE).toBe(true)
+  })
+
+  it('the current version took effect after the newest stored run', () => {
+    // Every stored run was measured under the earlier method: no re-run of
+    // unanswered tests, no probe changes, no setup-failed mark. A movement
+    // across GRADING_VERSION_EFFECTIVE is labelled "method changed", so a run
+    // measured the old way on or after that date would be read as the new
+    // method. Set the date at release, after the last run measured before it.
+    const newest = newestRunDateIn('results')
+    expect(newest, 'no stored run was found to compare against').toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(GRADING_VERSION_EFFECTIVE > newest, `GRADING_VERSION_EFFECTIVE ${GRADING_VERSION_EFFECTIVE} is not after the newest stored run, ${newest}`).toBe(true)
+  })
+
+  it('reads the newest run date from a results directory', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'run-dates-'))
+    try {
+      writeFileSync(join(dir, 'a.json'), JSON.stringify({ startTime: Date.parse('2026-11-29T12:00:00Z'), testResults: [] }))
+      writeFileSync(join(dir, 'b.json'), JSON.stringify({ startTime: Date.parse('2026-12-02T23:30:00Z'), testResults: [] }))
+      writeFileSync(join(dir, 'summary.json'), JSON.stringify({ schemaVersion: 1 }))
+      expect(newestRunDateIn(dir)).toBe('2026-12-02')
+      expect(GRADING_VERSION_EFFECTIVE > newestRunDateIn(dir)).toBe(false)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   it('the board matches the criteria, row by row', () => {
@@ -537,3 +563,17 @@ describe('grading a raw results document end to end', () => {
     expect(gradeOf(divergence, coverage).letter).toBeNull()
   })
 })
+
+// The UTC date of the newest run among a directory's Vitest results files,
+// read as the site dates a run (runDateOf in site/lib/scoring.mjs). Files
+// without a numeric startTime (the summary, the tag manifest) are not runs.
+function newestRunDateIn(dir) {
+  let newest = null
+  for (const name of readdirSync(dir).filter((n) => n.endsWith('.json'))) {
+    const doc = JSON.parse(readFileSync(join(dir, name), 'utf8'))
+    if (typeof doc?.startTime !== 'number' || !Array.isArray(doc.testResults)) continue
+    const date = new Date(doc.startTime).toISOString().slice(0, 10)
+    if (newest === null || date > newest) newest = date
+  }
+  return newest
+}
