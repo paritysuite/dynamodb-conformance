@@ -94,8 +94,12 @@ const coverageOf = (a, run) => axesFor(a, run).coverage;
 // `counts.implemented` count the unanswered tests as implemented, and
 // `correctness` and each region's `rate` count them as fails in their
 // denominator. A row with some tests unanswered, which published null figures
-// and no letter, now publishes numbers. Real DynamoDB's figures are
-// unchanged, and `failed` and `indeterminate` still count what they counted.
+// and no letter, now publishes numbers. Real DynamoDB keeps the earlier rule,
+// under which any unanswered test leaves its figures null. Two kinds of test
+// moved into `indeterminate`: one that ran past Vitest's time limit (out of
+// `failed`, on every target, so on real DynamoDB it now withholds the
+// figures) and, on an emulator, one that never started because its setup
+// failed (out of `skipped`).
 // Additive alongside it: `metrics.grade.unanswered` states the rule,
 // `metrics.grade.versionEffective` dates it, `movement.methodChange` marks the
 // first movement that crosses that date, and `skippedOnFault` on every row's

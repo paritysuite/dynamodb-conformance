@@ -28,9 +28,13 @@ counts as a fail:
 The same formulas apply to each tier, operation area and region of an emulator
 row, not only to its headline.
 
-Real DynamoDB's figures, overall and in each region, are unchanged: a test it
-gives no answer to still counts neither for nor against it. `failed` and
-`indeterminate` count what they counted. A consumer on schema 4 should
+Real DynamoDB keeps the earlier rule, overall and in each region: a test it
+gives no answer to counts neither for nor against it, and any such test leaves
+its figures null. Two kinds of test now count under `indeterminate` that did
+not before. A test that ran past its time limit used to count under `failed`,
+on every target, so on real DynamoDB one now withholds the figures. On an
+emulator, a test that never started because its setup failed used to count
+under `skipped`. Both are described below. A consumer on schema 4 should
 recompute anything it derived from these fields with the formulas above, which
 `metrics.grade.unanswered` also carries, and stop reading a null figure as a
 sign that some tests got no answer.
