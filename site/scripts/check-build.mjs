@@ -41,7 +41,7 @@ import { plainText } from "../lib/not-scored-check.mjs";
 import unansweredFixture from "../fixtures/board/_data/unanswered.js";
 import probeFaultFixture from "../fixtures/board/_data/probeFault.js";
 import { probeFaultFixtureCheck, probeFaultSweep } from "../lib/probe-faults.mjs";
-import { failCountSweep, methodChangeSweep, notScoredSweep, runLevelSweep, unansweredFixtureChecks } from "../lib/no-answer-check.mjs";
+import { failCountSweep, methodChangeSweep, noAnswerListSweep, notScoredSweep, runLevelSweep, unansweredFixtureChecks } from "../lib/no-answer-check.mjs";
 import { figureDashIn } from "../lib/figure-dash.mjs";
 
 const failures = [];
@@ -245,9 +245,10 @@ try {
   report(runLevelSweep(pageOf, latestTargets));
   report(notScoredSweep(pageOf, latestTargets, runsDoc.runs, { boardHtml: pageOf("/index.html") ?? "", directoryHtml: emulatorDirectory?.html ?? "" }));
 
-  // A lettered row holding tests that got no answer says how its fails divide,
-  // and a run's board labels a change of method where runs.json does.
+  // A lettered row holding tests that got no answer says how its fails divide
+  // and lists the tests its endpoint row publishes, and a run's board labels a change of method where runs.json does.
   report(failCountSweep(pageOf, latestTargets, runsDoc.runs));
+  report(noAnswerListSweep(pageOf, latestTargets));
   report(methodChangeSweep(pageOf, runsDoc.runs));
 
   // Each statement links "got no answer" to the rule, which has to exist.

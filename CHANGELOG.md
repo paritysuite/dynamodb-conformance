@@ -416,14 +416,16 @@ count as fails until it is next measured.
 The data endpoints go to schema 5 for this change, as the note at the top of
 this section explains. `failed` is still wrong answers and `indeterminate` the
 tests that got no answer. `correctness` and each region's `rate` are published
-again for graded rows, a test with no answer counting as a fail.
-`metrics.grade` gains `unanswered`, the rule with its
-formulas, and `versionEffective`, the date version 2 took effect, and
-`movement.methodChange` marks the first movement across that date. Each row's
-counts gain `skippedOnFault`, described in the `counts` block of
-`/data/index.json`. The `?` mark on an operation or feature is now kept for a
-run that got no answer at all. One where none of the tests got an answer, in a
-run answered elsewhere, reads ✗ "no answer" and counts as all wrong.
+again for graded rows, a test with no answer counting as a fail. `metrics.grade`
+gains `unanswered`, the rule with its formulas, and `versionEffective`, the date
+version 2 took effect, and `movement.methodChange` marks the first movement
+across that date. Each row's counts gain `skippedOnFault`, described in the
+`counts` block of `/data/index.json`, and each target on the latest endpoint
+gains `unanswered`, the tests that got no answer one by one, with each one's
+file, operation and reason and whether it got no answer on both attempts, as its
+page lists them. The `?` mark on an operation or feature is now kept for a run
+that got no answer at all. One where none of the tests got an answer, in a run
+answered elsewhere, reads ✗ "no answer" and counts as all wrong.
 
 ## 2026-11-22 (3.11.0)
 

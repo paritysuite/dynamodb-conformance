@@ -14,7 +14,7 @@ import { GRADING_CRITERIA_EFFECTIVE, GRADING_VERSION, GRADING_VERSION_EFFECTIVE,
 import { channelIcon } from "./lib/channel-icons.mjs";
 import { probeFaultClause, probeFaultSkipsOf } from "./lib/probe-faults.mjs";
 import { targetLinks, targetRunHref } from "./lib/links.mjs";
-import { areaFailures, sourceUrl } from "./lib/findings.mjs";
+import { areaFailures, sourceUrl, tidyDashes } from "./lib/findings.mjs";
 import { NO_ANSWER_HREF, failCountLine, notScoredKind, notScoredScope, notScoredShort, notScoredStatement, unansweredByArea, unansweredCount } from "./lib/unanswered.mjs";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -234,9 +234,8 @@ export default function (eleventyConfig) {
   eleventyConfig.addFilter("carriedEach", (shape, names) => carriedEach(shape, names));
   eleventyConfig.addFilter("countWord", (n) => countWord(n));
 
-  // The suite's test titles carry em dashes; nothing on this site does. They are
-  // normalised to a spaced hyphen on the way out, wording otherwise untouched.
-  eleventyConfig.addFilter("tidyDashes", (s) => String(s).replace(/\s*—\s*/g, " - "));
+  // The suite's test titles carry em dashes; nothing on this site does.
+  eleventyConfig.addFilter("tidyDashes", tidyDashes);
 
   // Templates explain themselves at length, and WebC passes HTML comments
   // straight through, so the rationale was shipping to every visitor: 19% of

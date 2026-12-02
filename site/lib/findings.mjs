@@ -42,6 +42,11 @@ export const normaliseName = (s) =>
     .replace(/\s+/g, " ")
     .trim();
 
+// A test title as the pages print it. The suite's titles carry em dashes;
+// nothing on this site does, so each is normalised to a spaced hyphen on the
+// way out, wording otherwise untouched.
+export const tidyDashes = (s) => String(s).replace(/\s*—\s*/g, " - ");
+
 const hash = (s) => createHash("sha256").update(s).digest("hex").slice(0, 10);
 
 // A finding's id is a pure function of the test's name and the file it lives in,

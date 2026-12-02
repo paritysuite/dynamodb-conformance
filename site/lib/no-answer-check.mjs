@@ -8,6 +8,8 @@
 // build check prints under it. scripts/check-build.mjs reads the pages and
 // reports what comes back.
 
+import { tidyDashes } from "./findings.mjs";
+import { BOTH_ATTEMPTS } from "./unanswered.mjs";
 import { failCountProblems, failCountsIn, kindOf, plainText, shortStates, statedIn, statementProblems, tierProblems, unansweredOf } from "./not-scored-check.mjs";
 
 // A run that got no answer at all publishes nothing beneath its headline:
@@ -98,6 +100,70 @@ export function notScoredSweep(pageOf, latestTargets, runs, { boardHtml, directo
     label: "a not-scored row states why in the endpoint's own figures, on its page, its tier bars, its board row and its directory entry, for the latest run and every past one",
     detail: `${read} target page(s) and ${runPagesRead} run page(s) read; ${mismatch.slice(0, 6).join(" | ")}`,
     note: `${read} pages, ${rows} expected to state why they are not scored; ${runPagesRead} run pages, ${runRowsExpected} expected`,
+  };
+}
+
+// The tests a page lists under "Tests that got no answer", one line each:
+// operation, file, the name as printed and the words in brackets after it.
+const decode = (s) =>
+  String(s ?? "")
+    .replace(/&#39;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ")
+    .trim();
+export function noAnswerListIn(html) {
+  const at = html.indexOf('id="unanswered"');
+  if (at < 0) return [];
+  const end = html.indexOf("<h2", at + 1);
+  const out = [];
+  for (const block of html.slice(at, end < 0 ? undefined : end).split("<details").slice(1)) {
+    const group = decode(/<span class="font-mono text-sm[^"]*">([^<]*)<\/span>/.exec(block)?.[1]);
+    for (const m of block.matchAll(/<li[^>]*data-no-answer-test="([^"]*)"[^>]*>([\s\S]*?)<\/li>/g)) {
+      const name = /<span class="min-w-0">\s*<span>([^<]*)<\/span>/.exec(m[2])?.[1];
+      const words = /<span class="ml-2 text-xs[^"]*">\(([^<]*)\)<\/span>/.exec(m[2])?.[1];
+      out.push(`${group} | ${decode(m[1])} | ${decode(name)} | ${decode(words)}`);
+    }
+  }
+  return out;
+}
+
+// The same line for each record the endpoint publishes.
+const endpointLine = (u) =>
+  `${u.area.slice(u.area.indexOf("/") + 1)} | ${u.file ?? ""} | ${decode(tidyDashes(u.test))} | ${u.reasonWords}${u.noAnswerTwice ? `, ${BOTH_ATTEMPTS}` : ""}`;
+
+// Everything wrong with a page's list against the endpoint row's `unanswered`,
+// compared as multisets, since a parameterised test repeats its name.
+export function noAnswerListProblems(html, t) {
+  const listed = noAnswerListIn(html).sort();
+  const published = (t.unanswered ?? []).map(endpointLine).sort();
+  if (listed.length !== published.length) return [`lists ${listed.length}, endpoint ${published.length}`];
+  const i = listed.findIndex((x, k) => x !== published[k]);
+  return i < 0 ? [] : [`lists "${listed[i]}", endpoint "${published[i]}"`];
+}
+
+// Each target page lists the tests its endpoint row publishes as unanswered,
+// with the same operation, file, name, reason and second attempt, and a page
+// whose row has none lists none. The hermetic build's committed data may hold
+// none, so the fixture page holds the same check to a row that does.
+export function noAnswerListSweep(pageOf, latestTargets) {
+  const mismatch = [];
+  let pages = 0;
+  let tests = 0;
+  for (const t of latestTargets) {
+    const page = pageOf(`/targets/${t.slug}/index.html`);
+    if (!page || t.baseline) continue;
+    pages++;
+    tests += (t.unanswered ?? []).length;
+    for (const p of noAnswerListProblems(page, t)) mismatch.push(`${t.slug}: ${p}`);
+  }
+  return {
+    ok: pages > 0 && mismatch.length === 0,
+    label: "a target page lists the tests that got no answer that its endpoint row publishes, with the same reasons",
+    detail: `${pages} page(s) read; ${mismatch.slice(0, 4).join("; ")}`,
+    note: `${pages} pages, ${tests} tests compared`,
   };
 }
 
@@ -214,7 +280,13 @@ export function unansweredFixtureChecks(una, page) {
   const moved = caseOf("moved");
   const label = (moved.match(/data-method-change[^>]*>([^<]*)</) ?? [, ""])[1].trim();
 
+  const listProblems = noAnswerListProblems(graded, gEnd);
   return [
+    {
+      ok: (gEnd.unanswered ?? []).length > 0 && listProblems.length === 0,
+      label: "the fixture page lists the tests that got no answer that its endpoint row publishes, with the same reasons",
+      detail: `${(gEnd.unanswered ?? []).length} tests compared; ${listProblems.join("; ")}`,
+    },
     {
       ok: gradedProblems.length === 0,
       label: "a run with tests that got no answer keeps its letter and lists both kinds of fail, in counts that add up to the endpoint's",

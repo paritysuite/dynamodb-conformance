@@ -29,6 +29,7 @@ import {
   licenceOf,
   projectOf,
 } from "./scoring.mjs";
+import { unansweredRecords } from "./unanswered.mjs";
 
 // Where a target's badge lives. Served from the suite repo rather than the
 // site, so this is the raw path and not a site URL.
@@ -101,6 +102,10 @@ const coverageOf = (a, run) => axesFor(a, run).coverage;
 // `counts` is the part of `skipped` whose capability probe the target crashed
 // on (described in the index's `counts` block), so the counts still sum to
 // `total` without it.
+//
+// Also additive, so within 5: `unanswered` on each target of the latest
+// endpoint, the tests that got no answer one by one, described in the index's
+// `unanswered` block.
 export const DATA_SCHEMA_VERSION = 5;
 
 // Tier metadata, surfaced so a consumer doesn't have to hard-code the names.
@@ -459,6 +464,11 @@ export function buildIndex(conformance, site, summary = null) {
       collapsedIntoProject:
         "True when the board starts this build's row closed. That takes three things: the build reads the same grade, divergence and coverage as the row standing for its project - the one `standsForProject` names, normally the reference build but a promoted build on a run the reference build did not record; both were measured in this run, on either side, since a carried row's figures are frozen at the run that measured it; and neither is a row the suite declined to score, because two rows publishing null figures are not agreement. It is one answer per project rather than per build - the disclosure holds every build of a project and opens as a whole - so a project whose builds disagree reads false on all of them. Every build has a row and its own figures either way; this says only whether a reader sees it without opening the disclosure. Re-derived every run.",
     },
+    // The per-test list beside the counts, where the rule is in metrics.
+    unanswered: {
+      description:
+        "Each target on the latest endpoint carries `unanswered`: the tests its latest run got no answer to, one record each, as its page lists them. `test` is the test's full name, `file` and `line` locate it in the suite (`line` is null when no failure message gave one, as for a test whose file failed to provision), `area` and `tier` place it with the `areas` above, `reason` is the code the suite recorded and `reasonWords` the same in words, and `noAnswerTwice` is true when the emulator re-run tried it again and got no answer then either. On a scored emulator row its length equals `counts.indeterminate`. A run that got no answer at all lists none, because no test in it carries a reason of its own, so its list is empty while `indeterminate` equals `total`. The rule for how these tests count is `metrics.grade.unanswered`. On the latest endpoint only, like the per-area detail: runs.json carries each run's count in `counts.indeterminate`, and a target's per-run page lists that run's tests.",
+    },
     // Not to be confused with the envelope's `license`, which is the data's.
     targetLicence: {
       description:
@@ -475,7 +485,7 @@ export function buildIndex(conformance, site, summary = null) {
       ],
     },
     endpoints: [
-      { name: "Latest run", format: "application/json", url: site.url + "/data/latest.json", description: "Current standings: per target, divergence and coverage overall and per tier, capabilities, operation areas, and the full per-region breakdown." },
+      { name: "Latest run", format: "application/json", url: site.url + "/data/latest.json", description: "Current standings: per target, divergence and coverage overall and per tier, capabilities, operation areas, the tests that got no answer, and the full per-region breakdown." },
       { name: "All runs", format: "application/json", url: site.url + "/data/runs.json", description: "Full history: every run's per-target divergence and coverage, overall and per tier, plus movement and headline region." },
       { name: "Runs feed", format: "application/atom+xml", url: site.url + "/feed.xml", description: "Atom feed, one entry per run. Runs measured before the grading criteria took effect carry no letter." },
       // The badge and corpus endpoints are documented on the agent guide, so
@@ -530,6 +540,9 @@ export function buildLatest(conformance, site, summary = null) {
           passed: a.passed, failed: a.failed, skipped: a.skipped, indeterminate: a.indeterminate ?? 0, total: a.total,
         })),
         regions: regionDetail(pt, row),
+        // The tests the run got no answer to, as the target page lists them.
+        // On this endpoint only, as the page shows them for the latest run.
+        unanswered: unansweredRecords(pt.unanswered),
       };
     }),
   };

@@ -89,6 +89,25 @@ export function unansweredByArea(records) {
   return [...by.values()].sort((a, b) => b.tests.length - a.tests.length || a.key.localeCompare(b.key));
 }
 
+// The same tests as the data endpoints publish them, one record each, in the
+// order the page lists them: what the page shows, read from the same records,
+// so the two cannot drift. A test whose file failed to provision has no
+// failure message, so no line; it still has its reason.
+export function unansweredRecords(records) {
+  return unansweredByArea(records).flatMap((a) =>
+    a.tests.map((t) => ({
+      test: t.fullName,
+      file: t.file ?? null,
+      line: t.line ?? null,
+      area: a.key,
+      tier: a.tier,
+      reason: t.reason ?? null,
+      reasonWords: t.reasonWords,
+      noAnswerTwice: Boolean(t.noAnswerTwice),
+    })),
+  );
+}
+
 // The short form, for a board row or a directory entry: the figure and the
 // words under it.
 export function notScoredShort(row, { runUnanswered = false } = {}) {

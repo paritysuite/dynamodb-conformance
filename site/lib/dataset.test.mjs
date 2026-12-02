@@ -839,3 +839,64 @@ test("a run that recorded no test reads as a run that got no answer", () => {
     assert.doesNotMatch(card + entry, /not supported|supported|not tested/, label);
   }
 });
+
+// The latest endpoint lists the tests that got no answer one by one, from the
+// records the target page lists, so the two cannot disagree. A scored row
+// lists as many as it counts; a run that got no answer at all lists none.
+test("the latest endpoint lists each target's tests that got no answer, as its page does", async () => {
+  const { unansweredRecords } = await import("./unanswered.mjs");
+  let listed = 0;
+  for (const entry of MODELS) {
+    const m = entry.model;
+    for (const t of buildLatest(m, site).targets) {
+      assert.ok(Array.isArray(t.unanswered), `${entry.name} ${t.slug}: a list on every row`);
+      assert.deepEqual(t.unanswered, unansweredRecords(m.perTarget[t.slug]?.unanswered), `${entry.name} ${t.slug}: the page's records`);
+      if (t.baseline) continue;
+      if (t.grade.letter != null) assert.equal(t.unanswered.length, t.counts.indeterminate, `${entry.name} ${t.slug}: one record per unanswered test`);
+      else if (t.counts.indeterminate === t.counts.total) assert.deepEqual(t.unanswered, [], `${entry.name} ${t.slug}: a run with no answer at all lists none`);
+      for (const u of t.unanswered) {
+        listed++;
+        assert.deepEqual(sortedKeys(u), ["area", "file", "line", "noAnswerTwice", "reason", "reasonWords", "test", "tier"]);
+        assert.ok(t.areas.some((a) => a.key === u.area), `${t.slug}: ${u.area} is one of its areas`);
+        assert.equal(typeof u.reasonWords, "string");
+      }
+    }
+    if (entry.unanswered.length) assert.ok(listed > 0, `${entry.name}: ${listed} tests listed`);
+  }
+  assert.match(buildIndex(model, site).unanswered.description, /counts\.indeterminate/);
+});
+
+// A test file whose tables failed to provision, in a run that provisioned
+// elsewhere: its tests are reported skipped with the no-answer marker and no
+// failure message. Each is listed with its reason and no line, and is neither
+// a skip nor a finding.
+test("tests whose file failed to provision are listed with their reason and no line", () => {
+  let file = null;
+  let stamped = 0;
+  const m = pipelineModel((ts) => {
+    const t = ts.find((x) => !x.slug.startsWith("dynamodb") && x.raw.testResults.some((tr) => /\/tier1\//.test(tr.name)));
+    const tr = t.raw.testResults.find((x) => /\/tier1\//.test(x.name) && (x.assertionResults ?? []).filter((a) => a.status === "passed").length >= 2);
+    file = { slug: t.slug, name: tr.name };
+    for (const ar of tr.assertionResults) {
+      if (ar.status !== "passed") continue;
+      ar.status = "skipped";
+      ar.failureMessages = [];
+      ar.meta = { ...(ar.meta ?? {}), indeterminate: { reason: "transport", at: "test" } };
+      stamped++;
+    }
+  }).model;
+  const t = buildLatest(m, site).targets.find((x) => x.slug === file.slug);
+  assert.ok(stamped >= 2, `${stamped} tests stamped`);
+  assert.notEqual(t.grade.letter, null, "the run is still scored");
+  assert.equal(t.counts.indeterminate, stamped);
+  assert.equal(t.unanswered.length, stamped);
+  for (const u of t.unanswered) {
+    assert.ok(file.name.endsWith(u.file), u.file);
+    assert.equal(u.line, null);
+    assert.equal(u.reason, "transport");
+    assert.equal(u.reasonWords, "a transport failure or 5xx");
+    assert.equal(u.noAnswerTwice, false);
+  }
+  const findings = m.perTarget[file.slug].findings.filter((f) => file.name.endsWith(f.file));
+  assert.ok(!findings.some((f) => t.unanswered.some((u) => u.test === f.fullName)), "none is also a finding");
+});

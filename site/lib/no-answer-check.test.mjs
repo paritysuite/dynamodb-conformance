@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { failCountSweep, methodChangeSweep, notScoredSweep, runLevelSweep, unansweredFixtureChecks } from "./no-answer-check.mjs";
+import { failCountSweep, methodChangeSweep, noAnswerListIn, noAnswerListSweep, notScoredSweep, runLevelSweep, unansweredFixtureChecks } from "./no-answer-check.mjs";
 import unansweredFixture from "../fixtures/board/_data/unanswered.js";
 
 // The build check's sweeps for tests that got no answer, each held to a page
@@ -68,8 +68,9 @@ test("the not-scored sweep refuses a statement on a scored row and wants one on 
 test("the fixture checks fail a page that does not show the fixture's rows", async () => {
   const una = await unansweredFixture();
   const results = unansweredFixtureChecks(una, "<main></main>");
-  assert.equal(results.length, 4);
+  assert.equal(results.length, 5);
   const byLabel = Object.fromEntries(results.map((r) => [r.label, r.ok]));
+  assert.equal(byLabel["the fixture page lists the tests that got no answer that its endpoint row publishes, with the same reasons"], false);
   assert.equal(byLabel["a run with tests that got no answer keeps its letter and lists both kinds of fail, in counts that add up to the endpoint's"], false);
   assert.equal(byLabel["a run that got no answer at all stays not scored, with a grey chip and no fail count"], false);
   assert.equal(byLabel["a movement across the criteria version's date says the method changed, and a row without one does not"], false);
@@ -77,5 +78,31 @@ test("the fixture checks fail a page that does not show the fixture's rows", asy
   // wrong once its row reads any divergence.
   assert.equal(byLabel["real DynamoDB reads no divergence and full coverage, with no test unanswered"], true);
   const drifted = { ...una, baselineEndpoint: { ...una.baselineEndpoint, divergence: { pct: "0.1%", value: 0.1 } } };
-  assert.equal(unansweredFixtureChecks(drifted, "")[2].ok, false);
+  assert.equal(unansweredFixtureChecks(drifted, "")[3].ok, false);
+});
+
+// The list a page prints, read back against the endpoint's records: the
+// operation, file, name as printed, reason in words and second attempt.
+test("the no-answer list sweep reads each listed test against the endpoint's records", () => {
+  const item = (file, name, words) =>
+    `<li data-no-answer-test="${file}" class="flex"><span aria-hidden="true"></span><span class="min-w-0">\n<span>${name}</span>\n<span class="ml-2 text-xs text-zinc-500">(${words})</span></span></li>`;
+  const page = (items) =>
+    `<h2 id="unanswered">Tests that got no answer</h2><ul><li><details><summary><span class="font-mono text-sm text-zinc-900">putItem</span></summary><ul>${items.join("")}</ul></details></li></ul><h2>Next</h2>`;
+  const u = (test, reason, words, twice = false) => ({ test, file: "tests/tier1/putItem/basic.test.ts", line: null, area: "tier1/putItem", tier: "tier1", reason, reasonWords: words, noAnswerTwice: twice });
+  const t = { slug: "a", baseline: false, unanswered: [u("Put — it's <big>", "transport", "a transport failure or 5xx"), u("again", "throttle-exhausted", "throttling that outlasted the retries", true)] };
+  const right = page([
+    item(t.unanswered[1].file, "again", "throttling that outlasted the retries, no answer on both attempts"),
+    item(t.unanswered[0].file, "Put - it&#39;s &lt;big&gt;", "a transport failure or 5xx"),
+  ]);
+  assert.equal(noAnswerListIn(right).length, 2);
+  const good = noAnswerListSweep(lookup({ "/targets/a/index.html": right }), [t]);
+  assert.equal(good.ok, true, good.detail);
+  assert.equal(good.note, "1 pages, 2 tests compared");
+  const once = page([item(t.unanswered[1].file, "again", "throttling that outlasted the retries"), item(t.unanswered[0].file, "Put - it&#39;s &lt;big&gt;", "a transport failure or 5xx")]);
+  const bad = noAnswerListSweep(lookup({ "/targets/a/index.html": once }), [t]);
+  assert.equal(bad.ok, false, "the second attempt is part of what is compared");
+  const short = noAnswerListSweep(lookup({ "/targets/a/index.html": page([item(t.unanswered[1].file, "again", "x")]) }), [t]);
+  assert.match(short.detail, /a: lists 1, endpoint 2/);
+  const stray = noAnswerListSweep(lookup({ "/targets/a/index.html": right }), [{ ...t, unanswered: [] }]);
+  assert.equal(stray.ok, false, "a page listing tests its row does not publish");
 });
