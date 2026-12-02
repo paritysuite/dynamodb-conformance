@@ -210,6 +210,29 @@ describe('merging a re-run back', () => {
     })
   })
 
+  it.each([
+    ['a plain skip', {}],
+    ['a skip with the server-fault marker', { probeServerFault: { message: 'SyntaxError (HTTP 500): boom' } }],
+  ])('a test whose file failed provisioning takes the re-run\'s probe decline, %s', (_, skipMeta) => {
+    const first = vitestDoc([
+      fileResult(A, [assertion(['A', 'passes'], 'passed')]),
+      fileResult(B, [assertion(['B', 'unprovisioned'], 'skipped', noAnswer('transport'))]),
+    ])
+    const out = mergeRerun(first, rerunOf([[B, [assertion(['B', 'unprovisioned'], 'skipped', skipMeta)]]]), { requested: unansweredTests(first) })
+    const v = verdictOf(out.doc, B, ['B', 'unprovisioned'])
+    expect(v.verdict).toBe('skip')
+    expect(v.probeServerFault).toEqual(skipMeta.probeServerFault)
+    expect(find(out.doc, B, ['B', 'unprovisioned']).meta.indeterminate).toBeUndefined()
+    expect(out).toMatchObject({ replaced: 1, again: 0, kept: 0 })
+    expect([out.doc.numPassedTests, out.doc.numFailedTests, out.doc.numPendingTests]).toEqual([1, 0, 1])
+  })
+
+  it('a test that ran and got no answer keeps its first result when the re-run skips it', () => {
+    const first = firstRun()
+    const merged = merge(first, rerunOf([[A, [assertion(['A', 'stuck'], 'skipped')]]]))
+    expect(JSON.stringify(merged)).toBe(JSON.stringify(first))
+  })
+
   it('merges only the requested test from a re-run of its whole sequential describe', () => {
     const first = firstRun()
     const merged = merge(
