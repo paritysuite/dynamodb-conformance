@@ -430,7 +430,9 @@ jobs:
     # here rather than in detect, whose confirmation tail can outlive a GitHub
     # App token (it lives about an hour).
     steps:
-      # This attempt's artifact, and only if there is exactly one.
+      # The commit from the newest attempt in which detect ran, and only if
+      # there is exactly one. Re-running failed jobs starts a new attempt
+      # without detect, so that attempt has no artifact of its own.
       - name: Find the health commit
         id: find
         env:
@@ -438,16 +440,31 @@ jobs:
           DETECT_RESULT: ${{ needs.detect.result }}
         run: |
           set -euo pipefail
-          listing="repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?name=health-commit-${GITHUB_RUN_ATTEMPT}"
+          runs="repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          attempt="$GITHUB_RUN_ATTEMPT"
+          # An attempt's job list holds detect when detect ran in it. The
+          # sweep has well under 100 jobs, so one page holds them all.
+          for n in $(seq "$GITHUB_RUN_ATTEMPT" -1 1); do
+            all=$(gh api "$runs/attempts/$n/jobs?per_page=100" --jq '.jobs | length')
+            others=$(gh api "$runs/attempts/$n/jobs?per_page=100" --jq '[.jobs[].name] - ["Detect splits and record health"] | length')
+            if [ "$all" != "$others" ]; then
+              attempt="$n"
+              break
+            fi
+          done
+          if [ "$attempt" != "$GITHUB_RUN_ATTEMPT" ]; then
+            echo "Detect did not run in attempt $GITHUB_RUN_ATTEMPT; pushing the commit from attempt $attempt, the newest in which it did."
+          fi
+          listing="$runs/artifacts?name=health-commit-${attempt}"
           found=$(gh api "$listing" --jq '.total_count')
           if [ "$found" = "0" ]; then
             if [ "$DETECT_RESULT" != "success" ]; then
               echo "::warning title=Region health::detect ended $DETECT_RESULT and uploaded no health commit, so this sweep's health record may not have been persisted"
             else
-              echo "No health commit in this attempt, so nothing to push."
+              echo "No health commit in attempt $attempt, so nothing to push."
             fi
           elif [ "$found" != "1" ]; then
-            echo "::error title=Region health::$found artifacts are named health-commit-${GITHUB_RUN_ATTEMPT}, so nothing was pushed"
+            echo "::error title=Region health::$found artifacts are named health-commit-${attempt}, so nothing was pushed"
             exit 1
           else
             echo "id=$(gh api "$listing" --jq '.artifacts[0].id')" >> "$GITHUB_OUTPUT"

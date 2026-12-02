@@ -593,7 +593,10 @@ describe('a push job accepts one commit on its base that touches only its own pa
       ...['git reset --hard', 'git merge --ff-only', 'git push'].map((n) => script.indexOf(n)).filter((i) => i > -1),
     )
     for (const check of [count, parent, paths, refuse]) expect(check).toBeLessThan(moves)
-    expect(script.slice(refuse, moves)).toMatch(/exit 1/)
+    // Each refusal ends the step: the single-commit one before the paths are
+    // read, the paths one before anything moves.
+    expect(script.slice(parent, paths), `${name}: the single-commit refusal does not exit`).toMatch(/exit 1/)
+    expect(script.slice(refuse, moves), `${name}: the paths refusal does not exit`).toMatch(/exit 1/)
 
     // Downloaded by the id its build job or its own listing reported, never by
     // name, into runner.temp.

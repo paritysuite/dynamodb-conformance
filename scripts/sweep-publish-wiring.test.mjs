@@ -123,8 +123,13 @@ describe('the sweep publishes the board it derives from the health record', () =
     expect(find.id).toBe('find')
     // This attempt's artifact only, exactly one of it, and downloaded by the
     // id the listing gave.
-    expect(find.run).toContain('artifacts?name=health-commit-${GITHUB_RUN_ATTEMPT}')
+    expect(find.run).toContain('artifacts?name=health-commit-${attempt}')
     expect(find.run).toMatch(/elif \[ "\$found" != "1" \]; then[\s\S]*exit 1/)
+    // After a re-run of failed jobs, the newest attempt in which detect ran.
+    expect(find.run).toContain('for n in $(seq "$GITHUB_RUN_ATTEMPT" -1 1); do')
+    expect(find.run).toContain('"$runs/attempts/$n/jobs?per_page=100"')
+    expect(find.run).toContain(`- ["${loadYaml(workflow).jobs.detect.name}"]`)
+    expect(find.run).toMatch(/if \[ "\$all" != "\$others" \]; then\s*attempt="\$n"\s*break/)
     expect(find.run).toMatch(/if \[ "\$DETECT_RESULT" != "success" \]; then\s*echo "::warning/)
     expect(find.env.DETECT_RESULT).toBe('${{ needs.detect.result }}')
     const download = pushJob.steps.find((s) => String(s.uses).startsWith('actions/download-artifact@'))
