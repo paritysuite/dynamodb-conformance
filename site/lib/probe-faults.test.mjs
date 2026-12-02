@@ -70,3 +70,33 @@ test("the target and per-run pages put the note in their coverage line", () => {
   assert.match(lineWith(read("../src/targets/target.webc"), "of the suite implemented"), /<probe-fault-note :row="\$data\.target\.current"><\/probe-fault-note>/);
   assert.match(lineWith(read("../src/targets/run.webc"), "covered<span"), /<probe-fault-note :row="\$data\.point"><\/probe-fault-note>/);
 });
+
+// The build check's two halves, held to a page that is right and one that is
+// broken, so neither passes on everything.
+test("the page sweep and the fixture check pass a right page and fail a broken one", async () => {
+  const { probeFaultSweep, probeFaultFixtureCheck } = await import("./probe-faults.mjs");
+  const note = (n) => `<span data-probe-fault-skips="${n}"><span> · </span><span>${probeFaultClause({ skippedOnFault: n })}</span></span>`;
+  const row = (slug, n) => ({ slug, counts: { skippedOnFault: n } });
+  const latest = [row("a", 2), row("b", 0)];
+  const runs = [{ id: "2026-12-01", targets: [row("a", 2)] }];
+  const pages = { "/targets/a/index.html": `<p>${note(2)}</p>`, "/targets/b/index.html": "<p></p>", "/targets/a/2026-12-01/index.html": `<p>${note(2)}</p>` };
+  const pageOf = (path) => pages[path] ?? null;
+  const good = probeFaultSweep(pageOf, latest, runs);
+  assert.equal(good.ok, true, good.detail);
+  assert.equal(good.note, "3 pages");
+  const broken = { ...pages, "/targets/b/index.html": `<p>${note(1)}</p>`, "/targets/a/2026-12-01/index.html": `<p>${note(3)}</p>` };
+  const bad = probeFaultSweep((path) => broken[path] ?? null, latest, runs);
+  assert.equal(bad.ok, false);
+  assert.match(bad.detail, /b: shows 1 note\(s\) for a row with none; a 2026-12-01: count 3, endpoint 2/);
+  assert.equal(probeFaultSweep(() => null, latest, runs).ok, false, "no page read is not a pass");
+
+  const pf = { marked: 2, crashed: { endpoint: row("a", 2) }, clean: { endpoint: row("b", 0) } };
+  const fixture = (crashed) =>
+    `<p data-case="crashed-current">${note(crashed)}</p><p data-case="crashed-point">${note(crashed)}</p><p data-case="clean-current"></p><p data-case="clean-point"></p>`;
+  const right = probeFaultFixtureCheck(pf, fixture(2));
+  assert.equal(right.ok, true, right.detail);
+  const wrong = probeFaultFixtureCheck(pf, fixture(1));
+  assert.equal(wrong.ok, false);
+  assert.match(wrong.detail, /row: count 1, endpoint 2/);
+  assert.equal(probeFaultFixtureCheck({ ...pf, marked: 0 }, fixture(2)).ok, false, "a fixture that marked nothing proves nothing");
+});

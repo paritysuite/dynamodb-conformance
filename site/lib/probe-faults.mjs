@@ -45,3 +45,60 @@ export function probeFaultPageProblems(html, expected) {
     text !== wanted && `reads "${text}", wanted "${wanted}"`,
   ].filter(Boolean);
 }
+
+/**
+ * The build check over every target and per-run page: each counts the skips a
+ * crashed probe caused as its endpoint row does, the target page against
+ * latest.json and each per-run page against that run in runs.json, and a row
+ * without any shows nothing extra. Returns { ok, label, detail, note }.
+ */
+export function probeFaultSweep(pageOf, latestTargets, runs) {
+  const mismatch = [];
+  let pages = 0;
+  for (const t of latestTargets) {
+    const html = pageOf(`/targets/${t.slug}/index.html`);
+    if (html == null || t.baseline) continue;
+    pages++;
+    for (const p of probeFaultPageProblems(html, t.counts.skippedOnFault)) mismatch.push(`${t.slug}: ${p}`);
+  }
+  for (const run of runs) {
+    for (const t of run.targets) {
+      const html = pageOf(`/targets/${t.slug}/${run.id}/index.html`);
+      if (html == null || t.baseline) continue;
+      pages++;
+      for (const p of probeFaultPageProblems(html, t.counts.skippedOnFault)) mismatch.push(`${t.slug} ${run.id}: ${p}`);
+    }
+  }
+  return {
+    ok: pages > 0 && mismatch.length === 0,
+    label: "target and run pages count the skips a crashed probe caused as their endpoint does, and show nothing where there are none",
+    detail: `${pages} page(s) read; ${mismatch.slice(0, 3).join("; ")}`,
+    note: `${pages} pages`,
+  };
+}
+
+/**
+ * The build check over the fixture page (fixtures/board/_data/probeFault.js),
+ * built from raw results carrying the probe marker, since the committed data
+ * may hold none: the row and the run point each say how many tests were
+ * skipped because the target crashed on its probe, in the endpoint's count,
+ * and a row without any says nothing. `pf` is the fixture's data and `page`
+ * the built page.
+ */
+export function probeFaultFixtureCheck(pf, page) {
+  const pfCase = (key) => (page.split(`data-case="${key}">`)[1] ?? "").split("</p>")[0];
+  const problems = [
+    !(pf.marked > 0) && "the fixture marked no test",
+    pf.crashed.endpoint?.counts?.skippedOnFault !== pf.marked && `endpoint counts ${pf.crashed.endpoint?.counts?.skippedOnFault}, fixture marked ${pf.marked}`,
+    pf.clean.endpoint?.counts?.skippedOnFault !== 0 && "the clean row's endpoint counts some",
+    ...probeFaultPageProblems(pfCase("crashed-current"), pf.marked).map((p) => `row: ${p}`),
+    ...probeFaultPageProblems(pfCase("crashed-point"), pf.marked).map((p) => `run point: ${p}`),
+    ...probeFaultPageProblems(pfCase("clean-current"), 0).map((p) => `clean row: ${p}`),
+    ...probeFaultPageProblems(pfCase("clean-point"), 0).map((p) => `clean run point: ${p}`),
+  ].filter(Boolean);
+  return {
+    ok: problems.length === 0,
+    label: "a run whose probe crashed says how many tests that skipped, beside coverage, and a run without one does not",
+    detail: problems.join("; "),
+  };
+}
