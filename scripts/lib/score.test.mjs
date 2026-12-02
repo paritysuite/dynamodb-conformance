@@ -8,7 +8,12 @@ const walk = (dir) =>
     e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)],
   )
 import {
+  AWS_RULE,
+  EMULATOR_RULE,
   cohortOf,
+  isRunUnanswered,
+  rateOf,
+  tierAxesOf,
   GROUND_TRUTH_LANES,
   GROUND_TRUTH_SLUG,
   isPublishedTarget,
@@ -76,9 +81,10 @@ describe('scoreResults', () => {
     })
   })
 
-  it('classifies a failed test carrying meta.indeterminate out of both sides of the rate', () => {
-    // AE2: a failed observation counts neither for nor against a target, so
-    // the rate is unchanged by a region (or a run) having a bad day.
+  it('keeps a failed test carrying meta.indeterminate apart from the answered fails', () => {
+    // The count of answered fails never includes an unanswered test, so a
+    // reader can tell the two apart. The rules that decide what an unanswered
+    // test costs live in rateOf and axesOf.
     const raw = {
       testResults: [
         {
@@ -97,7 +103,8 @@ describe('scoreResults', () => {
     }
     const scored = scoreResults(raw)
     expect(scored).toMatchObject({ passed: 1, failed: 0, skipped: 0, indeterminate: 1, count: 2 })
-    expect(passRate(scored.passed, scored.failed)).toBe(100)
+    expect(rateOf(scored, { rule: AWS_RULE })).toBe(100)
+    expect(rateOf(scored)).toBe(50)
   })
 
   it('a run-level sidecar makes the whole run indeterminate, not failed', () => {
@@ -112,7 +119,127 @@ describe('scoreResults', () => {
     const sidecar = { runLevel: [{ reason: 'table-active-timeout', phase: 'provisioning' }] }
     const scored = scoreResults(raw, sidecar)
     expect(scored).toMatchObject({ passed: 0, failed: 0, indeterminate: 1 })
-    expect(passRate(scored.passed, scored.failed)).toBeNull()
+    expect(rateOf(scored)).toBeNull()
+    expect(rateOf(scored, { rule: AWS_RULE })).toBeNull()
+  })
+
+  it('rates part of an answered run whose every test went unanswered as all wrong, given the run', () => {
+    const part = { passed: 0, failed: 0, indeterminate: 3, count: 3 }
+    const run = { passed: 10, failed: 2, indeterminate: 3, count: 20 }
+    expect(rateOf(part, { run })).toBe(0)
+    // Without the run, the part reads as a run that answered nothing.
+    expect(rateOf(part)).toBeNull()
+    expect(rateOf(part, { run: { count: 3, indeterminate: 3 } })).toBeNull()
+  })
+})
+
+describe('isRunUnanswered', () => {
+  it('is true only when the run answered nothing, an empty run included', () => {
+    expect(isRunUnanswered({ count: 0, indeterminate: 0 })).toBe(true)
+    expect(isRunUnanswered({ count: 12, indeterminate: 12 })).toBe(true)
+    expect(isRunUnanswered({ count: 12, indeterminate: 11 })).toBe(false)
+    expect(isRunUnanswered({ count: 12, indeterminate: 1 })).toBe(false)
+    expect(isRunUnanswered({ count: 12, indeterminate: 0 })).toBe(false)
+    expect(isRunUnanswered({ count: 12 })).toBe(false)
+  })
+
+  it('reads a run-level sidecar as a run that answered nothing', () => {
+    const raw = result({ tier1: { p: 3, f: 1 }, tier2: { s: 2 } })
+    expect(isRunUnanswered(scoreResults(raw))).toBe(false)
+    expect(isRunUnanswered(scoreResults(raw, { runLevel: [{ reason: 'table-active-timeout' }] }))).toBe(true)
+  })
+
+  it('has no opinion on something that is not a run', () => {
+    expect(isRunUnanswered(null)).toBe(false)
+    expect(isRunUnanswered(undefined)).toBe(false)
+    expect(isRunUnanswered({})).toBe(false)
+  })
+})
+
+describe('tierAxesOf', () => {
+  // A tier is part of a run, so whether the run answered anything comes from
+  // the run, passed as `run`, and never from the tier's own tally.
+  const run = { passed: 20, failed: 3, skipped: 2, indeterminate: 2, count: 27 }
+
+  it('reads a tier tally through the same rule as the headline', () => {
+    const tally = { p: 6, f: 1, s: 1, i: 2 }
+    expect(tierAxesOf(tally, { run }).divergence).toBeCloseTo(30, 10)
+    expect(tierAxesOf(tally, { run }).coverage).toBeCloseTo(90, 10)
+    expect(tierAxesOf(tally, { run, rule: EMULATOR_RULE })).toEqual(tierAxesOf(tally, { run }))
+    expect(tierAxesOf(tally, { run, rule: AWS_RULE })).toEqual({ divergence: null, coverage: null })
+    expect(tierAxesOf({ p: 0, f: 0, s: 0, i: 0 }, { run })).toEqual({ divergence: null, coverage: null })
+  })
+
+  it('grades a tier where every test went unanswered as all wrong, when the run answered something', () => {
+    // Every test unanswered is "not scored" only for a whole run. A tier is a
+    // slice of a graded run, so its unanswered tests are fails like any other.
+    expect(tierAxesOf({ p: 0, f: 0, s: 0, i: 2 }, { run })).toEqual({ divergence: 100, coverage: 100 })
+    expect(tierAxesOf({ p: 0, f: 0, s: 3, i: 1 }, { run })).toEqual({ divergence: 25, coverage: 25 })
+  })
+
+  it('gives every tier no figure when the run answered nothing', () => {
+    const silent = { passed: 0, failed: 0, skipped: 0, indeterminate: 6, count: 6 }
+    for (const rule of [EMULATOR_RULE, AWS_RULE]) {
+      expect(tierAxesOf({ p: 0, f: 0, s: 0, i: 6 }, { run: silent, rule }), rule).toEqual({
+        divergence: null,
+        coverage: null,
+      })
+    }
+  })
+
+  it('keeps the real-AWS rule to the tier itself: a tier with an answer for every test still reads', () => {
+    expect(tierAxesOf({ p: 4, f: 0, s: 0, i: 0 }, { run, rule: AWS_RULE })).toEqual({ divergence: 0, coverage: 100 })
+  })
+
+  it('refuses a tier without its run, so no caller can read a tier as though it were the run', () => {
+    expect(() => tierAxesOf({ p: 0, f: 0, s: 0, i: 2 })).toThrow(/run/)
+  })
+
+  it('reads a tier of a raw run the same way, end to end', () => {
+    // An otherwise answered run whose tier 2 got no answer at all.
+    const raw = result({ tier1: { p: 4, f: 1 }, tier3: { p: 2 } })
+    raw.testResults.push({
+      name: '/repo/tests/tier2/x.test.ts',
+      assertionResults: [1, 2].map((n) => ({
+        title: `t${n}`,
+        fullName: `t${n}`,
+        status: 'failed',
+        meta: { indeterminate: { reason: 'transport', at: 'test' } },
+      })),
+    })
+    const scored = scoreResults(raw)
+    expect(scored.summary.tier2).toEqual({ p: 0, f: 0, s: 0, i: 2 })
+    expect(tierAxesOf(scored.summary.tier2, { run: scored })).toEqual({ divergence: 100, coverage: 100 })
+  })
+})
+
+describe('rateOf', () => {
+  it('counts an unanswered test as a fail on an emulator', () => {
+    const counts = { passed: 6, failed: 2, skipped: 1, indeterminate: 2, count: 11 }
+    expect(rateOf(counts)).toBeCloseTo(60, 10)
+    expect(rateOf(counts, { rule: EMULATOR_RULE })).toBe(rateOf(counts))
+  })
+
+  it('keeps the earlier rate for real AWS, which leaves unanswered tests out', () => {
+    const counts = { passed: 6, failed: 2, skipped: 1, indeterminate: 2, count: 11 }
+    expect(rateOf(counts, { rule: AWS_RULE })).toBe(passRate(6, 2))
+  })
+
+  it('has no rate for a run that answered nothing, under either rule', () => {
+    for (const rule of [EMULATOR_RULE, AWS_RULE]) {
+      expect(rateOf({ passed: 0, failed: 0, skipped: 0, indeterminate: 5, count: 5 }, { rule }), rule).toBeNull()
+      expect(rateOf({ passed: 0, failed: 0, skipped: 0, indeterminate: 0, count: 0 }, { rule }), rule).toBeNull()
+    }
+  })
+
+  it('agrees with passRate on a run with no unanswered tests', () => {
+    const counts = { passed: 9, failed: 1, skipped: 3, indeterminate: 0, count: 13 }
+    expect(rateOf(counts)).toBe(passRate(9, 1))
+    expect(rateOf(counts, { rule: AWS_RULE })).toBe(passRate(9, 1))
+  })
+
+  it('refuses a rule it does not know', () => {
+    expect(() => rateOf({ passed: 1, failed: 0, count: 1 }, { rule: 'AWS' })).toThrow(/rule/)
   })
 })
 
@@ -176,6 +303,29 @@ describe('per-region scoring', () => {
     expect(rateIn(regions['us-east-1'])).toBe(100)
     expect(rateIn(regions['eu-west-2'])).toBeCloseTo((2 / 3) * 100, 5)
     expect(headline).toEqual({ region: 'us-east-1', rate: 100 })
+  })
+
+  it('picks the same headline region when unanswered tests count as fails, and publishes the rate with them in', () => {
+    // An unanswered test is the same absence in every region, so it adds the
+    // same amount to every region's denominator and cannot reorder them. The
+    // region below is the one the earlier rate (unanswered tests left out)
+    // picked for these verdicts.
+    const verdicts = [
+      ...suite({ verdict: 'fail', observed: rejected }),
+      { file: '/repo/tests/tier2/c.test.ts', fullName: 'c', verdict: 'indeterminate' },
+    ]
+    const { regions, headline } = scoreAcrossRegions(verdicts, registry, REGIONS)
+    expect(headline.region).toBe('us-east-1')
+    expect(headline.rate).toBeCloseTo(75, 10)
+    expect(rateOf(regions['eu-west-2'])).toBeCloseTo(50, 10)
+    // Real AWS keeps the earlier rate on the same verdicts, and the same region.
+    const aws = scoreAcrossRegions(verdicts, registry, REGIONS, { rule: AWS_RULE })
+    expect(aws.headline).toEqual({ region: 'us-east-1', rate: 100 })
+  })
+
+  it('has no headline rate for a run that answered nothing', () => {
+    const verdicts = [{ file: '/repo/tests/tier1/a.test.ts', fullName: 'a', verdict: 'indeterminate' }]
+    expect(scoreAcrossRegions(verdicts, registry, REGIONS).headline).toEqual({ region: 'eu-central-1', rate: null })
   })
 
   it('an engine doing something no region does fails everywhere, and the failure survives the headline (AE4)', () => {

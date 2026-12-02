@@ -23,7 +23,7 @@ import {
   label,
   rowConfigurationOf,
 } from "dynamodb-conformance/scripts/summarise.mjs";
-import { GROUND_TRUTH_SLUG, axesOf, passRate, scoreResults, tierOf } from "dynamodb-conformance/scripts/lib/score.mjs";
+import { GROUND_TRUTH_SLUG, axesOf, isRunUnanswered, passRate, rateOf, scoreResults, tierAxesOf, tierOf } from "dynamodb-conformance/scripts/lib/score.mjs";
 import { figuresDiffer } from "dynamodb-conformance/scripts/lib/standings.mjs";
 import { classifyResults } from "dynamodb-conformance/scripts/lib/classify.mjs";
 import {
@@ -34,11 +34,13 @@ import {
   GRADE_BANDS,
   GRADING_CRITERIA_EFFECTIVE,
   GRADING_VERSION,
+  GRADING_VERSION_EFFECTIVE,
   bandOf,
   compareGrades,
   effectiveOf,
   gradeOf,
   gradingCriteriaEffectiveLabel,
+  gradingVersionEffectiveLabel,
   regionalClauseOf,
   regionalGapOf,
   regionalLetterOf,
@@ -47,18 +49,21 @@ import {
 
 export { DISPLAY, REPO, TARGETS, CHANNELS_SHOWN, GROUND_TRUTH_SLUG, configurationOf, display, distributionOf, isVariant, licenceOf, projectOf, repoUrl, label, rowConfigurationOf, tierOf };
 
-// The two published figures, from the suite's own definition. Re-exported so
-// every site module derives them from one place: each surface that restated
-// the formula inline also quietly dropped the guard axesOf applies to a run
-// carrying indeterminates.
-export { axesOf };
+// The two published figures and the published rate, from the suite's own
+// definitions. Re-exported so every site module derives them from one place:
+// each surface that restated a formula inline also quietly dropped a rule the
+// suite applies. A figure for part of a run (a tier, an area, a capability)
+// passes the run's counts as `run`, so that a part where every test went
+// unanswered inside a run that answered elsewhere grades as all wrong rather
+// than as a run nobody could score.
+export { axesOf, rateOf, tierAxesOf };
 
 // The letter grade, imported from the suite like the rest of the scoring so
 // the board, the README table and the badges grade from one definition. The
 // grade is derived from a row's two published values at the point of use -
 // never stored on the row - so every surface that shows a letter shows the
 // one implied by the figures beside it.
-export { A_PLUS, BASELINE_GRADE, BASELINE_LABEL, COVERAGE_DIVISOR, GRADE_BANDS, GRADING_CRITERIA_EFFECTIVE, GRADING_VERSION, bandOf, effectiveOf, gradeOf, gradingCriteriaEffectiveLabel };
+export { A_PLUS, BASELINE_GRADE, BASELINE_LABEL, COVERAGE_DIVISOR, GRADE_BANDS, GRADING_CRITERIA_EFFECTIVE, GRADING_VERSION, GRADING_VERSION_EFFECTIVE, bandOf, effectiveOf, gradeOf, gradingCriteriaEffectiveLabel, gradingVersionEffectiveLabel };
 
 // Where a row's letter does not hold in every region (#271), from the suite so
 // the board, the target page and the README table name the same regions.
@@ -189,6 +194,24 @@ export function regionalClauseForRow(row, slug) {
 export const METRIC_CHANGED_ON = GRADING_CRITERIA_EFFECTIVE;
 export const scoredOnCorrectness = (date) => !!date && date < METRIC_CHANGED_ON;
 
+// The day the current grading criteria took effect. Every stored run is
+// regraded under them, but runs measured before it were measured without what
+// came with them, so the first movement that crosses the date compares two
+// runs measured differently and says so. Movement between two runs on the
+// same side of the date is a like-for-like comparison and carries no label.
+// Both dates are ISO, so a string compare orders them.
+export const GRADING_METHOD_CHANGED_ON = GRADING_VERSION_EFFECTIVE;
+export const methodChangedBetween = (prevDate, curDate) =>
+  typeof prevDate === "string" && typeof curDate === "string" &&
+  prevDate < GRADING_METHOD_CHANGED_ON && curDate >= GRADING_METHOD_CHANGED_ON;
+
+// What a movement across that date says, beside its delta and in the feed.
+export const METHOD_CHANGE = {
+  version: GRADING_VERSION,
+  short: "method changed",
+  label: `grading criteria version ${GRADING_VERSION} took effect between these runs, so a test that got no answer now counts as a fail and part of this movement can be the change of method rather than the target`,
+};
+
 // Keyed by project, not slug: a build of a self-maintained engine is the
 // same conflict of interest as the engine, and an exact-slug lookup let the
 // wasm build's page and its maintainedByAuthor field claim otherwise.
@@ -288,16 +311,22 @@ const verdictsOf = (raw) => {
 // a pass would be the wrong direction if it ever did).
 const verdictFor = (verdicts, ar) => verdicts.get(ar) ?? "skip";
 
-// The state of an operation area or a capability, read from its answered tests.
-// `unanswered` is an area where nothing was observed: no test passed or failed
-// and at least one got no answer, or the whole run got none. Reading that as
-// "unsupported" would say the target lacks a feature nobody saw it answer for.
-// Where some tests were answered and some were not, the state is read from the
-// answered ones alone, and the indeterminate count beside it says so.
+// The state of an operation area or a capability. An unanswered test counts as
+// a fail, as it does in the figures (axesOf): it is something the target was
+// asked and did not answer, so an area of passes and unanswered tests is
+// partial, never supported.
+//
+// `unanswered` is an area where nothing was answered: no test passed or failed
+// and at least one got no answer, or the whole run got none. Its unanswered
+// tests still count against the target in the figures, so in a run that was
+// answered elsewhere it reads as all wrong there; the state keeps it apart from
+// "failing" because nobody saw the target give a wrong answer, and from
+// "unsupported" because nobody saw it decline.
 export function areaState({ passed, failed, skipped, indeterminate = 0 }, { runUnanswered = false } = {}) {
   if (passed === 0 && failed === 0 && (indeterminate > 0 || runUnanswered)) return "unanswered";
-  if (passed === 0 && failed === 0) return "unsupported"; // nothing implemented (all skipped)
-  if (failed === 0 && skipped === 0) return "supported"; // every test passes
+  const wrong = failed + indeterminate;
+  if (passed === 0 && wrong === 0) return "unsupported"; // nothing implemented (all skipped)
+  if (wrong === 0 && skipped === 0) return "supported"; // every test passes
   if (passed === 0) return "failing"; // implemented, but every run fails
   return "partial"; // a mix: passes some, fails and/or skips others
 }
@@ -423,22 +452,16 @@ export function capabilityTallies(raw, manifest) {
   });
 }
 
-// Whether a row's whole run got no answer: every test it counts is unanswered.
-// That is what a run-level fault leaves behind. The suite reads the run's
-// sidecar and marks every test indeterminate, and the row's counts come to the
-// site from the suite's summary in that shape. The tallies below cannot see
-// it: they are read from the results file alone, which records each test's own
-// status and nothing about the run, so they would otherwise publish figures
-// for a run the row says got no answer.
-//
-// A run that recorded no test at all is the same case: nothing in it was
-// answered, and its tallies would otherwise read "not supported" for every
-// feature on the strength of no test. A sidecar beside such a file leaves its
-// counts at zero, so the zero is what says so.
-export const isRunUnanswered = (row) => {
-  if (row?.count === 0) return true;
-  return (row?.count ?? 0) > 0 && (row?.indeterminate ?? 0) === row.count;
-};
+// Whether a row's whole run got no answer: every test it counts is unanswered,
+// or it counts no test at all. That is what a run-level fault leaves behind,
+// and the one case that is not scored: the suite reads the run's sidecar and
+// marks every test indeterminate, and the row's counts come to the site in
+// that shape. The suite's own helper, so the site and the README table cannot
+// disagree about which runs those are. The tallies below cannot see it: they
+// are read from the results file alone, which records each test's own status
+// and nothing about the run, so they would otherwise publish figures for a run
+// the row says got no answer.
+export { isRunUnanswered };
 
 // Area or capability tallies restated for a run that got no answer: every test
 // in each counted as unanswered, which is how the suite's classifier counts
@@ -460,19 +483,13 @@ export function unansweredTallies(tallies) {
   }));
 }
 
-// Numeric correctness for charts / sorting / movement: correctness over
-// IMPLEMENTED operations, passed / (passed + failed). Skips are excluded from
-// the denominator (an operation the target doesn't implement is scope, not a
-// fail). null when nothing was implemented. The suite's passRate under the
-// name the site's callers already use.
-const value = passRate;
+// The published rate as a display string, one decimal place, "-" where there
+// is none. Formatting is the only thing the site adds over rateOf.
+export const pctOf = (rate) => (rate == null ? "-" : `${rate.toFixed(1)}%`);
 
-// The same number as a display string, one decimal place, "-" when nothing was
-// implemented. Formatting is the only thing the site adds over passRate.
-export const pct = (passed, failed) => {
-  const rate = passRate(passed, failed);
-  return rate === null ? "-" : `${rate.toFixed(1)}%`;
-};
+// passed / (passed + failed) as a display string. Kept for callers formatting a
+// pass rate over answered tests; the published correctness is rateOf.
+export const pct = (passed, failed) => pctOf(passRate(passed, failed));
 
 export const runDateOf = (raw) =>
   raw?.startTime ? new Date(raw.startTime).toISOString().slice(0, 10) : "-";
@@ -495,6 +512,12 @@ const NOTHING_SCORED = {
 
 const tierTotal = (t) => t.p + t.f + t.s + t.i;
 
+// How many tests a row implemented: what it answered, plus what it was asked
+// and did not answer, which counts as a fail. A run that answered nothing
+// implemented nothing anyone saw.
+export const implementedOf = ({ passed = 0, failed = 0, indeterminate = 0, count } = {}) =>
+  isRunUnanswered({ count, indeterminate }) ? passed + failed : passed + failed + indeterminate;
+
 // A percentage as published, or "-" when there was nothing to measure. Exported
 // so the per-region model formats figures identically rather than restating it.
 export const asPct = (v) => (v == null ? "-" : `${v.toFixed(1)}%`);
@@ -503,17 +526,16 @@ export const asPct = (v) => (v == null ? "-" : `${v.toFixed(1)}%`);
 // whole tier, coverage beside it. Correctness is kept under its own name rather
 // than left as the unqualified percentage it used to be, so a consumer reading
 // a tier figure cannot get the old meaning from a field that changed under it.
-export function tierFigures(t) {
+//
+// A tier is part of a run, so `run` (the run's counts) is required: whether the
+// run answered anything decides whether the tier has figures at all.
+export function tierFigures(t, { run } = {}) {
+  if (!run) throw new Error("tierFigures needs the counts of the run the tier belongs to (`run`)");
   const total = tierTotal(t);
-  const implemented = t.p + t.f;
   // The suite's axes, not a local copy: a tier figure and a headline figure
   // that drifted apart would put two different divergences on one page.
-  const { divergence: divergenceValue, coverage: coverageValue } = axesOf({
-    passed: t.p,
-    failed: t.f,
-    count: total,
-    indeterminate: t.i,
-  });
+  const { divergence: divergenceValue, coverage: coverageValue } = tierAxesOf(t, { run });
+  const correctnessValue = rateOf({ passed: t.p, failed: t.f, indeterminate: t.i, count: total }, { run });
   return {
     passed: t.p,
     failed: t.f,
@@ -524,8 +546,8 @@ export function tierFigures(t) {
     divergence: asPct(divergenceValue),
     coverageValue,
     coverage: asPct(coverageValue),
-    correctnessValue: passRate(t.p, t.f),
-    correctness: pct(t.p, t.f),
+    correctnessValue,
+    correctness: pctOf(correctnessValue),
   };
 }
 
@@ -548,10 +570,12 @@ export function scoreEmulator(slug, raw, version) {
   const scored = scoreResults(raw, null) ?? NOTHING_SCORED;
   const s = scored.summary;
 
-  const tier = tierFigures;
+  const tier = (t) => tierFigures(t, { run: scored });
 
   const { passed, failed, skipped, indeterminate, count } = scored;
-  const implemented = passed + failed;
+  // An unanswered test counts as implemented, as it does in coverage, unless
+  // the run answered nothing at all.
+  const implemented = implementedOf(scored);
   // Coverage is the scope axis: how much of the suite the target implements at
   // all. Divergence is the risk axis, over the whole suite rather than over
   // what the target attempts. They are kept apart because the consequences
@@ -581,8 +605,8 @@ export function scoreEmulator(slug, raw, version) {
     coverage: coverageValue === null ? "-" : `${coverageValue.toFixed(1)}%`,
     divergenceValue,
     divergence: divergenceValue === null ? "-" : `${divergenceValue.toFixed(1)}%`,
-    total: pct(passed, failed),
-    totalValue: value(passed, failed),
+    total: pctOf(rateOf(scored)),
+    totalValue: rateOf(scored),
     version: version || "-",
     runDate: runDateOf(raw),
   };
@@ -600,9 +624,9 @@ export function dynamodbRow(suiteSize, date) {
     // Derived the same way every other row's tiers are, so the baseline can't
     // carry a hand-written shape that drifts from the scored one.
     tiers: {
-      tier1: tierFigures({ p: suiteSize, f: 0, s: 0, i: 0 }),
-      tier2: tierFigures({ p: suiteSize, f: 0, s: 0, i: 0 }),
-      tier3: tierFigures({ p: suiteSize, f: 0, s: 0, i: 0 }),
+      tier1: tierFigures({ p: suiteSize, f: 0, s: 0, i: 0 }, { run: { count: suiteSize, indeterminate: 0 } }),
+      tier2: tierFigures({ p: suiteSize, f: 0, s: 0, i: 0 }, { run: { count: suiteSize, indeterminate: 0 } }),
+      tier3: tierFigures({ p: suiteSize, f: 0, s: 0, i: 0 }, { run: { count: suiteSize, indeterminate: 0 } }),
     },
     passed: suiteSize,
     failed: 0,

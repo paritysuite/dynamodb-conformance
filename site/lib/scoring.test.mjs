@@ -201,6 +201,16 @@ test("areaState classifies supported / partial / unsupported / failing", () => {
   assert.equal(areaState({ passed: 0, failed: 2, skipped: 9 }), "failing"); // implemented but every run fails
 });
 
+// An unanswered test counts as a fail, so it can never leave an area reading
+// better than a wrong answer would.
+test("areaState counts an unanswered test as a fail, and keeps unanswered for an area nothing answered", () => {
+  assert.equal(areaState({ passed: 5, failed: 0, skipped: 0, indeterminate: 1 }), "partial");
+  assert.equal(areaState({ passed: 5, failed: 0, skipped: 0, indeterminate: 1 }), areaState({ passed: 5, failed: 1, skipped: 0 }));
+  assert.equal(areaState({ passed: 0, failed: 2, skipped: 0, indeterminate: 3 }), "failing");
+  assert.equal(areaState({ passed: 0, failed: 0, skipped: 2, indeterminate: 3 }), "unanswered");
+  assert.equal(areaState({ passed: 0, failed: 0, skipped: 0, indeterminate: 0 }, { runUnanswered: true }), "unanswered");
+});
+
 test("areaTallies keeps every area with counts + state, sorted by tier then group", () => {
   const raw = {
     testResults: [
@@ -299,6 +309,29 @@ test("every scored target is nameable and linkable from the shared maps", () => 
 // either way, a test moving from failing to skipped leaves the divergence
 // numerator and the coverage numerator together, so both figures fall by exactly
 // the same amount. If that ever stops holding, the page is wrong again.
+// A run that answered something, for tiers whose own run is not the point.
+const ANSWERED_RUN = { count: 1000, indeterminate: 0 };
+
+// A tier is part of a run, and whether the run answered anything decides
+// whether the tier has figures. An unanswered test counts as a fail.
+test("a tier counts an unanswered test as a fail, and has no figures only in a run with no answer", () => {
+  const mixed = tierFigures({ p: 6, f: 2, s: 1, i: 1 }, { run: ANSWERED_RUN });
+  assert.equal(mixed.divergenceValue, 30);
+  assert.equal(mixed.coverageValue, 90);
+  assert.ok(Math.abs(mixed.correctnessValue - (6 / 9) * 100) < 1e-9);
+  // Every test unanswered, inside a run answered elsewhere: all wrong.
+  const whole = tierFigures({ p: 0, f: 0, s: 0, i: 4 }, { run: ANSWERED_RUN });
+  assert.equal(whole.divergenceValue, 100);
+  assert.equal(whole.coverageValue, 100);
+  assert.equal(whole.correctnessValue, 0);
+  // The same tier in a run that answered nothing: not scored.
+  const runLevel = tierFigures({ p: 0, f: 0, s: 0, i: 4 }, { run: { count: 4, indeterminate: 4 } });
+  assert.equal(runLevel.divergenceValue, null);
+  assert.equal(runLevel.coverageValue, null);
+  assert.equal(runLevel.correctnessValue, null);
+  assert.throws(() => tierFigures({ p: 1, f: 0, s: 0, i: 0 }), /run/);
+});
+
 test("moving a fail to a skip moves divergence and coverage by identical deltas", () => {
   const cases = [];
   for (const p of [0, 1, 7, 130, 673]) {
@@ -310,18 +343,18 @@ test("moving a fail to a skip moves divergence and coverage by identical deltas"
   }
 
   for (const t of cases) {
-    const before = tierFigures(t);
+    const before = tierFigures(t, { run: ANSWERED_RUN });
     // One fail becomes a skip. Nothing is fixed; the tally size is unchanged.
-    const after = tierFigures({ ...t, f: t.f - 1, s: t.s + 1 });
+    const after = tierFigures({ ...t, f: t.f - 1, s: t.s + 1 }, { run: ANSWERED_RUN });
     const total = t.p + t.f + t.s + t.i;
 
-    // A tally carrying an indeterminate is not scored at all, so there is no
-    // invariant to check on it. That is the point: an unobserved test must not
-    // be a cheaper lever than a withdrawn one.
+    // An unanswered test counts as a fail, so it cannot be a cheaper lever
+    // than a withdrawn one: a tally carrying them obeys the same invariant,
+    // and turning a fail into an unanswered test moves neither figure.
     if (t.i > 0) {
-      assert.equal(before.divergenceValue, null, `partial run scored: ${JSON.stringify(t)}`);
-      assert.equal(before.coverageValue, null, `partial run scored: ${JSON.stringify(t)}`);
-      continue;
+      const asNoAnswer = tierFigures({ ...t, f: t.f - 1, i: t.i + 1 }, { run: ANSWERED_RUN });
+      assert.equal(asNoAnswer.divergenceValue, before.divergenceValue, `no answer is cheaper than a fail: ${JSON.stringify(t)}`);
+      assert.equal(asNoAnswer.coverageValue, before.coverageValue, `no answer is cheaper than a fail: ${JSON.stringify(t)}`);
     }
 
     assert.equal(before.total, after.total, "the denominator must not move");
@@ -343,8 +376,8 @@ test("moving a fail to a skip moves divergence and coverage by identical deltas"
 // moved the other way, because those tests left its denominator too.
 test("the correctness figure this replaced rises on the same withdrawal", () => {
   for (const t of [{ p: 673, f: 213, s: 112, i: 0 }, { p: 7, f: 41, s: 3, i: 0 }, { p: 130, f: 2, s: 0, i: 0 }]) {
-    const before = tierFigures(t);
-    const after = tierFigures({ ...t, f: t.f - 1, s: t.s + 1 });
+    const before = tierFigures(t, { run: ANSWERED_RUN });
+    const after = tierFigures({ ...t, f: t.f - 1, s: t.s + 1 }, { run: ANSWERED_RUN });
     assert.ok(
       after.correctnessValue > before.correctnessValue,
       `correctness should rise on withdrawal for ${JSON.stringify(t)}`,
@@ -358,7 +391,7 @@ test("the correctness figure this replaced rises on the same withdrawal", () => 
 // A target that withdraws its last remaining fail has no divergence left to
 // report, so the identity's endpoint is null rather than a spurious zero.
 test("withdrawing the last fail leaves no divergence, not zero", () => {
-  const after = tierFigures({ p: 0, f: 0, s: 10, i: 0 });
+  const after = tierFigures({ p: 0, f: 0, s: 10, i: 0 }, { run: ANSWERED_RUN });
   assert.equal(after.divergenceValue, null);
   assert.equal(after.divergence, "-");
   assert.equal(after.coverage, "0.0%");

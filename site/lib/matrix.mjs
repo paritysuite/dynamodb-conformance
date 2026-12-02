@@ -21,14 +21,19 @@ const STATE = {
   unsupported: { glyph: "–", cls: "text-zinc-500 dark:text-zinc-400", label: "unsupported" },
 };
 const STATE_FALLBACK = { glyph: "·", cls: "text-zinc-300 dark:text-zinc-700", label: "not tested" };
-// An area with an unanswered test. Its state is read from the answered tests
-// alone, so a tick or a dash there would contradict "not scored" beside it.
+// An area where nothing was answered, in a run that answered elsewhere: every
+// test in it counts as a fail, but nobody saw a wrong answer, so it is not
+// marked as failing either.
+const UNANSWERED = { glyph: "✗", cls: "text-fail-700 dark:text-fail-400", label: "no answer" };
+// An area in a run that got no answer at all, which has no figures. An area
+// with some unanswered tests in a run that was answered elsewhere is graded,
+// those tests counting as fails, and takes the mark its state gives.
 const NOT_SCORED = { glyph: "?", cls: "text-zinc-500 dark:text-zinc-400", label: null };
 
 // Every mark the operations list prints for a state areaState gives, or for an
 // unanswered test. The target page's legend has to name each one, and the
 // build check holds it to that.
-export const OPERATION_MARKS = [...Object.values(STATE), NOT_SCORED].map((s) => s.glyph);
+export const OPERATION_MARKS = [...new Set([...Object.values(STATE), UNANSWERED, NOT_SCORED].map((s) => s.glyph))];
 
 function esc(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -39,6 +44,7 @@ function cellCounts(cell) {
   if (cell.passed) parts.push(formatNumber(cell.passed) + " pass");
   if (cell.failed) parts.push(formatNumber(cell.failed) + " fail");
   if (cell.skipped) parts.push(formatNumber(cell.skipped) + " skip");
+  if (cell.indeterminate && !cell.runUnanswered) parts.push(formatNumber(cell.indeterminate) + " no answer");
   return parts.join(", ");
 }
 
@@ -53,8 +59,15 @@ function cellCounts(cell) {
 // tier above and the headline above that. They were a pass rate over what the
 // area attempted, which on a page whose every other percentage had inverted
 // left the most detailed table on it reading in the opposite direction.
-export function renderTargetOperations(areas) {
+//
+// `run` is the counts of the run the areas belong to (the target's row). Left
+// out, it is read from the areas themselves, which partition the run's tests.
+const runOfAreas = (areas) =>
+  areas.reduce((r, a) => ({ count: r.count + (a.total ?? 0), indeterminate: r.indeterminate + (a.indeterminate ?? 0) }), { count: 0, indeterminate: 0 });
+
+export function renderTargetOperations(areas, run = null) {
   if (!areas || areas.length === 0) return "";
+  const whole = run && run.count != null ? { count: run.count, indeterminate: run.indeterminate ?? 0 } : runOfAreas(areas);
   const byTier = { tier1: [], tier2: [], tier3: [] };
   for (const a of areas) if (byTier[a.tier]) byTier[a.tier].push(a);
   return ["tier1", "tier2", "tier3"]
@@ -64,15 +77,15 @@ export function renderTargetOperations(areas) {
         .slice()
         .sort((a, b) => a.group.localeCompare(b.group))
         .map((a) => {
-          // An area holding an indeterminate is not scored, like a run holding
-          // one, so it prints "-" rather than reading as one implemented nowhere.
+          // Only a run that got no answer leaves an area without figures. An
+          // unanswered test elsewhere counts as a fail, here as in the headline.
           const unanswered = a.indeterminate ?? 0;
-          const notScored = unanswered > 0 || Boolean(a.runUnanswered);
-          const s = notScored ? NOT_SCORED : STATE[a.state] || STATE_FALLBACK;
+          const notScored = Boolean(a.runUnanswered);
+          const s = notScored ? NOT_SCORED : a.state === "unanswered" ? UNANSWERED : STATE[a.state] || STATE_FALLBACK;
           // `divergence`, not `rate`. It held a divergence figure under a name
           // the board used for the retired pass rate, so the one variable read
           // as the opposite direction to the number in it.
-          const axes = axesOf({ passed: a.passed, failed: a.failed, count: a.total, indeterminate: a.indeterminate ?? 0 });
+          const axes = axesOf({ passed: a.passed, failed: a.failed, count: a.total, indeterminate: unanswered }, { run: whole });
           const blank = notScored ? "-" : "n/a";
           const divergence = axes.divergence == null ? blank : `${axes.divergence.toFixed(1)}%`;
           const cover = axes.coverage == null ? blank : `${axes.coverage.toFixed(1)}%`;
@@ -83,17 +96,15 @@ export function renderTargetOperations(areas) {
           // so the sentence names the run instead and the counts are left out.
           const figures = a.runUnanswered
             ? `not scored, because the run got no answer`
-            : unanswered > 0
-              ? `not scored, because ${formatNumber(unanswered)} ${unanswered === 1 ? "test" : "tests"} got no answer`
-              : divergence === "n/a"
-                ? `implements none of it`
-                : `diverges on ${divergence} of it, covers ${cover}`;
+            : divergence === "n/a"
+              ? `implements none of it`
+              : `diverges on ${divergence} of it, covers ${cover}${unanswered > 0 ? `, counting ${formatNumber(unanswered)} ${unanswered === 1 ? "test" : "tests"} that got no answer as ${unanswered === 1 ? "a fail" : "fails"}` : ""}`;
           const describe = `${a.group}: ${s.label ? `${s.label}, ` : ""}${figures}${counts ? ` (${counts})` : ""}`;
           // Fails over the area's size, which for a run with no answers would
           // read as a clean 0 of N.
           const tally = a.runUnanswered
             ? "-"
-            : `${formatNumber(a.failed)}/${formatNumber(a.total)}${a.skipped ? ` · ${formatNumber(a.skipped)} skip` : ""}`;
+            : `${formatNumber(a.failed + (a.indeterminate ?? 0))}/${formatNumber(a.total)}${a.skipped ? ` · ${formatNumber(a.skipped)} skip` : ""}`;
           return `
           <li class="flex items-center justify-between gap-3 py-1.5">
             <span class="flex items-center gap-2 min-w-0">

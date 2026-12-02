@@ -126,7 +126,8 @@
       <span class="text-zinc-700 dark:text-zinc-200 font-medium" @text="m.display"></span>
       <span aria-hidden="true" @text="m.arrow"></span>
       <span class="font-mono tnum text-xs" aria-hidden="true" @text="m.deltaReading"></span>
-      <span class="sr-only" @text="m.label"></span>
+      <span webc:if="m.method" class="text-[0.7rem] font-normal" aria-hidden="true" data-method-mover @text="'· ' + m.method.short"></span>
+      <span class="sr-only" @text="m.label + (m.method ? ', ' + m.method.label : '')"></span>
     </a>
   </div>
 

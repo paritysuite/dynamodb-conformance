@@ -27,7 +27,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 
-import { GRADE_BANDS, gradeOf, gradingCriteriaEffectiveLabel, rowConfigurationOf } from "../lib/scoring.mjs";
+import { GRADE_BANDS, gradeOf, gradingCriteriaEffectiveLabel, gradingVersionEffectiveLabel, rowConfigurationOf } from "../lib/scoring.mjs";
 import { checkAPlusPremise } from "../lib/premise.mjs";
 import { checkRegionalNotes, expectedRegionalNotes } from "../lib/regional-note.mjs";
 import { checkProseLiterals } from "../lib/prose-literals.mjs";
@@ -37,7 +37,8 @@ import { OPERATION_MARKS } from "../lib/matrix.mjs";
 import { directoryEntriesIn, licenceGaps } from "../lib/licence-links.mjs";
 import { FEATURE_LABELS } from "../lib/capabilities.mjs";
 import { NO_ANSWER_HREF } from "../lib/unanswered.mjs";
-import { divergingTotal, kindOf, parseStatement, plainText, shortStates, statedIn, statementProblems, tierProblems } from "../lib/not-scored-check.mjs";
+import { failCountProblems, failCountsIn, kindOf, plainText, shortStates, statedIn, statementProblems, tierProblems, unansweredOf } from "../lib/not-scored-check.mjs";
+import unansweredFixture from "../fixtures/board/_data/unanswered.js";
 import { figureDashIn } from "../lib/figure-dash.mjs";
 
 const failures = [];
@@ -274,7 +275,7 @@ try {
     const kind = kindOf(t);
     const problems = [];
     if (page) problems.push(...statementProblems(statedIn(page, t.slug), t));
-    if (page && kind === "tests") problems.push(...tierProblems(page, t));
+    if (page && !kind && unansweredOf(t) > 0) problems.push(...tierProblems(page, t));
     if (board != null && onBoard(board, t.slug)) {
       const said = statedIn(board, t.slug);
       if (!kind && said.length) problems.push("board states a not-scored count for a scored row");
@@ -314,27 +315,61 @@ try {
   );
   console.log(`        ${unansweredRead} pages, ${unansweredRows} expected to state why they are not scored; ${runPagesRead} run pages, ${runRowsExpected} expected`);
 
-  // The sentence's failed count is the list below it. A not-scored page
-  // states how many tests failed and lists them under "Where it falls short";
-  // if the two are read from different regions' runs, the page contradicts
-  // itself, saying 170 failed above 175 listed.
-  const listMismatch = [];
-  let listsRead = 0;
+  // A lettered row holding tests that got no answer says how its fails divide
+  // in one line above its two lists, and the line is the endpoint's counts and
+  // the lists' own: wrong answers are the divergences listed under "Where it
+  // falls short", no answers are the tests listed under "Tests that got no
+  // answer", and the two add up to the whole. Every other row states no such
+  // line. The latest run's page reads both lists; a past run's page keeps no
+  // lists, so its line is held to the endpoint alone. The hermetic build's
+  // committed data may hold no such row, so the fixture page below holds the
+  // same check to one that does.
+  const failCountMismatch = [];
+  let failCountPages = 0;
+  let failCountRows = 0;
   for (const t of latestTargets) {
-    if (kindOf(t) !== "tests") continue;
     const page = pageOf(`/targets/${t.slug}/index.html`);
-    const said = page && parseStatement(statedIn(page, t.slug)[0] ?? "");
-    if (!said) continue;
-    listsRead++;
-    const listed = divergingTotal(page);
-    if (said.failed !== listed) listMismatch.push(`${t.slug}: says ${said.failed} failed, lists ${listed} diverging`);
+    if (!page || t.baseline) continue;
+    failCountPages++;
+    if (failCountsIn(page, t.slug).length) failCountRows++;
+    for (const p of failCountProblems(page, t)) failCountMismatch.push(`${t.slug}: ${p}`);
+  }
+  for (const run of JSON.parse(await readFile(join(out, "data", "runs.json"), "utf8")).runs) {
+    for (const t of run.targets) {
+      if (t.baseline || t.carried) continue;
+      const page = pageOf(`/targets/${t.slug}/${run.id}/index.html`);
+      if (!page) continue;
+      failCountPages++;
+      for (const p of failCountProblems(page, t, { lists: false })) failCountMismatch.push(`${t.slug}/${run.id}: ${p}`);
+    }
   }
   check(
-    listMismatch.length === 0,
-    "a not-scored page's failed count is the number of divergences it lists",
-    `${listsRead} page(s) read; ${listMismatch.join(", ")}`,
+    failCountPages > 0 && failCountMismatch.length === 0,
+    "a lettered row with tests that got no answer says how its fails divide, in the endpoint's counts and its lists', and no other row does",
+    `${failCountPages} page(s) read; ${failCountMismatch.slice(0, 6).join(", ")}`,
   );
-  console.log(`        ${listsRead} not-scored pages with a failed count read`);
+  console.log(`        ${failCountPages} pages, ${failCountRows} with a fail-count line`);
+
+  // The board labels a movement as a change of method exactly where runs.json
+  // does: on each run's board, the rows whose movement.methodChange is set.
+  const methodMismatch = [];
+  let methodBoards = 0;
+  let methodRows = 0;
+  for (const run of JSON.parse(await readFile(join(out, "data", "runs.json"), "utf8")).runs) {
+    const runBoard = pageOf(`/runs/${run.id}/index.html`);
+    if (!runBoard) continue;
+    methodBoards++;
+    const want = run.targets.filter((t) => t.movement?.methodChange).length;
+    const got = (runBoard.match(/data-method-change(?:=""|\s|>)/g) ?? []).length;
+    methodRows += want;
+    if (got !== want) methodMismatch.push(`${run.id}: ${got} labelled, endpoint ${want}`);
+  }
+  check(
+    methodBoards > 0 && methodMismatch.length === 0,
+    "a run board labels a change of method on exactly the rows runs.json marks",
+    `${methodBoards} board(s) read; ${methodMismatch.slice(0, 4).join(", ")}`,
+  );
+  console.log(`        ${methodBoards} run boards, ${methodRows} rows marked`);
 
   // Each statement links "got no answer" to the rule, which has to exist.
   const methodologyHtml = pageOf("/methodology/index.html") ?? "";
@@ -731,16 +766,18 @@ try {
     leftoverComments.slice(0, 3).map((d) => d.path).join(", "),
   );
 
-  // The criteria date is a predicate as well as a caption: the feed reads it to
-  // decide which runs predate the criteria. A page stating a different one
-  // would caption history differently from the way the feed treats it. The
-  // methodology renders it, and nowhere else states a date of its own.
-  const criteriaLabel = gradingCriteriaEffectiveLabel();
+  // The date the current criteria version took effect is a predicate as well
+  // as a caption: the movement across it carries the method-change label. A
+  // page stating a different one would caption history differently from the
+  // way the board treats it. The methodology renders it, and nowhere else
+  // states a date of its own. The earlier date, from which runs carry a letter
+  // at all, is the feed's predicate and is held to the same rule below.
+  const criteriaLabels = [gradingVersionEffectiveLabel(), gradingCriteriaEffectiveLabel()];
   const methodology = docs.find((d) => d.path === "/methodology/index.html");
   check(
-    Boolean(methodology?.html.includes(criteriaLabel)),
-    "the methodology renders the criteria date from the constant",
-    `looking for "${criteriaLabel}"`,
+    Boolean(methodology?.html.includes(criteriaLabels[0])),
+    "the methodology renders the criteria version's date from the constant",
+    `looking for "${criteriaLabels[0]}"`,
   );
 
   // Any other long-form date on a page that also talks about the criteria is a
@@ -749,7 +786,7 @@ try {
   for (const d of docs) {
     if (!d.path.endsWith(".html") || d.path === "/methodology/index.html") continue;
     for (const m of d.html.matchAll(/\b\d{1,2} (?:January|February|March|April|May|June|July|August|September|October|November|December) 20\d\d\b/g)) {
-      if (m[0] !== criteriaLabel) continue;
+      if (!criteriaLabels.includes(m[0])) continue;
       // The date itself is fine to print; stating it as the criteria's effective
       // date somewhere other than the one page that owns it is not.
       const around = d.html.slice(Math.max(0, m.index - 200), m.index + 200);
@@ -971,6 +1008,83 @@ try {
         /The headline is/.test(letteredIntro) && !/This run is not scored/.test(letteredIntro),
       "a target page's per-region intro says a run is not scored instead of naming a headline, and only then",
       `not scored: "${textOf(notScoredIntro).trim().slice(0, 80)}"; lettered: "${textOf(letteredIntro).trim().slice(0, 80)}"`,
+    );
+
+    // ── A run with tests that got no answer ─────────────────────────────────
+    //
+    // The committed data may hold no lettered row with unanswered tests, so
+    // the fixture page (fixtures/board/_data/unanswered.js) renders one, built
+    // through the publish's own steps, with the target page's components. Each
+    // such test counts as a fail: the row keeps its letter, lists its wrong
+    // answers and its unanswered tests apart, and says in one line how the two
+    // add up to its fails, in the endpoint's counts. A run that got no answer
+    // at all stays not scored, with a grey chip, beside it.
+    const una = await unansweredFixture();
+    const unaPage = await readFile(join(fixtureOut, "unanswered.html"), "utf8");
+    // Sliced at the next case's marker: the operations list holds sections of its own.
+    const caseOf = (key) => (unaPage.split(`data-case="${key}">`)[1] ?? "").split(/data-case="/)[0];
+    const chipOf = (html) => ({
+      letter: (html.match(/grade-chip[^"]*grade-([a-z+-]+)[^>]*>\s*<span aria-hidden="true">([^<]*)</) ?? [, "", ""]).slice(1),
+    });
+    const graded = caseOf("graded");
+    const gEnd = una.gradedEndpoint;
+    const [gBand, gLetter] = chipOf(graded).letter;
+    const gradedProblems = [
+      !(unansweredOf(gEnd) > 0) && "the fixture row holds no unanswered test",
+      gEnd.grade.letter == null && "the endpoint gives it no letter",
+      gLetter !== gEnd.grade.letter && `chip "${gLetter}", endpoint ${gEnd.grade.letter}`,
+      (gBand === "none" || !gBand) && `chip band "${gBand}"`,
+      ...failCountProblems(graded, gEnd),
+      ...tierProblems(graded, gEnd),
+      /not scored|NaN|undefined/.test(plainText(graded)) && "reads not scored, NaN or undefined",
+      !/id="findings"/.test(graded) && "no list of wrong answers",
+      !/id="unanswered"/.test(graded) && "no list of tests that got no answer",
+      !/counts as a fail/.test(plainText(graded)) && "the list does not say each counts as a fail",
+      /href="\/methodology#not-scored/.test(graded) && "links its unanswered tests to not scored",
+    ].filter(Boolean);
+    check(
+      gradedProblems.length === 0,
+      "a run with tests that got no answer keeps its letter and lists both kinds of fail, in counts that add up to the endpoint's",
+      `${una.graded.slug}: ${failCountsIn(graded, gEnd.slug)[0] ?? "no fail-count line"}; ${gradedProblems.join("; ")}`,
+    );
+
+    const refusedHtml = caseOf("run-level");
+    const rEnd = una.refusedEndpoint;
+    const [rBand, rLetter] = chipOf(refusedHtml).letter;
+    const refusedProblems = [
+      kindOf(rEnd) !== "run" && `the fixture row is "${kindOf(rEnd)}", not run-level`,
+      rLetter !== "–" && `chip "${rLetter}"`,
+      rBand !== "none" && `chip band "${rBand}", wanted the grey "none"`,
+      !/Grade not scored/.test(plainText(refusedHtml)) && "no screen-reader grade",
+      !/None to list, because[\s\S]{0,200}?latest run got no answer/.test(refusedHtml) && "no findings line",
+      failCountsIn(refusedHtml, rEnd.slug).length && "states a fail-count line",
+      !shortStates(statedIn(refusedHtml, rEnd.slug), rEnd) && "its board row does not say the run got no answer",
+    ].filter(Boolean);
+    check(
+      refusedProblems.length === 0,
+      "a run that got no answer at all stays not scored, with a grey chip and no fail count",
+      refusedProblems.join("; "),
+    );
+
+    // Real DynamoDB is graded on its own rule: the fixture's change of rule
+    // leaves its row at no divergence and full coverage, with nothing counted
+    // as unanswered.
+    const b = una.baselineEndpoint;
+    check(
+      b?.baseline && b.divergence.value === 0 && b.coverage.value === 100 && (b.counts.indeterminate ?? 0) === 0,
+      "real DynamoDB reads no divergence and full coverage, with no test unanswered",
+      JSON.stringify({ divergence: b?.divergence, coverage: b?.coverage, indeterminate: b?.counts?.indeterminate }),
+    );
+
+    // The first movement under the current criteria version carries the
+    // method-change label, in words a reader sees and a screen reader hears.
+    const moved = caseOf("moved");
+    const label = (moved.match(/data-method-change[^>]*>([^<]*)</) ?? [, ""])[1].trim();
+    check(
+      label === "method changed" && moved.includes(`criteria version ${una.moved.movement.method.version} took effect between these runs`) &&
+        !/data-method-change/.test(refusedHtml),
+      "a movement across the criteria version's date says the method changed, and a row without one does not",
+      `label "${label}"`,
     );
   } catch (err) {
     // A fixture that cannot be built from the data is a failure of this gate,

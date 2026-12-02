@@ -64,6 +64,17 @@
     from what this page showed at the time. The <a href="/changelog" class="underline hover:text-brand-700 dark:hover:text-brand-300">changelog</a> has the change.
   </p>
 
+  <!-- The first run under the current grading criteria. Every run is graded
+       under them, but runs before this date were measured without what came
+       with them, so the movement into this run compares two runs measured
+       differently. -->
+  <p webc:if="$data.point.movement && $data.point.movement.method" class="mb-6 rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50/70 dark:bg-white/[0.03] px-4 py-3 text-sm text-zinc-600 dark:text-zinc-300 max-w-2xl" data-method-notice>
+    Grading criteria version <span @text="$data.point.movement.method.version"></span> took effect between the
+    run before this one and this run. A test that got no answer now counts as a fail, so part of the movement
+    into this run can be the change of method rather than the target. The
+    <a href="/methodology#grading" class="underline hover:text-brand-700 dark:hover:text-brand-300">methodology</a> has the criteria.
+  </p>
+
   <!-- How it got to this run. The same two plots as the target page, truncated at
        this date: a historical run page stated its figures but drew no trend, so a
        reader had no way to see whether the run was a step forward or a
@@ -112,43 +123,10 @@
         </div>
       </li>
     </ul>
-  </div><div webc:if="$data.point.unanswered && $data.point.unanswered.length" class="mb-12">
+  </div><no-answer-list webc:if="$data.point.unanswered && $data.point.unanswered.length" :records="$data.point.unanswered" :row="$data.point" :slug="$data.pair.slug" :whose="'this run'"></no-answer-list><div webc:if="!($data.point.unanswered || []).length && !$data.point.runUnanswered && unansweredCount($data.point) > 0" class="mb-12">
     <h2 id="unanswered" class="text-lg font-semibold text-zinc-900 dark:text-zinc-100 mb-2">Tests that got no answer</h2>
-    <p class="text-sm text-zinc-500 dark:text-zinc-400 mb-4 max-w-2xl">
-      The tests this run got no answer to, by operation, each with the reason the suite recorded. None of
-      them is a divergence, and any one of them is enough for a run to be
-      <a :href="$data.noAnswerHref" class="text-brand-700 dark:text-brand-300 underline">not scored</a>.
-    </p>
-    <ul class="space-y-2">
-      <li webc:for="a of unansweredByArea($data.point.unanswered)">
-        <details class="rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50/70 dark:bg-white/[0.03]">
-          <summary class="list-none [&::-webkit-details-marker]:hidden cursor-pointer flex items-center justify-between gap-3 p-4">
-            <span class="flex items-center gap-2 min-w-0">
-              <span class="font-mono text-sm text-zinc-900 dark:text-zinc-100 truncate" @text="a.group"></span>
-              <span class="text-[0.65rem] uppercase tracking-wide rounded px-1.5 py-0.5 bg-zinc-200/70 dark:bg-white/10 text-zinc-600 dark:text-zinc-300" @text="a.tier.replace('tier', 'Tier ')"></span>
-            </span>
-            <span class="shrink-0 text-xs tnum text-zinc-500 dark:text-zinc-400" @text="formatNumber(a.tests.length) + ' got no answer'"></span>
-          </summary>
-          <div class="px-4 pb-4">
-            <ul class="space-y-1.5 text-sm">
-              <li webc:for="f of a.tests" class="flex items-start gap-2 text-zinc-600 dark:text-zinc-300">
-                <span class="mt-1.5 h-1.5 w-1.5 rounded-full shrink-0 bg-zinc-300 dark:bg-zinc-600" aria-hidden="true"></span>
-                <span class="min-w-0">
-                  <span @text="tidyDashes(f.fullName)"></span>
-                  <span class="ml-2 text-xs text-zinc-500 dark:text-zinc-400" @text="'(' + f.reasonWords + ')'"></span>
-                  <a webc:if="f.file" :href="findingSource(f, $data.site.sourceRepo)" target="_blank" rel="noopener noreferrer" class="ml-2 whitespace-nowrap text-xs text-brand-700 dark:text-brand-300 hover:underline" :aria-label="'Test source for ' + tidyDashes(f.fullName)">
-                    <span @text="f.line ? 'source:' + f.line : 'source'"></span>
-                  </a>
-                </span>
-              </li>
-            </ul>
-          </div>
-        </details>
-      </li>
-    </ul>
-  </div><div webc:if="!($data.point.unanswered || []).length && notScoredKind($data.point, $data.point.runUnanswered) === 'tests'" class="mb-12">
-    <h2 id="unanswered" class="text-lg font-semibold text-zinc-900 dark:text-zinc-100 mb-2">Tests that got no answer</h2>
-    <p class="text-sm text-zinc-500 dark:text-zinc-400 max-w-2xl" @text="unansweredCount($data.point) === 1 ? `The 1 test this run got no answer to isn't listed here, and nor is its reason, because per-test detail isn't retained for this snapshot.` : `The ${formatNumber(unansweredCount($data.point))} tests this run got no answer to aren't listed here, and nor are their reasons, because per-test detail isn't retained for this snapshot.`"></p>
+    <p class="text-sm text-zinc-500 dark:text-zinc-400 mb-2 max-w-2xl" @text="unansweredCount($data.point) === 1 ? `The 1 test this run got no answer to counts as a fail. It isn't listed here, and nor is its reason, because per-test detail isn't retained for this snapshot.` : `The ${formatNumber(unansweredCount($data.point))} tests this run got no answer to count as fails. They aren't listed here, and nor are their reasons, because per-test detail isn't retained for this snapshot.`"></p>
+    <p class="text-sm text-zinc-600 dark:text-zinc-300 max-w-2xl" :data-fail-count="$data.pair.slug" @text="failCountLine($data.point)"></p>
   </div>
 
   <run-nav :@slug="$data.pair.slug" :@neighbours="$data.neighbours" @label="Run navigation (foot)"></run-nav>

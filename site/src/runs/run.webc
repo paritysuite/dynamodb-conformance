@@ -31,6 +31,15 @@
     from what this page showed at the time. The <a href="/changelog" class="underline hover:text-brand-700 dark:hover:text-brand-300">changelog</a> has the change.
   </p>
 
+  <!-- The first run under the current grading criteria: every run is graded
+       under them, but the movement into this one compares runs measured
+       differently. -->
+  <p webc:if="$data.run.methodChanged" class="mb-6 rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50/70 dark:bg-white/[0.03] px-4 py-3 text-sm text-zinc-600 dark:text-zinc-300 max-w-2xl" data-method-notice>
+    Grading criteria version <span @text="$data.gradingCriteria.version"></span> took effect with this run. A test
+    that got no answer now counts as a fail, so part of the movement below can be the change of method rather
+    than the target. The <a href="/methodology#grading" class="underline hover:text-brand-700 dark:hover:text-brand-300">methodology</a> has the criteria.
+  </p>
+
   <!-- Suite-growth callout: the suite expanding under a target is the usual
        reason a run-over-run score dips, so say so before the arrows mislead. -->
   <div webc:if="$data.run.suiteGrew" class="mb-8 rounded-xl border border-brand-200 dark:border-brand-500/30 bg-brand-50 dark:bg-brand-500/10 px-4 py-3">

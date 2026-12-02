@@ -19,7 +19,7 @@ import { formatNumber } from "./numbers.mjs";
 // This never disagrees with the suite on a figure - the rate is the suite's
 // headline rate - only on how the matched region is described.
 
-import { asPct, axesOf, pct } from "./scoring.mjs";
+import { asPct, axesOf, isRunUnanswered, pctOf, rateOf, tierAxesOf } from "./scoring.mjs";
 import { GATING_LANE } from "dynamodb-conformance/scripts/summarise.mjs";
 import { cohortOf, regionLabel } from "dynamodb-conformance/scripts/lib/score.mjs";
 
@@ -34,18 +34,21 @@ const PINNED = "eu-west-2";
 // `total` while scoreEmulator counted them. A tier's divergence has to be over
 // the same denominator on both sides or the drilldown would disagree with the
 // tier bar above it on the same page.
-function tierOf(t) {
+//
+// A tier is part of its region's run, so the region's counts come with it as
+// `run`: a tier whose every test went unanswered, in a region that answered
+// elsewhere, is graded as all wrong.
+function tierOf(t, run) {
   const passed = t?.p ?? 0;
   const failed = t?.f ?? 0;
   const skipped = t?.s ?? 0;
   const indeterminate = t?.i ?? 0;
   const total = passed + failed + skipped + indeterminate;
-  const { divergence: divergenceValue, coverage: coverageValue } = axesOf({
-    passed,
-    failed,
-    count: total,
-    indeterminate,
-  });
+  const { divergence: divergenceValue, coverage: coverageValue } = tierAxesOf(
+    { p: passed, f: failed, s: skipped, i: indeterminate },
+    { run },
+  );
+  const correctnessValue = rateOf({ passed, failed, indeterminate, count: total }, { run });
   return {
     passed,
     failed,
@@ -56,8 +59,8 @@ function tierOf(t) {
     divergence: asPct(divergenceValue),
     coverageValue,
     coverage: asPct(coverageValue),
-    correctness: pct(passed, failed),
-    correctnessValue: passed + failed === 0 ? null : (passed / (passed + failed)) * 100,
+    correctness: pctOf(correctnessValue),
+    correctnessValue,
   };
 }
 
@@ -65,30 +68,35 @@ function tierOf(t) {
 // `rate` stays as the suite published it (correctness in that region); the
 // divergence beside it is what the drilldown now shows.
 function regionEntry(region, r) {
-  // Every guard the board applies, because it is the board's own function:
+  // Every rule the board applies, because it is the board's own function:
   // diverging nowhere because you attempted nothing is the absence of a score
-  // rather than a good one, and a region carrying indeterminates has no score
-  // to publish at all. Restating the formula here dropped the second of those.
-  const { divergence: divergenceValue } = axesOf({
+  // rather than a good one, and a region that answered nothing has no score to
+  // publish at all. The suite's rate stands, except in a region holding an
+  // unanswered test, where it is rederived from the counts: that is the one
+  // case where a summary written under earlier criteria rates differently,
+  // and every other figure on the site is read under the current ones.
+  const counts = {
     passed: r?.passed ?? 0,
     failed: r?.failed ?? 0,
     count: r?.count ?? 0,
     indeterminate: r?.indeterminate ?? 0,
-  });
+  };
+  const { divergence: divergenceValue } = axesOf(counts);
+  const rate = counts.indeterminate > 0 ? rateOf(counts) : (r?.rate ?? null);
   return {
     region,
-    rate: r?.rate ?? null,
+    rate: rate == null ? null : Number(rate.toFixed(1)),
     divergenceValue,
     divergence: asPct(divergenceValue),
-    passed: r?.passed ?? 0,
-    failed: r?.failed ?? 0,
+    passed: counts.passed,
+    failed: counts.failed,
     skipped: r?.skipped ?? 0,
-    indeterminate: r?.indeterminate ?? 0,
-    count: r?.count ?? 0,
+    indeterminate: counts.indeterminate,
+    count: counts.count,
     tiers: {
-      tier1: tierOf(r?.tiers?.tier1),
-      tier2: tierOf(r?.tiers?.tier2),
-      tier3: tierOf(r?.tiers?.tier3),
+      tier1: tierOf(r?.tiers?.tier1, counts),
+      tier2: tierOf(r?.tiers?.tier2, counts),
+      tier3: tierOf(r?.tiers?.tier3, counts),
     },
   };
 }
@@ -123,7 +131,9 @@ function targetOf(slug, t, pinned) {
     ...e,
     pinned: e.region === pinned,
     inCohort: cohortSet.has(e.region),
-    indeterminatePresent: e.indeterminate > 0,
+    // Only a region that answered nothing is marked: elsewhere an unanswered
+    // test counts as a fail in the figure the region is grouped by.
+    indeterminatePresent: isRunUnanswered(e),
   }));
 
   // How much the regions disagree about this target's divergence. Carried as a
@@ -137,7 +147,7 @@ function targetOf(slug, t, pinned) {
     slug,
     // The suite's headline rate is authoritative; cohortOf derives the label
     // from the same per-region data, so the two agree by construction.
-    rate: t?.headline?.rate ?? label.rate,
+    rate: label.rate ?? t?.headline?.rate ?? null,
     suiteHeadlineRegion: t?.headline?.region ?? null,
     label,
     regions,
@@ -190,7 +200,7 @@ export function renderRegionGroups(regions) {
         .map((r) => {
           const marks = [];
           if (r.pinned) marks.push("baseline");
-          if (r.indeterminatePresent) marks.push(`${r.indeterminate} indeterminate`);
+          if (r.indeterminatePresent) marks.push("got no answer");
           const suffix = marks.length ? ` <span class="text-zinc-400 dark:text-zinc-500">· ${esc(marks.join(" · "))}</span>` : "";
           const strong = r.pinned || r.inCohort ? "text-zinc-700 dark:text-zinc-200 font-medium" : "text-zinc-500 dark:text-zinc-400";
           return `<span class="font-mono ${strong}">${esc(r.region)}${suffix}</span>`;

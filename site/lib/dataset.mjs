@@ -16,9 +16,11 @@ import {
   GRADE_BANDS,
   GRADING_CRITERIA_EFFECTIVE,
   GRADING_VERSION,
+  GRADING_VERSION_EFFECTIVE,
   GROUND_TRUTH_SLUG,
   asPct,
   axesOf,
+  isRunUnanswered,
   configurationOf,
   gradeOf,
   isNotScored,
@@ -39,20 +41,24 @@ const SPLITS_URL = `${RAW_BASE}/registry/splits.json`;
 // The two published figures for any {passed, failed, total}-shaped tally, from
 // the suite's own axesOf so the endpoints cannot compute either differently
 // from the board. A tier or area names its denominator `total`; a region row
-// names it `count`.
-//
-// This used to restate the formula inline, which lost the guard axesOf applies
-// to a run carrying indeterminates: a partially observed run then published
-// figures and a letter here while the suite itself withheld both.
-const axesFor = (a) =>
-  axesOf({
-    passed: a.passed ?? 0,
-    failed: a.failed ?? 0,
-    count: a.total ?? a.count ?? 0,
-    indeterminate: a.indeterminate ?? 0,
-  });
-const divergenceOf = (a) => axesFor(a).divergence;
-const coverageOf = (a) => axesFor(a).coverage;
+// names it `count`. `run` is the counts of the run the tally is part of, which
+// decides whether it has figures at all: an area whose every test went
+// unanswered, in a run that answered elsewhere, is graded as all wrong.
+const countsOf = (a) => ({
+  passed: a.passed ?? 0,
+  failed: a.failed ?? 0,
+  count: a.total ?? a.count ?? 0,
+  indeterminate: a.indeterminate ?? 0,
+});
+// A standings row names its count `count` (its `total` is the correctness
+// string), so the run's counts are read by that name.
+const runCountsOf = (row) => ({ count: row.count ?? 0, indeterminate: row.indeterminate ?? 0 });
+const axesFor = (a, row) => {
+  const counts = countsOf(a);
+  return axesOf(counts, { run: row ? runCountsOf(row) : counts });
+};
+const divergenceOf = (a, run) => axesFor(a, run).divergence;
+const coverageOf = (a, run) => axesFor(a, run).coverage;
 
 // 2 adds the per-region dimension (each target's headline region and, on the
 // latest endpoint, its full per-region breakdown and the run's region health),
@@ -79,6 +85,13 @@ const coverageOf = (a) => axesFor(a).coverage;
 // area and capability, so the counts sum to `total` on a row that is not
 // scored as on any other, the `unscored` and `scored` movement states, and
 // the `unanswered` area and capability state.
+//
+// Also within 4, under grading criteria version 2: `metrics.grade.unanswered`
+// states the rule for a test that got no answer, `metrics.grade.versionEffective`
+// dates the version, and `movement.methodChange` marks the first movement that
+// crosses it. No existing field changes meaning: `failed` stays answered
+// fails and `indeterminate` stays unanswered tests. What moves is figures, as
+// a criteria change always moves them, which is what `gradingVersion` is for.
 export const DATA_SCHEMA_VERSION = 4;
 
 // Tier metadata, surfaced so a consumer doesn't have to hard-code the names.
@@ -90,12 +103,10 @@ export const TIERS = [
 
 const groupByCapability = Object.fromEntries(CAPABILITIES.map((c) => [c.key, c.group]));
 
-// Correctness as published: withheld where the tally holds an unanswered test,
-// in the shape every other withheld figure takes. It is the one figure axesOf
-// does not guard, so a not-scored row published a pass rate over the tests
-// that did get an answer beside a divergence and coverage of null.
-const WITHHELD = { pct: "-", value: null };
-const correctnessFor = (pct, value, unanswered) => (unanswered > 0 ? WITHHELD : { pct, value });
+// Correctness as published, in the shape every figure takes. Null only where
+// the model has none: a run that answered nothing, or a tally with nothing
+// implemented. An unanswered test counts as a fail in it, as in the figures.
+const correctnessFor = (pct, value) => ({ pct: value == null ? "-" : pct, value: value ?? null });
 
 // Tier scores as a {tier1, tier2, tier3} map, one shape whether the source row
 // carries a tier or not (a missing tier is null, never absent). Each tier
@@ -109,7 +120,7 @@ function tierScores(tiers) {
       ? {
           divergence: { pct: t.divergence, value: t.divergenceValue },
           coverage: { pct: t.coverage, value: t.coverageValue },
-          correctness: correctnessFor(t.correctness, t.correctnessValue, t.indeterminate ?? 0),
+          correctness: correctnessFor(t.correctness, t.correctnessValue),
           passed: t.passed,
           failed: t.failed,
           skipped: t.skipped,
@@ -192,7 +203,7 @@ function targetRow(row) {
     divergence: { pct: row.divergence, value: row.divergenceValue },
     coverage: { pct: row.coverage, value: row.coverageValue },
     // Withheld on a row that is not scored, like the two figures above it.
-    correctness: isNotScored(row) && !baseline ? WITHHELD : { pct: row.total, value: row.totalValue },
+    correctness: isNotScored(row) && !baseline ? { pct: "-", value: null } : correctnessFor(row.total, row.totalValue),
     // The letter grade, derived here from the two values above so it cannot
     // disagree with them. The criteria are in the envelope's metrics.grade.
     // The baseline carries no letter: it is what a grade measures distance
@@ -236,6 +247,9 @@ function targetRow(row) {
           // Present only when the letter changed between this run and the
           // previous one the target was tested in; null otherwise.
           gradeChange: row.movement.grade ?? null,
+          // Present only on the first movement that crosses the day the
+          // current grading criteria took effect; null otherwise.
+          methodChange: row.movement.method ?? null,
         }
       : null,
   };
@@ -249,7 +263,7 @@ function regionTier(t) {
     ? {
         divergence: { pct: t.divergence, value: t.divergenceValue },
         coverage: { pct: t.coverage, value: t.coverageValue },
-        correctness: correctnessFor(t.correctness, t.correctnessValue, t.indeterminate ?? 0),
+        correctness: correctnessFor(t.correctness, t.correctnessValue),
         passed: t.passed,
         failed: t.failed,
         skipped: t.skipped,
@@ -263,9 +277,10 @@ function regionDetail(pt, row) {
   const cohortless = isNotScored(row);
   return (pt.regions || []).map((r) => ({
     region: r.region,
-    // The suite's pass rate in that region, withheld where the region holds a
-    // test that got no answer, as the divergence and coverage beside it are.
-    rate: (r.indeterminate ?? 0) > 0 ? null : r.rate,
+    // The suite's rate in that region, an unanswered test counting as a fail.
+    // Withheld where the region answered nothing, as the divergence and
+    // coverage beside it are.
+    rate: isRunUnanswered(r) ? null : (r.rate ?? null),
     divergence: { pct: r.divergence, value: r.divergenceValue },
     // Coverage is invariant across a target's regions (only pass/fail flip), but
     // it is published per region anyway so a region row carries the same pair as
@@ -289,23 +304,23 @@ function regionDetail(pt, row) {
 // with nothing in the payload to catch it.
 const METRICS = {
   divergence: {
-    formula: "failed / total",
+    formula: "(failed + indeterminate) / total",
     direction: "lower_is_better",
     description:
-      "The share of the whole suite the target answers differently from real DynamoDB. Skips and indeterminates are in the denominator, so it cannot be lowered by shrinking what is attempted without the same fall showing in coverage.",
+      "The share of the whole suite the target answers differently from real DynamoDB, a test that got no answer counting as a wrong one (see metrics.grade.unanswered). Skips are in the denominator, so it cannot be lowered by shrinking what is attempted without the same fall showing in coverage. Null for a run that got no answer at all, and for a target that implements nothing.",
   },
   coverage: {
-    formula: "(passed + failed) / total",
+    formula: "(passed + failed + indeterminate) / total",
     direction: "higher_is_better",
     description:
-      "Null when the run recorded any indeterminate: a failed observation means nobody knows what the target would have answered, so a partial run is not scored. The row is still in the run, reads `carried: false` because the target did report, and publishes null for both figures - so `carried` is not the field to test for whether a figure is real; the null is. A target that reported nothing at all is the separate, carried case. The share of the suite's tests the target implements at all. Weighted by test count, not by a count of features.",
+      "The share of the suite's tests the target implements at all, a test that got no answer counting as implemented (see metrics.grade.unanswered). Weighted by test count, not by a count of features. Null when the run got no answer at all (every test indeterminate, or none recorded): such a row is still in the run, reads `carried: false` because the target did report, and publishes null for both figures - so `carried` is not the field to test for whether a figure is real; the null is. A target that reported nothing at all is the separate, carried case.",
   },
   correctness: {
-    formula: "passed / (passed + failed)",
+    formula: "passed / (passed + failed + indeterminate)",
     direction: "higher_is_better",
     legacy: true,
     description:
-      "The pass rate over implemented operations, which the board led with before schema 3. Retained for consumers that already read it; its denominator shrinks as a target attempts less. Null, like divergence and coverage, on a row that is not scored and on a tier holding a test that got no answer.",
+      "The pass rate over implemented operations, which the board led with before schema 3, a test that got no answer counting as a fail. Retained for consumers that already read it; its denominator shrinks as a target attempts less. Null, like divergence and coverage, for a run that got no answer at all. A region's `rate` is the same figure in that region.",
   },
   grade: {
     direction: "A+ is best, F is worst",
@@ -326,6 +341,20 @@ const METRICS = {
     // as well as a caption: the feed reads it to decide which runs may carry a
     // letter, and without it a consumer cannot reproduce that cutoff.
     effective: GRADING_CRITERIA_EFFECTIVE,
+    // The day the current version took effect. Every published row is graded
+    // under it, earlier runs included; movement.methodChange marks the first
+    // movement that crosses it.
+    versionEffective: GRADING_VERSION_EFFECTIVE,
+    // What a test that got no answer does to the figures, so the letter can be
+    // recomputed from the counts as well as from the two values.
+    unanswered: {
+      rule: "fail",
+      divergence: "(failed + indeterminate) / total",
+      coverage: "(passed + failed + indeterminate) / total",
+      notScored: "every test indeterminate, or total 0",
+      description:
+        "A test that got no answer (`indeterminate`) counts as a fail: it is in what the target implemented and in what it got wrong, so it can never score better than a wrong answer. Only a run that got no answer at all is not scored, and publishes null for both figures and the grade. A tier, area or region inside a run that answered elsewhere is graded the same way, so one whose every test got no answer reads as all wrong. Real DynamoDB, the baseline, is never graded.",
+    },
   },
 };
 
@@ -480,8 +509,8 @@ export function buildLatest(conformance, site, summary = null) {
         // a consumer reimplement the one formula the schema otherwise gives them.
         areas: (pt.areas || []).map((a) => ({
           key: a.key, tier: a.tier, group: a.group, state: a.state,
-          divergence: { pct: asPct(divergenceOf(a)), value: divergenceOf(a) },
-          coverage: { pct: asPct(coverageOf(a)), value: coverageOf(a) },
+          divergence: { pct: asPct(divergenceOf(a, row)), value: divergenceOf(a, row) },
+          coverage: { pct: asPct(coverageOf(a, row)), value: coverageOf(a, row) },
           passed: a.passed, failed: a.failed, skipped: a.skipped, indeterminate: a.indeterminate ?? 0, total: a.total,
         })),
         regions: regionDetail(pt, row),

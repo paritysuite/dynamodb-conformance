@@ -9,24 +9,24 @@ import { testIdentities } from "dynamodb-conformance/scripts/lib/identity.mjs";
 import { buildModel } from "./history.mjs";
 import { buildLatest, buildRuns } from "./dataset.mjs";
 
-// A run carrying indeterminates is not scored. The suite decides that once, in
-// axesOf, because both other readings let an infrastructure fault move a
-// published letter: counting an indeterminate against coverage lets a timeout
-// lower a grade, and taking it out of the denominator makes converting a fail
-// into a 503 cheaper than withdrawing the test.
+// On an emulator a test that got no answer counts as a fail, and only a run
+// that got no answer at all is not scored. The suite decides that once, in
+// axesOf: counting it as a fail is the one treatment a target cannot use to
+// its advantage, since an unanswered test never scores better than a wrong
+// answer.
 //
-// Four surfaces restated `failed / count` inline instead of calling axesOf, so
-// four surfaces quietly dropped that decision - the site published figures and
-// a letter for a run the README printed "-" for. Nothing caught it because no
-// fixture anywhere carried an indeterminate. This is that fixture, and it holds
-// the contract on each surface rather than on the helper, since the helper was
+// Four surfaces once restated `failed / count` inline instead of calling
+// axesOf, so four surfaces quietly dropped the suite's rule and the site
+// published figures the README did not. Nothing caught it because no fixture
+// anywhere carried an indeterminate. This is that fixture, and it holds the
+// contract on each surface rather than on the helper, since the helper was
 // never the thing that was wrong.
 
 const REGION = "eu-west-2";
 
-// Half the suite observed, half lost to transport faults: 4 passed, 2 failed,
-// 4 indeterminate. Under the old inline formula the site read this as 20.0%
-// divergence at 60.0% coverage and graded it. It must read as unscored.
+// 4 passed, 2 failed, 4 got no answer. The unanswered tests count as fails:
+// 60.0% divergence at 100.0% coverage. Read as v1 did, it was not scored, and
+// with the unanswered tests left out it read 20.0% at 60.0%.
 const P = (n) => Array.from({ length: n }, () => ({ status: "passed", meta: {} }));
 const F = (n) => Array.from({ length: n }, () => ({ status: "failed", meta: {} }));
 const I = (n) =>
@@ -36,19 +36,37 @@ const I = (n) =>
   }));
 
 const START = "2026-08-01T10:00:00Z";
-const rawDoc = {
+const docOf = (tier1) => ({
   startTime: Date.parse(START),
   testResults: [
-    { name: "/x/tests/tier1/a.test.ts", assertionResults: [...P(4), ...F(2), ...I(4)] },
+    { name: "/x/tests/tier1/a.test.ts", assertionResults: tier1 },
     { name: "/x/tests/tier2/b.test.ts", assertionResults: [] },
     { name: "/x/tests/tier3/c.test.ts", assertionResults: [] },
   ],
-};
+});
+const rawDoc = docOf([...P(4), ...F(2), ...I(4)]);
+// The run-level twin: every test unanswered, so not scored on any surface.
+const refusedDoc = docOf(I(10));
 
 const scored = scoreEmulator("alpha", rawDoc, "1.0.0");
 const snapshot = { ...scored, startTime: Date.parse(START), sha: "abc123" };
+const refused = scoreEmulator("alpha", refusedDoc, "1.0.0");
+const refusedSnapshot = { ...refused, startTime: Date.parse(START), sha: "abc123" };
 
-const summaryDoc = {
+const regionCounts = (passed, failed, indeterminate) => ({
+  region: REGION,
+  passed,
+  failed,
+  skipped: 0,
+  indeterminate,
+  count: 10,
+  tiers: {
+    tier1: { p: passed, f: failed, s: 0, i: indeterminate },
+    tier2: { p: 0, f: 0, s: 0, i: 0 },
+    tier3: { p: 0, f: 0, s: 0, i: 0 },
+  },
+});
+const summaryDocOf = (counts) => ({
   schemaVersion: 1,
   available: true,
   regions: { observed: [REGION], unresolved: [], dropped: [] },
@@ -58,31 +76,17 @@ const summaryDoc = {
       headline: { region: REGION, rate: null },
       runDate: "2026-08-01",
       version: "1.0.0",
-      regions: {
-        [REGION]: {
-          region: REGION,
-          rate: null,
-          passed: 4,
-          failed: 2,
-          skipped: 0,
-          indeterminate: 4,
-          count: 10,
-          tiers: {
-            tier1: { p: 4, f: 2, s: 0, i: 4 },
-            tier2: { p: 0, f: 0, s: 0, i: 0 },
-            tier3: { p: 0, f: 0, s: 0, i: 0 },
-          },
-        },
-      },
+      // A rate written under the earlier criteria, which left unanswered tests out.
+      regions: { [REGION]: { ...counts, rate: 66.7 } },
     },
   },
-};
+});
 
 // The overlay as buildModel consumes it: keyed by sweep date, each target entry
 // carrying its own run date and its regions as a list. `suiteHeadlineRegion` is
 // what makes enrichSnapshot rewrite the row from that region rather than
 // leaving the snapshot on its own basis.
-const overlay = {
+const overlayOf = (counts) => ({
   available: true,
   byRunDate: {
     "2026-08-01": {
@@ -91,148 +95,130 @@ const overlay = {
           runDate: "2026-08-01",
           label: "1 region",
           suiteHeadlineRegion: REGION,
-          regions: [
-            {
-              region: REGION,
-              divergenceValue: null,
-              passed: 4,
-              failed: 2,
-              skipped: 0,
-              indeterminate: 4,
-              count: 10,
-              tiers: { tier1: {}, tier2: {}, tier3: {} },
-            },
-          ],
+          regions: [{ ...counts, divergenceValue: null, tiers: { tier1: {}, tier2: {}, tier3: {} } }],
         },
       },
     },
   },
-};
+});
+const overlay = overlayOf(regionCounts(4, 2, 4));
+const refusedOverlay = overlayOf(regionCounts(0, 0, 10));
 
-test("the fixture really does carry indeterminates", () => {
+test("the fixture really does carry indeterminates, and its twin is wholly unanswered", () => {
   // Guards the guard: if the marker stopped being honoured, every assertion
-  // below would pass vacuously against a run with nothing indeterminate in it.
+  // below would pass against a run with nothing indeterminate in it.
   assert.equal(scored.indeterminate, 4);
   assert.equal(scored.count, 10);
-  assert.deepEqual(axesOf(scored), { divergence: null, coverage: null });
+  assert.deepEqual(axesOf(scored), { divergence: 60, coverage: 100 });
+  assert.equal(refused.indeterminate, 10);
+  assert.deepEqual(axesOf(refused), { divergence: null, coverage: null });
 });
 
-test("the scored snapshot withholds both figures", () => {
-  assert.equal(scored.divergenceValue, null);
-  assert.equal(scored.coverageValue, null);
-  assert.equal(scored.divergence, "-");
-  assert.equal(scored.coverage, "-");
+test("the scored snapshot counts the unanswered tests as fails; the refused one withholds both figures", () => {
+  assert.equal(scored.divergenceValue, 60);
+  assert.equal(scored.coverageValue, 100);
+  assert.equal(scored.divergence, "60.0%");
+  assert.equal(scored.totalValue, 40, "correctness counts them as fails too");
+  assert.equal(scored.implemented, 10);
+  assert.equal(scored.tiers.tier1.divergenceValue, 60);
+  assert.equal(refused.divergenceValue, null);
+  assert.equal(refused.coverageValue, null);
+  assert.equal(refused.totalValue, null);
+  assert.equal(refused.tiers.tier1.divergenceValue, null);
 });
 
-test("the region entry and its tiers withhold the figure, not just the headline", () => {
-  const model = buildSummaryModel(summaryDoc);
-  const region = model.targets.alpha.regions.find((r) => r.region === REGION);
-
-  assert.equal(region.divergenceValue, null, "region divergence must be withheld");
-  assert.equal(region.divergence, "-");
+test("the region entry and its tiers count the unanswered tests as fails, and the rate is rederived", () => {
+  const region = buildSummaryModel(summaryDocOf(regionCounts(4, 2, 4))).targets.alpha.regions.find((r) => r.region === REGION);
+  assert.equal(region.divergenceValue, 60);
+  assert.equal(region.rate, 40, "4 passes over 10 implemented, not the stored 66.7");
   // The tier under it has to agree, or the drilldown contradicts the row above.
-  assert.equal(region.tiers.tier1.divergenceValue, null, "tier divergence must be withheld");
-  assert.equal(region.tiers.tier1.coverageValue, null, "tier coverage must be withheld");
-  assert.equal(region.tiers.tier1.divergence, "-");
+  assert.equal(region.tiers.tier1.divergenceValue, 60);
+  assert.equal(region.tiers.tier1.coverageValue, 100);
+  const none = buildSummaryModel(summaryDocOf(regionCounts(0, 0, 10))).targets.alpha.regions.find((r) => r.region === REGION);
+  assert.equal(none.divergenceValue, null, "a region that answered nothing has no divergence");
+  assert.equal(none.rate, null);
+  assert.equal(none.tiers.tier1.divergenceValue, null);
+  assert.equal(none.tiers.tier1.coverageValue, null);
 });
 
-test("the standings row carries no figures for a refused run", () => {
+test("the standings row carries the figures for a run with unanswered tests, and none for a refused run", () => {
   const row = buildModel([snapshot]).latest.standings.find((r) => r.slug === "alpha");
-
-  assert.equal(row.divergenceValue, null, "a refused run must not publish divergence");
-  assert.equal(row.coverageValue, null, "a refused run must not publish coverage");
-  assert.equal(row.divergence, "-");
-  assert.equal(row.coverage, "-");
+  assert.equal(row.divergenceValue, 60);
+  assert.equal(row.coverageValue, 100);
+  assert.notEqual(gradeForRow(row).letter, null);
+  const none = buildModel([refusedSnapshot]).latest.standings.find((r) => r.slug === "alpha");
+  assert.equal(none.divergenceValue, null, "a refused run must not publish divergence");
+  assert.equal(none.coverageValue, null, "a refused run must not publish coverage");
+  assert.equal(none.divergence, "-");
+  assert.equal(none.coverage, "-");
 });
 
-test("the overlay cannot reintroduce a figure the scorer withheld", () => {
-  // enrichSnapshot rewrites a row from its headline region and derived its own
-  // divergence while doing so, so the withheld figure came back as 20.0% - a
-  // number for a run where four of ten observations failed to happen.
+test("the overlay applies to a run with unanswered tests, and cannot give a refused run a figure", () => {
   const row = buildModel([snapshot], overlay).latest.standings.find((r) => r.slug === "alpha");
-
   assert.equal(row.hasRegions, true, "the overlay must have been applied at all");
-  assert.equal(row.divergenceValue, null, "the overlay must not recompute a withheld figure");
-  assert.equal(row.coverageValue, null);
+  assert.equal(row.divergenceValue, 60);
+  assert.equal(row.coverageValue, 100);
+  assert.equal(row.headlineRegion, REGION);
+  const none = buildModel([refusedSnapshot], refusedOverlay).latest.standings.find((r) => r.slug === "alpha");
+  assert.equal(none.hasRegions, true);
+  assert.equal(none.divergenceValue, null, "the overlay must not recompute a withheld figure");
+  assert.equal(none.coverageValue, null);
 });
 
-test("a not-scored row keeps the counts its lists are read from, not another region's", () => {
-  // The page lists a not-scored run's failures and unanswered tests from the
-  // results file. A region that answered one of those failures differently
-  // must not move the counts above the lists, or the sentence says 2 failed
-  // over a list of 3.
+test("a row with unanswered tests takes its headline region's counts, as any graded row does", () => {
+  // Unanswered tests are the same absence in every region, so the row is one
+  // region's measurement throughout, as every graded row is.
   const elsewhere = structuredClone(overlay);
   const entry = elsewhere.byRunDate["2026-08-01"].targets.alpha;
   entry.regions = [{ ...entry.regions[0], region: "us-east-1", passed: 5, failed: 1 }];
   entry.suiteHeadlineRegion = "us-east-1";
   const row = buildModel([snapshot], elsewhere).latest.standings.find((r) => r.slug === "alpha");
-
   assert.equal(row.hasRegions, true, "the overlay must have been applied at all");
-  assert.deepEqual(
-    [row.passed, row.failed, row.skipped, row.indeterminate, row.count],
-    [scored.passed, scored.failed, scored.skipped, scored.indeterminate, scored.count],
-  );
-  assert.deepEqual(row.tiers, scored.tiers, "the tiers stay on the same basis as the counts");
-  assert.equal(row.headlineRegion, null, "no region earned a headline the row does not have");
+  assert.deepEqual([row.passed, row.failed, row.indeterminate, row.count], [5, 1, 4, 10]);
+  assert.equal(row.divergenceValue, 50, "1 wrong answer and 4 with no answer, of 10");
+  assert.equal(row.headlineRegion, "us-east-1");
 });
 
-test("a refused run in a target's timeline carries no figure either", () => {
-  // The per-target series and the run-over-run movement both read their figures
-  // through figuresOf, which derived its own pair. A clean run followed by a
-  // refused one is the shape that exercises it.
+test("a run with unanswered tests moves in the timeline like any graded run; a refused one has no figure", () => {
   const clean = {
-    ...scoreEmulator("alpha", {
-      startTime: Date.parse("2026-07-01T10:00:00Z"),
-      testResults: [
-        { name: "/x/tests/tier1/a.test.ts", assertionResults: [...P(8), ...F(2)] },
-        { name: "/x/tests/tier2/b.test.ts", assertionResults: [] },
-        { name: "/x/tests/tier3/c.test.ts", assertionResults: [] },
-      ],
-    }, "1.0.0"),
+    ...scoreEmulator("alpha", { ...docOf([...P(8), ...F(2)]), startTime: Date.parse("2026-07-01T10:00:00Z") }, "1.0.0"),
     startTime: Date.parse("2026-07-01T10:00:00Z"),
     sha: "clean1",
   };
-
-  const model = buildModel([clean, snapshot]);
-  const series = model.perTarget.alpha.series;
+  const series = buildModel([clean, snapshot]).perTarget.alpha.series;
   assert.equal(series.length, 2, "both runs must be in the timeline");
   assert.equal(series[0].divergenceValue, 20, "the clean run keeps its figure");
-  assert.equal(series[1].divergenceValue, null, "the refused run must publish none");
-  assert.equal(series[1].divergence, "-");
-  assert.equal(series[1].coverageValue, null, "coverage is withheld on the same terms");
-  assert.equal(series[1].coverage, "-");
+  assert.equal(series[1].divergenceValue, 60);
+  assert.equal(series[1].movement.state, "regressed");
+  assert.equal(series[1].movement.delta, 40);
+
+  const refusedSeries = buildModel([clean, refusedSnapshot]).perTarget.alpha.series;
+  assert.equal(refusedSeries[1].divergenceValue, null, "the refused run must publish none");
+  assert.equal(refusedSeries[1].coverageValue, null, "coverage is withheld on the same terms");
   // Movement between a measured run and an unmeasured one is not a delta.
-  assert.equal(series[1].movement.delta, null, "there is no movement to or from a non-figure");
+  assert.equal(refusedSeries[1].movement.delta, null, "there is no movement to or from a non-figure");
 });
 
-test("the JSON endpoints withhold the same figures the pages do", () => {
-  // The endpoints are the surface an agent reads. A consumer recomputing a
-  // grade from the envelope must not be handed a number the board declined to
-  // stand behind.
-  const conformance = buildModel([snapshot], overlay);
+test("the JSON endpoints publish the same figures the pages do", () => {
   const site = { url: "https://example.test", description: "d", dataAttribution: "a" };
-
-  const latest = buildLatest(conformance, site);
-  const inLatest = latest.targets.find((t) => t.slug === "alpha");
-  assert.equal(inLatest.divergence.value, null, "latest.json must withhold divergence");
-  assert.equal(inLatest.coverage.value, null, "latest.json must withhold coverage");
-
-  const runs = buildRuns(conformance, site);
-  const inRuns = runs.runs[0].targets.find((t) => t.slug === "alpha");
-  assert.equal(inRuns.divergence.value, null, "runs.json must withhold divergence");
-  assert.equal(inRuns.coverage.value, null, "runs.json must withhold coverage");
+  for (const [snap, ov, want] of [[snapshot, overlay, 60], [refusedSnapshot, refusedOverlay, null]]) {
+    const conformance = buildModel([snap], ov);
+    const inLatest = buildLatest(conformance, site).targets.find((t) => t.slug === "alpha");
+    const inRuns = buildRuns(conformance, site).runs[0].targets.find((t) => t.slug === "alpha");
+    for (const t of [inLatest, inRuns]) {
+      assert.equal(t.divergence.value, want, "divergence");
+      assert.equal(t.coverage.value, want == null ? null : 100, "coverage");
+      assert.equal(t.correctness.value, want == null ? null : 40, "correctness");
+    }
+  }
 });
 
-// ── A not-scored row end to end, from the suite's own summary ───────────────
+// ── A row with an unanswered test end to end, from the suite's own summary ──
 //
-// The fixture above hand-writes the summary with a null region rate, but the
-// suite does not publish one: a region's `rate` is correctness over what was
-// observed, so a run with one indeterminate still carries a rate in every
-// region, and the cohort label the board prints is built from those rates.
-// This builds the summary with the suite's buildSummary instead, so the row
-// reaching the board is the one a real not-scored run produces.
+// Built with the suite's buildSummary rather than a hand-written summary, so
+// the row reaching the board is the one a real run produces.
 
-const unscoredDoc = (startTime) => ({
+const unansweredDoc = (startTime) => ({
   startTime,
   testResults: [
     { name: "/x/tests/tier1/a.test.ts", assertionResults: [...P(8), ...F(1), ...I(1)] },
@@ -252,10 +238,10 @@ const letteredDoc = (startTime) => ({
 const RUN = "2026-09-01";
 const RUN_START = Date.parse(`${RUN}T10:00:00Z`);
 // Named to sort first by name, so a row placed last is the grade order at work.
-const FIXTURE = { lettered: "zz-lettered-fixture", unscored: "aa-unscored-fixture" };
+const FIXTURE = { lettered: "zz-lettered-fixture", unanswered: "aa-unanswered-fixture" };
 
 function endToEnd() {
-  const docs = { [FIXTURE.lettered]: letteredDoc(RUN_START), [FIXTURE.unscored]: unscoredDoc(RUN_START) };
+  const docs = { [FIXTURE.lettered]: letteredDoc(RUN_START), [FIXTURE.unanswered]: unansweredDoc(RUN_START) };
   const health = { regions: { [REGION]: { lastResolved: RUN, consecutiveUnresolved: 0 }, "us-east-1": { lastResolved: RUN, consecutiveUnresolved: 0 } } };
   const summary = buildSummary(
     [
@@ -270,58 +256,43 @@ function endToEnd() {
   return { summary, conformance: buildModel(snapshots, overlay) };
 }
 
-test("the suite publishes a region rate for a not-scored run", () => {
-  // Guards the premise of the tests below: if this ever went null, the cohort
-  // label would be empty for the suite's reasons rather than the board's.
+test("the suite rates a region holding an unanswered test with it as a fail", () => {
   const { summary } = endToEnd();
-  const t = summary.targets[FIXTURE.unscored];
+  const t = summary.targets[FIXTURE.unanswered];
   assert.equal(t.regions[REGION].indeterminate, 1);
-  assert.notEqual(t.regions[REGION].rate, null);
+  assert.equal(t.regions[REGION].rate, 80);
 });
 
-test("a not-scored row reads as not scored, with no figures and no region cohort", () => {
+test("a row with an unanswered test is graded, with its figures and its region cohort", () => {
   const { conformance } = endToEnd();
-  const row = conformance.latest.standings.find((r) => r.slug === FIXTURE.unscored);
+  const row = conformance.latest.standings.find((r) => r.slug === FIXTURE.unanswered);
   assert.equal(row.hasRegions, true, "the overlay must have been applied at all");
-  assert.equal(gradeForRow(row).letter, null);
-  assert.equal(gradeForRow(row).qualifier, "not scored");
-  assert.equal(gradeLineOf(row), "not scored");
-  // A cohort is the regions a scored headline matched. "not scored in 2 of 2
-  // regions" reads as though it were scored somewhere.
-  assert.equal(regionClauseOf(row), "", "a not-scored row has no region cohort to state");
-  assert.equal(row.divergence, "-");
-  assert.equal(row.coverage, "-");
+  assert.notEqual(gradeForRow(row).letter, null);
+  assert.equal(row.divergence, "20.0%");
+  assert.equal(row.coverage, "100.0%");
+  assert.notEqual(gradeLineOf(row), "not scored");
+  assert.match(regionClauseOf(row), /regions?/, "a graded row states its cohort");
 });
 
-test("a not-scored row sorts below every lettered row, whatever its name", () => {
+test("a row with an unanswered test sorts by its figures, below a row with fewer fails", () => {
   const { conformance } = endToEnd();
   const order = conformance.latest.standings.filter((r) => !r.synthesised).map((r) => r.slug);
-  assert.deepEqual(order, [FIXTURE.lettered, FIXTURE.unscored]);
+  assert.deepEqual(order, [FIXTURE.lettered, FIXTURE.unanswered]);
 });
 
-test("the JSON endpoints carry the not-scored grade and no NaN", () => {
+test("the JSON endpoints grade a row with an unanswered test, with its cohort and no NaN", () => {
   const { conformance } = endToEnd();
   const site = { url: "https://example.test", description: "d", dataAttribution: "a" };
   const latest = buildLatest(conformance, site);
-  const inLatest = latest.targets.find((t) => t.slug === FIXTURE.unscored);
-  assert.equal(inLatest.grade.letter, null);
-  assert.equal(inLatest.grade.qualifier, "not scored");
   const runs = buildRuns(conformance, site);
-  const inRuns = runs.runs[0].targets.find((t) => t.slug === FIXTURE.unscored);
-  // No cohort either, on any field a consumer could read one from: the cohort
-  // is the regions a scored headline matched, and there is no scored headline.
+  const inLatest = latest.targets.find((t) => t.slug === FIXTURE.unanswered);
+  const inRuns = runs.runs[0].targets.find((t) => t.slug === FIXTURE.unanswered);
+  assert.notEqual(inLatest.grade.letter, null);
   for (const region of [inLatest.region, inRuns.region]) {
-    assert.equal(region.kind, "none");
-    assert.equal(region.headline, null);
-    assert.deepEqual(region.cohort, []);
-    assert.equal(region.cohortSize, 0);
+    assert.notEqual(region.kind, "none");
+    assert.ok(region.cohortSize > 0);
+    assert.ok(region.headline);
   }
-  assert.ok(inLatest.regions.length > 0, "the per-region detail is still published");
-  assert.ok(inLatest.regions.every((r) => !r.inCohort), "no region is in a cohort");
-  // The lettered row beside it keeps its cohort.
-  const lettered = latest.targets.find((t) => t.slug === FIXTURE.lettered);
-  assert.ok(lettered.region.cohortSize > 0);
-  assert.ok(lettered.region.headline);
-  const json = JSON.stringify([latest, runs]);
-  assert.doesNotMatch(json, /NaN/);
+  assert.ok(inLatest.regions.every((r) => r.rate === 80), "every region rates the unanswered test as a fail");
+  assert.doesNotMatch(JSON.stringify([latest, runs]), /NaN/);
 });

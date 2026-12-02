@@ -10,7 +10,7 @@
 // the same day supersedes the earlier result), and a target not re-tested in a
 // run is carried forward at its last measured value.
 
-import { axesOf, dynamodbRow, gradeOf, isRunUnanswered, label, display, regionalGapOf, repoUrl, sortRows, suiteSizeOf, unansweredTallies, CAPABILITIES, GRADING_CRITERIA_EFFECTIVE, GROUND_TRUTH_SLUG } from "./scoring.mjs";
+import { axesOf, dynamodbRow, gradeOf, implementedOf, isRunUnanswered, label, display, methodChangedBetween, rateOf, regionalGapOf, repoUrl, sortRows, suiteSizeOf, unansweredTallies, CAPABILITIES, GRADING_CRITERIA_EFFECTIVE, GROUND_TRUTH_SLUG, METHOD_CHANGE } from "./scoring.mjs";
 
 /**
  * Whether a run may carry a letter: measured on or after the day the criteria
@@ -89,6 +89,24 @@ function deltaMovement(cur, prev) {
 // stated where the delta is rather than left for a reader to rederive from
 // the criteria. Both figures feed the grade, so the previous run's coverage
 // matters too: a cap can lift or land without divergence moving at all.
+// A movement that crosses the day the current grading criteria took effect
+// compares a run measured before them with one measured under them, and says
+// so (METHOD_CHANGE in scoring.mjs). Only a movement with a delta or a change
+// in whether the target was scored carries it: new, carried and baseline rows
+// compare nothing.
+function withMethodChange(mv, dates = {}) {
+  if (!methodChangedBetween(dates.prev, dates.cur)) return mv;
+  return { ...mv, method: { ...METHOD_CHANGE } };
+}
+
+// The movement between two re-tests, one definition for a run's standings and a
+// target's own timeline, so a row and its history cannot disagree.
+function movementBetween(cur, prev, dates) {
+  const f = figuresOf(cur);
+  const p = figuresOf(prev);
+  return withMethodChange(withGradeShift(deltaMovement(f.divergenceValue, p.divergenceValue), f, p, dates), dates);
+}
+
 function withGradeShift(mv, cur, prev, dates = {}) {
   // A transition is a claim about history, stronger than a letter computed
   // now: it says two letters existed and one became the other. Neither did on
@@ -234,14 +252,15 @@ function enrichSnapshot(s, summary) {
   // its own basis instead, where every figure at least agrees with every other.
   if (!best || !best.count) return s;
 
-  const implemented = best.passed + best.failed;
-  const { divergence: divergenceValue, coverage: coverageValue } = axesOf({
+  const bestCounts = {
     passed: best.passed,
     failed: best.failed,
     count: best.count,
     indeterminate: best.indeterminate ?? 0,
-  });
-  const correctness = implemented === 0 ? null : (best.passed / implemented) * 100;
+  };
+  const implemented = implementedOf(bestCounts);
+  const { divergence: divergenceValue, coverage: coverageValue } = axesOf(bestCounts);
+  const correctness = rateOf(bestCounts);
 
   const enriched = {
     ...s,
@@ -287,24 +306,9 @@ function enrichSnapshot(s, summary) {
     ),
     hasRegions: true,
   };
-  return pinnedWhereUnanswered(enriched, s, best);
-}
-
-// A run with some tests that got no answer is not scored, so it has no
-// headline for a region to have earned, and the region overlay has nothing to
-// put on it. What it does carry is its counts, and the page lists its failures
-// and its unanswered tests from the results file, which is the pinned
-// region's measurement. Its counts and tiers stay on that same basis, so the
-// sentence above a list counts what the list holds and the endpoint agrees
-// with both. A run that got no answer as a whole is left on the overlay,
-// which is the only place a run-level fault reaches the row.
-const PINNED_FIELDS = ["tiers", "passed", "failed", "skipped", "count", "indeterminate", "implemented", "unsupported", "totalValue", "total"];
-function pinnedWhereUnanswered(enriched, s, best) {
-  const runLevel = best.count > 0 && (best.indeterminate ?? 0) === best.count;
-  if (runLevel || !((s.indeterminate ?? 0) > 0)) return enriched;
-  const pinned = { ...enriched };
-  for (const k of PINNED_FIELDS) pinned[k] = s[k];
-  return { ...pinned, divergenceValue: null, divergence: "-", coverageValue: null, coverage: "-", headlineRegion: null, divergenceWorst: null, divergenceWorstLabel: null };
+  // A run with some tests that got no answer is graded like any other: those
+  // tests count as fails in every region alike, so the overlay applies whole.
+  return enriched;
 }
 
 // A snapshot whose whole run got no answer, with its per-operation detail
@@ -437,12 +441,7 @@ export function buildModel(snapshots, summary = null) {
     // one for a run's standings, one for a target's own timeline - and they
     // have to agree, or a row and its history would disagree about whether the
     // same run got better.
-    const f = figuresOf(cur);
-    const p = figuresOf(prev);
-    return withGradeShift(deltaMovement(f.divergenceValue, p.divergenceValue), f, p, {
-      cur: date,
-      prev: ds[idx - 1],
-    });
+    return movementBetween(cur, prev, { cur: date, prev: ds[idx - 1] });
   };
 
   // Build runs oldest -> newest.
@@ -516,6 +515,9 @@ export function buildModel(snapshots, summary = null) {
   // run pages surface the growth and caveat the movement arrows.
   runsAsc.forEach((r, i) => {
     const prev = i > 0 ? runsAsc[i - 1] : null;
+    // The first run measured under the current grading criteria, for the feed
+    // to say that movement into it crosses a change of method.
+    r.methodChanged = methodChangedBetween(prev?.date, r.date);
     r.prevSuiteSize = prev ? prev.suiteSize : null;
     r.suiteGrowth = prev ? r.suiteSize - prev.suiteSize : 0;
     r.suiteGrew = r.suiteGrowth > 0;
@@ -548,6 +550,8 @@ export function buildModel(snapshots, summary = null) {
           delta: r.movement.delta,
           state: r.movement.state,
           label: r.movement.label,
+          // Set only on the first movement under new grading criteria.
+          ...(r.movement.method ? { method: r.movement.method } : {}),
         }))
     : [];
 
@@ -558,15 +562,7 @@ export function buildModel(snapshots, summary = null) {
     const series = ds.map((date, i) => {
       const s = m.get(date);
       const f = figuresOf(s);
-      const mv =
-        i === 0
-          ? newMovement()
-          : withGradeShift(
-              deltaMovement(f.divergenceValue, figuresOf(m.get(ds[i - 1])).divergenceValue),
-              f,
-              figuresOf(m.get(ds[i - 1])),
-              { cur: date, prev: ds[i - 1] },
-            );
+      const mv = i === 0 ? newMovement() : movementBetween(s, m.get(ds[i - 1]), { cur: date, prev: ds[i - 1] });
       return {
         runId: idByDate.get(date),
         date,
@@ -579,6 +575,9 @@ export function buildModel(snapshots, summary = null) {
         passed: s.passed,
         failed: s.failed,
         skipped: s.skipped,
+        // So the four counts sum to the count, and a page can say how many of
+        // the fails got no answer.
+        indeterminate: s.indeterminate ?? 0,
         count: s.count,
         movement: mv,
         // What this run actually found, so a run's view of this target shows

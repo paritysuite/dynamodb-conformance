@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { hasLetter, partitionProblems } from "./letterless.mjs";
 import { gradeForRow, sortRows } from "./scoring.mjs";
 import { notScoredBoard } from "../fixtures/board/not-scored-board.mjs";
-import { SCENARIOS, markTestLevel, pipelineModel } from "../fixtures/not-scored-models.mjs";
+import { RUN_LEVEL, SCENARIOS, pipelineModel } from "../fixtures/not-scored-models.mjs";
 
 const MODEL_PATH = join(dirname(fileURLToPath(import.meta.url)), "..", "data", "conformance-history.json");
 const model = JSON.parse(await readFile(MODEL_PATH, "utf8"));
@@ -42,7 +42,8 @@ const uneditedModel = () => (unedited ??= (modelsBuilt++, pipelineModel().model)
 const MODELS = [
   { name: "committed", model, notScored: [], reference: model },
   ...SCENARIOS.map((s) => lazy(s.name, () => s.build().model, { notScored: s.notScored }, uneditedModel)),
-  lazy("a board with no lettered row", () => pipelineModel((ts) => ts.filter((t) => t.slug !== "dynamodb").forEach((t) => markTestLevel(t.raw))).model, { notScored: null }),
+  // Every target's run got no answer: a test-level one would be graded.
+  lazy("a board with no lettered row", () => pipelineModel((ts) => ts.filter((t) => t.slug !== "dynamodb").forEach((t) => { t.sidecar = RUN_LEVEL; })).model, { notScored: null }),
 ];
 // Read before any test runs: setting the table up built nothing.
 const builtOnImport = modelsBuilt;

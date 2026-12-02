@@ -254,10 +254,11 @@
       <span class="whitespace-nowrap"><span class="text-partial-700 dark:text-partial-400 font-bold" aria-hidden="true">◑</span> partial</span>,
       <span class="whitespace-nowrap"><span class="text-fail-700 dark:text-fail-400 font-bold" aria-hidden="true">✗</span> failing</span>,
       <span class="whitespace-nowrap"><span class="text-zinc-500 dark:text-zinc-400 font-bold" aria-hidden="true">–</span> unsupported</span>,
-      <span class="whitespace-nowrap"><span class="text-zinc-500 dark:text-zinc-400 font-bold" aria-hidden="true">?</span> not scored</span>.
+      <span class="whitespace-nowrap"><span class="text-zinc-500 dark:text-zinc-400 font-bold" aria-hidden="true">?</span> not scored, because the run got no answer</span>.
+      A test that got no answer counts as a fail.
       The <a href="/targets" class="text-brand-700 dark:text-brand-300 underline">emulator directory</a> lists support across targets.
     </p>
-    <div class="space-y-6" @html="targetOperations($data.target.areas)"></div>
+    <div class="space-y-6" @html="targetOperations($data.target.areas, $data.target.current)"></div>
   </div>
 
   <!-- Two lists, not one. A single "where it falls short" ran together the two
@@ -268,93 +269,7 @@
        A run that got no answer has no failure to list, and an absent section
        would read as a target with none, so it says so in one line where the
        list goes. -->
-  <div webc:if="$data.target.runUnanswered" class="mb-12">
-    <h2 id="findings" class="text-lg font-semibold text-zinc-900 dark:text-zinc-100 mb-2">Where it falls short</h2>
-    <p class="text-sm text-zinc-500 dark:text-zinc-400 max-w-2xl">
-      None to list, because <span @text="$data.target.display"></span>'s latest run got no answer.
-    </p>
-  </div><div webc:if="fallsShort($data.target.breakdown).length" class="mb-12 defer-render">
-    <h2 id="findings" class="text-lg font-semibold text-zinc-900 dark:text-zinc-100 mb-2">Where it falls short</h2>
-    <p class="text-sm text-zinc-500 dark:text-zinc-400 mb-4 max-w-2xl">
-      Operations <span @text="$data.target.display"></span> implements and answers differently from real
-      DynamoDB, biggest gap first. <span webc:if="!notScoredKind($data.target.current, $data.target.runUnanswered)" webc:nokeep>This is what its divergence figure counts.</span><span webc:if="notScoredKind($data.target.current, $data.target.runUnanswered)" webc:nokeep>They would count towards its divergence figure, but this run is not scored.</span> Open one for the exact
-      tests, or see the
-      <a :href="$data.site.sourceRepo" class="text-brand-700 dark:text-brand-300 underline">conformance suite</a>.
-    </p>
-    <ul class="space-y-2">
-      <li webc:for="a of fallsShort($data.target.breakdown)">
-        <details class="rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50/70 dark:bg-white/[0.03]">
-          <summary class="list-none [&::-webkit-details-marker]:hidden cursor-pointer flex items-center justify-between gap-3 p-4">
-            <span class="flex items-center gap-2 min-w-0">
-              <span class="font-mono text-sm text-zinc-900 dark:text-zinc-100 truncate" @text="a.group"></span>
-              <span class="text-[0.65rem] uppercase tracking-wide rounded px-1.5 py-0.5 bg-zinc-200/70 dark:bg-white/10 text-zinc-600 dark:text-zinc-300" @text="a.tier.replace('tier', 'Tier ')"></span>
-            </span>
-            <span class="flex items-center gap-2 shrink-0 text-xs tnum">
-              <span class="count-failing font-medium" @text="formatNumber(a.failed) + ' diverging'"></span>
-              <span webc:if="a.skipped" class="text-zinc-500 dark:text-zinc-400" @text="formatNumber(a.skipped) + ' not attempted'"></span>
-            </span>
-          </summary>
-          <div class="px-4 pb-4">
-            <a :href="$data.site.sourceRepo + '/tree/main/tests/' + a.tier + '/' + a.group" target="_blank" rel="noopener noreferrer" class="text-xs text-brand-700 dark:text-brand-300 hover:underline">View these tests in the suite →</a>
-            <ul class="mt-3 space-y-1.5 text-sm">
-              <!-- Failures render from finding records so each one is addressable
-                   and links to its own assertion. Titles are verbatim from the
-                   suite so a copied one can be searched for. Snapshots that
-                   predate finding records fall back to plain titles below. -->
-              <li webc:for="f of areaFailures(a, $data.target.findings)" class="flex items-start gap-2 text-zinc-600 dark:text-zinc-300">
-                <span class="mt-1.5 h-1.5 w-1.5 rounded-full shrink-0 swatch-fail" aria-hidden="true"></span>
-                <span class="min-w-0">
-                  <span @text="tidyDashes(f.fullName)"></span>
-                  <a webc:if="f.id" :href="findingSource(f, $data.site.sourceRepo)" target="_blank" rel="noopener noreferrer" class="ml-2 whitespace-nowrap text-xs text-brand-700 dark:text-brand-300 hover:underline" :aria-label="'Test source for ' + tidyDashes(f.fullName)">
-                    <span @text="f.line ? 'source:' + f.line : 'source'"></span>
-                  </a>
-                </span>
-              </li>
-              <li webc:for="s of a.skips" class="flex items-start gap-2 text-zinc-500 dark:text-zinc-400">
-                <span class="mt-1.5 h-1.5 w-1.5 rounded-full shrink-0 bg-zinc-300 dark:bg-zinc-600" aria-hidden="true"></span>
-                <span @text="tidyDashes(s)"></span>
-              </li>
-            </ul>
-          </div>
-        </details>
-      </li>
-    </ul>
-  </div><div webc:if="$data.target.unanswered && $data.target.unanswered.length" class="mb-12 defer-render">
-    <h2 id="unanswered" class="text-lg font-semibold text-zinc-900 dark:text-zinc-100 mb-2">Tests that got no answer</h2>
-    <p class="text-sm text-zinc-500 dark:text-zinc-400 mb-4 max-w-2xl">
-      The tests <span @text="$data.target.display"></span>'s latest run got no answer to, by operation, each
-      with the reason the suite recorded. None of them is a divergence: an absent answer is not a different
-      one, and any one of them is enough for a run to be
-      <a :href="$data.noAnswerHref" class="text-brand-700 dark:text-brand-300 underline">not scored</a>.
-    </p>
-    <ul class="space-y-2">
-      <li webc:for="a of unansweredByArea($data.target.unanswered)">
-        <details class="rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50/70 dark:bg-white/[0.03]">
-          <summary class="list-none [&::-webkit-details-marker]:hidden cursor-pointer flex items-center justify-between gap-3 p-4">
-            <span class="flex items-center gap-2 min-w-0">
-              <span class="font-mono text-sm text-zinc-900 dark:text-zinc-100 truncate" @text="a.group"></span>
-              <span class="text-[0.65rem] uppercase tracking-wide rounded px-1.5 py-0.5 bg-zinc-200/70 dark:bg-white/10 text-zinc-600 dark:text-zinc-300" @text="a.tier.replace('tier', 'Tier ')"></span>
-            </span>
-            <span class="shrink-0 text-xs tnum text-zinc-500 dark:text-zinc-400" @text="formatNumber(a.tests.length) + ' got no answer'"></span>
-          </summary>
-          <div class="px-4 pb-4">
-            <ul class="space-y-1.5 text-sm">
-              <li webc:for="f of a.tests" class="flex items-start gap-2 text-zinc-600 dark:text-zinc-300">
-                <span class="mt-1.5 h-1.5 w-1.5 rounded-full shrink-0 bg-zinc-300 dark:bg-zinc-600" aria-hidden="true"></span>
-                <span class="min-w-0">
-                  <span @text="tidyDashes(f.fullName)"></span>
-                  <span class="ml-2 text-xs text-zinc-500 dark:text-zinc-400" @text="'(' + f.reasonWords + ')'"></span>
-                  <a webc:if="f.file" :href="findingSource(f, $data.site.sourceRepo)" target="_blank" rel="noopener noreferrer" class="ml-2 whitespace-nowrap text-xs text-brand-700 dark:text-brand-300 hover:underline" :aria-label="'Test source for ' + tidyDashes(f.fullName)">
-                    <span @text="f.line ? 'source:' + f.line : 'source'"></span>
-                  </a>
-                </span>
-              </li>
-            </ul>
-          </div>
-        </details>
-      </li>
-    </ul>
-  </div>
+  <falls-short :target="$data.target"></falls-short><no-answer-list webc:if="$data.target.unanswered && $data.target.unanswered.length" :records="$data.target.unanswered" :row="$data.target.current" :slug="$data.target.slug" :whose="`${$data.target.display}'s latest run`"></no-answer-list>
 
   <!-- What it doesn't attempt: nothing wrong here, so none of it reaches the
        divergence figure. It is what the coverage figure is made of. -->
@@ -448,8 +363,9 @@
             <span webc:else :class="'inline-flex items-center justify-end gap-1 text-xs font-medium move-' + p.movement.state">
               <span aria-hidden="true" @text="p.movement.arrow"></span>
               <span aria-hidden="true" @text="p.movement.deltaReading"></span>
-              <span class="sr-only" @text="p.movement.label"></span>
+              <span class="sr-only" @text="p.movement.label + (p.movement.method ? ', ' + p.movement.method.label : '')"></span>
             </span>
+            <span webc:if="p.movement.method" class="block mt-0.5 text-[0.7rem] text-zinc-500 dark:text-zinc-400" aria-hidden="true" data-method-change @text="p.movement.method.short"></span>
           </td>
         </tr>
       </tbody>

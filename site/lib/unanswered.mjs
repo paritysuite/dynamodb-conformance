@@ -1,11 +1,12 @@
-// What a not-scored row says in place of its figures: how many of its tests
-// got no answer, and why, in the suite's own words.
+// What a not-scored row says in place of its figures, and how a scored row
+// accounts for the tests that got no answer.
 //
-// A row with an unanswered test has no letter, divergence or coverage, and the
-// sentences built around those figures read "answers - of the suite" with
-// nothing in them. The count of unanswered tests is the fact the reader needs,
-// and it was published only in the JSON. A row that implements none of the
-// suite is not scored for a different reason, and says that instead.
+// A test that got no answer counts as a fail, so a run with some is graded and
+// lists them apart from its wrong answers, with a line saying how the two make
+// up its fails. Only a run that got no answer at all is not scored, and its
+// sentences built around the figures would read "answers - of the suite" with
+// nothing in them, so it says why instead. A row that implements none of the
+// suite is not scored for a different reason, and says that.
 
 import { reasonWords } from "dynamodb-conformance/scripts/lib/reason-words.mjs";
 import { formatNumber } from "./numbers.mjs";
@@ -45,31 +46,28 @@ export function reasonCounts(row, records) {
   return [...by.values()].sort((a, b) => b.count - a.count || a.words.localeCompare(b.words));
 }
 
-const reasonClause = (reasons) => reasons.map((r) => `${formatNumber(r.count)} ${r.words}`).join(", ");
-
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 // Why a not-scored row is not scored, or null for a scored one: "run" when
-// the run got no answer as a whole, "tests" when some of its tests did, and
-// "none" when it implements none of the suite, so has nothing to score.
+// the run got no answer as a whole, and "none" when it implements none of the
+// suite, so has nothing to score. A run with only some tests unanswered is
+// scored, those tests counting as fails.
 export function notScoredKind(row, { runUnanswered = false } = {}) {
   if (!row || !isNotScored(row)) return null;
   if (runUnanswered || isRunUnanswered(row)) return "run";
-  if (unansweredCount(row) > 0) return "tests";
-  if ((row.passed ?? 0) + (row.failed ?? 0) === 0 && (row.count ?? 0) > 0) return "none";
+  if ((row.passed ?? 0) + (row.failed ?? 0) + unansweredCount(row) === 0 && (row.count ?? 0) > 0) return "none";
   return null;
 }
 
-// Whether a row is not scored because tests got no answer, rather than for
+// Whether a row is not scored because its run got no answer, rather than for
 // having no figures at all.
-export const isUnanswered = (row) => ["run", "tests"].includes(notScoredKind(row));
+export const isUnanswered = (row) => notScoredKind(row) === "run";
 
 // The statement for a not-scored row, as plain text and as HTML. "Not scored:"
 // leads for a sighted reader and is hidden from a screen reader, which has
 // just heard the grade chip say it; the words "got no answer" link to the
-// rule. `runUnanswered` marks a run that got no answer as a whole; `records`
-// are its unanswered tests, for the reasons.
-export function notScoredStatement(row, { runUnanswered = false, records = null, thisRun = "this run" } = {}) {
+// rule. `runUnanswered` marks a run that got no answer as a whole.
+export function notScoredStatement(row, { runUnanswered = false } = {}) {
   const kind = notScoredKind(row, { runUnanswered });
   if (!kind) return null;
   const lead = "Not scored: ";
@@ -82,21 +80,19 @@ export function notScoredStatement(row, { runUnanswered = false, records = null,
       html: `${leadHtml}the run ${link("got no answer")}${esc(tail)}`,
     };
   }
-  if (kind === "none") {
-    const said = `it implements none of the suite's ${formatNumber(row.count)} ${tests(row.count)}.`;
-    return { text: `${lead}${said}`, html: `${leadHtml}${esc(said)}` };
-  }
+  const said = `it implements none of the suite's ${formatNumber(row.count)} ${tests(row.count)}.`;
+  return { text: `${lead}${said}`, html: `${leadHtml}${esc(said)}` };
+}
+
+// How a scored row's fails divide between wrong answers and tests that got no
+// answer, which add up to the fails its divergence counts. Null for a row
+// with no unanswered test, or one that is not scored.
+export function failCountLine(row) {
   const n = unansweredCount(row);
-  const reasons = reasonCounts(row, records);
-  const head = `${formatNumber(n)} of ${formatNumber(row.count)}`;
-  const noun = `${tests(row.count)} got no answer`;
-  const why = reasons ? ` (${reasonClause(reasons)})` : "";
-  const tail = `${why}, so the suite gives no letter or figures for ${thisRun}.`;
-  const answered = `${formatNumber(row.passed ?? 0)} passed, ${formatNumber(row.failed ?? 0)} failed, ${formatNumber(row.skipped ?? 0)} not attempted.`;
-  return {
-    text: `${lead}${head} ${noun}${tail} ${answered}`,
-    html: `${leadHtml}${esc(head)} ${link(noun)}${esc(tail)} ${esc(answered)}`,
-  };
+  if (!row || !n || isNotScored(row)) return null;
+  const wrong = row.failed ?? 0;
+  const all = wrong + n;
+  return `${formatNumber(all)} ${plural(all, "fail", "fails")} in all: ${formatNumber(wrong)} ${plural(wrong, "wrong answer", "wrong answers")} and ${formatNumber(n)} that got no answer.`;
 }
 
 // The unanswered tests grouped by operation, as the findings are, most first,
@@ -116,14 +112,9 @@ export function unansweredByArea(records) {
 export function notScoredShort(row, { runUnanswered = false } = {}) {
   const kind = notScoredKind(row, { runUnanswered });
   if (kind === "run") return { figure: "the run", label: "got no answer", text: "the run got no answer" };
-  if (kind === "none") {
-    const figure = `none of ${formatNumber(row.count)}`;
-    return { figure, label: "implemented", text: `implements none of ${formatNumber(row.count)} ${tests(row.count)}` };
-  }
-  if (kind !== "tests") return null;
-  const n = unansweredCount(row);
-  const figure = `${formatNumber(n)} of ${formatNumber(row.count)}`;
-  return { figure, label: "got no answer", text: `${figure} ${tests(row.count)} got no answer` };
+  if (kind !== "none") return null;
+  const figure = `none of ${formatNumber(row.count)}`;
+  return { figure, label: "implemented", text: `implements none of ${formatNumber(row.count)} ${tests(row.count)}` };
 }
 
 // What the "N unsupported" link on a not-scored board row says when hovered,
@@ -133,9 +124,5 @@ export function notScoredScope(row, { runUnanswered = false } = {}) {
   const kind = notScoredKind(row, { runUnanswered });
   if (kind === "run") return `${row.display}'s run got no answer, so none of its tests counted.`;
   if (kind === "none") return `${row.display} implements none of the suite's ${formatNumber(row.count)} ${tests(row.count)}.`;
-  if (kind !== "tests") return null;
-  const answered = (row.passed ?? 0) + (row.failed ?? 0);
-  const unsupported = row.unsupported ?? row.skipped ?? 0;
-  const n = unansweredCount(row);
-  return `${row.display} answered ${formatNumber(answered)} of ${formatNumber(row.count)} ${tests(row.count)}; ${formatNumber(unsupported)} ${plural(unsupported, "covers an operation", "cover operations")} it does not support; ${formatNumber(n)} got no answer.`;
+  return null;
 }

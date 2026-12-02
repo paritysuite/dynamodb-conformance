@@ -132,7 +132,10 @@
              band boundary a 0.3pp move flips a grade, and the flip should not
              have to be rederived from the criteria. -->
         <span webc:if="row.movement.grade" class="block mt-0.5 text-[0.7rem] font-normal" aria-hidden="true" @text="row.movement.grade.from + ' → ' + row.movement.grade.to"></span>
-        <span class="sr-only" @text="row.movement.label + (row.movement.grade ? ', ' + row.movement.grade.label : '')"></span>
+        <!-- The first movement under new grading criteria compares two runs
+             measured differently, and says so where the delta is. -->
+        <span webc:if="row.movement.method" class="block mt-0.5 text-[0.7rem] font-normal" aria-hidden="true" data-method-change @text="row.movement.method.short"></span>
+        <span class="sr-only" @text="row.movement.label + (row.movement.grade ? ', ' + row.movement.grade.label : '') + (row.movement.method ? ', ' + row.movement.method.label : '')"></span>
       </span>
     </div>
   </div>

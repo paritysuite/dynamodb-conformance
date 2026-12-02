@@ -1,0 +1,45 @@
+<!-- The tests a run got no answer to, by operation, each with the reason the
+     suite recorded, and the count that ties them to the divergence figure.
+     Shared by a target's page and its per-run pages, and rendered on its own
+     by the build check's fixture, so the three read alike.
+
+     Props: `records` (the unanswered tests), `row` (the row whose counts the
+     figure is read from), `slug`, and `whose` ("Dynalite's latest run",
+     "this run"). The count line carries data-fail-count so the build check
+     can read it back against the endpoint and the lists. -->
+<div webc:root="override" class="mb-12 defer-render">
+  <h2 id="unanswered" class="text-lg font-semibold text-zinc-900 dark:text-zinc-100 mb-2">Tests that got no answer</h2>
+  <p class="text-sm text-zinc-500 dark:text-zinc-400 mb-2 max-w-2xl">
+    The tests <span @text="whose"></span> got no answer to, by operation, each with the reason the suite
+    recorded. Each one <a :href="$data.noAnswerHref" class="text-brand-700 dark:text-brand-300 underline">counts as a fail</a>,
+    the same as a wrong answer, because nobody saw the target give the right one.
+  </p>
+  <p class="text-sm text-zinc-600 dark:text-zinc-300 mb-4 max-w-2xl" :data-fail-count="slug" @text="failCountLine(row)"></p>
+  <ul class="space-y-2">
+    <li webc:for="a of unansweredByArea(records)">
+      <details class="rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50/70 dark:bg-white/[0.03]">
+        <summary class="list-none [&::-webkit-details-marker]:hidden cursor-pointer flex items-center justify-between gap-3 p-4">
+          <span class="flex items-center gap-2 min-w-0">
+            <span class="font-mono text-sm text-zinc-900 dark:text-zinc-100 truncate" @text="a.group"></span>
+            <span class="text-[0.65rem] uppercase tracking-wide rounded px-1.5 py-0.5 bg-zinc-200/70 dark:bg-white/10 text-zinc-600 dark:text-zinc-300" @text="a.tier.replace('tier', 'Tier ')"></span>
+          </span>
+          <span class="shrink-0 text-xs tnum text-zinc-500 dark:text-zinc-400" @text="formatNumber(a.tests.length) + ' got no answer'"></span>
+        </summary>
+        <div class="px-4 pb-4">
+          <ul class="space-y-1.5 text-sm">
+            <li webc:for="f of a.tests" class="flex items-start gap-2 text-zinc-600 dark:text-zinc-300">
+              <span class="mt-1.5 h-1.5 w-1.5 rounded-full shrink-0 swatch-fail" aria-hidden="true"></span>
+              <span class="min-w-0">
+                <span @text="tidyDashes(f.fullName)"></span>
+                <span class="ml-2 text-xs text-zinc-500 dark:text-zinc-400" @text="'(' + f.reasonWords + ')'"></span>
+                <a webc:if="f.file" :href="findingSource(f, $data.site.sourceRepo)" target="_blank" rel="noopener noreferrer" class="ml-2 whitespace-nowrap text-xs text-brand-700 dark:text-brand-300 hover:underline" :aria-label="'Test source for ' + tidyDashes(f.fullName)">
+                  <span @text="f.line ? 'source:' + f.line : 'source'"></span>
+                </a>
+              </span>
+            </li>
+          </ul>
+        </div>
+      </details>
+    </li>
+  </ul>
+</div>

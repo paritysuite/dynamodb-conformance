@@ -22,10 +22,12 @@ eleventyExcludeFromCollections: true
       the letter. A feed is read one entry at a time, so a missing clause is
       indistinguishable from a field that failed to populate - and the two
       figures are published either way, which is the point the sentence makes.
-      /data/runs.json carries the same fact as `gradedUnderCriteria`.
+      /data/runs.json carries the same fact as `gradedUnderCriteria`. The
+      first run under new criteria says so too, because its movement compares
+      runs measured differently.
     -#}
     <category term="{% if r.headline.graded %}graded{% else %}ungraded{% endif %}"/>
-    <summary>{{ r.emulatorCount }} emulators scored against live AWS DynamoDB ({{ r.suiteSize | formatNumber }} tests). Closest match: {{ r.headline.topDisplay }}{% if r.headline.graded %} at grade {{ r.headline.topGrade }}{% else %} (no letter: this run predates grading criteria version {{ gradingCriteria.version }}, in effect from {{ gradingCriteria.effectiveLabel }}){% endif %}, diverging on {{ r.headline.topDivergence }} of the suite and covering {{ r.headline.topCoverage }}.</summary>
+    <summary>{{ r.emulatorCount }} emulators scored against live AWS DynamoDB ({{ r.suiteSize | formatNumber }} tests). Closest match: {{ r.headline.topDisplay }}{% if r.headline.graded %} at grade {{ r.headline.topGrade }}{% else %} (no letter: this run predates the grading criteria, which took effect on {{ gradingCriteria.effectiveLabel }}){% endif %}, diverging on {{ r.headline.topDivergence }} of the suite and covering {{ r.headline.topCoverage }}.{% if r.methodChanged %} Grading criteria version {{ gradingCriteria.version }} took effect with this run: a test that got no answer now counts as a fail, so part of the movement since the run before can be the change of method rather than the targets.{% endif %}</summary>
   </entry>
   {%- endfor %}
 </feed>
