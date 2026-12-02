@@ -359,6 +359,11 @@ about 90 seconds. The long waits in the suite are loops of short status checks,
 and the slowest single answer found in the committed results, a CreateTable,
 took just over 11 seconds.
 
+The job that publishes the board now runs the tooling tests on the regenerated
+table, summary and badges before it commits them. Until now a scoring change
+that broke the board was published first and only failed CI on the commit that
+had already reached main.
+
 ## 2026-11-22 (3.11.0)
 
 UpdateItem now caps the finished item at exactly 409,600 bytes, key included,

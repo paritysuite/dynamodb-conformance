@@ -61,10 +61,16 @@ jobs:
           ref: main
           fetch-depth: 0
           token: ${{ steps.app-token.outputs.token }}
+          # Do not leave the token in .git/config. This job runs `npm ci` and the
+          # tooling tests, which execute dependency code, and the token can push
+          # to main. The commit step supplies it explicitly instead.
+          persist-credentials: false
 
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+
+      - run: npm ci
 
       - name: Resolve conformance run
         id: run
@@ -230,11 +236,24 @@ jobs:
         if: steps.gate.outputs.publish == 'true'
         run: node scripts/badges.mjs
 
+      # The tooling tests, on the tree about to be committed: the scoring and
+      # summary code that just ran, and the table, summary and badges it wrote.
+      # Without this a broken scoring change publishes, and ci.yml only goes red
+      # on the commit that has already reached main and the site.
+      - name: Tooling tests on the regenerated board
+        if: steps.gate.outputs.publish == 'true'
+        run: npm run test:tooling
+
       - name: Commit if changed
         if: steps.gate.outputs.publish == 'true'
+        env:
+          BOT_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # The checkout did not persist the token, so it is set here, after
+          # every step that runs dependency code.
+          git remote set-url origin "https://x-access-token:${BOT_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git add results README.md
           if git diff --staged --quiet; then
             echo "Results table already up to date."
