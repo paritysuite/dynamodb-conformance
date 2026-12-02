@@ -391,6 +391,24 @@ for nor against it, and a provisioning failure in any file still leaves its run
 unscored. The vector index waiters still record no answer when an index is not
 ready at their time limit, and on an emulator that is now a fail.
 
+On an emulator, a test that never starts because a `beforeAll` above it failed
+or ran out of time now counts as a test that got no answer, so as a fail, and
+gets the re-run. Vitest reports such a test as skipped, so it used to count
+only against coverage, as if the target had declined the feature. This covers
+a file's own setup and a describe block's, a vector index waiter that gives up
+in one included, as well as the shared table provisioning, and a provisioning
+failure that is a real answer from the target now counts the same way. Its
+reason reads "setup before the test that failed or ran out of time". Against
+real DynamoDB such a test is still a skip. Runs already stored keep their
+results: their files record these tests as plain skips, with nothing on the
+test to mark them, so they stay skips until the target is measured again.
+
+A test still running when Vitest's own time limit runs out now counts as no
+answer, with the reason "a test that ran out of time", on an emulator and
+against real DynamoDB alike. It used to count as a wrong answer. The suite sets
+no request timeout once a connection is made, so a request the target never
+answers ends this way.
+
 Every stored run is regraded under version 2. DynamoDB Local, Alternator and
 Phoenix-Adapters, which were not scored, now read D, F and F. The Fail column in
 the results table includes the tests that got no answer and says how many in

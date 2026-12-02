@@ -104,9 +104,10 @@ export function findingsOf(raw, meta = {}) {
 
 // Every test in one target's results that got no answer, as records shaped
 // like findings, each with the reason the suite recorded for it. Only a
-// test-level reason is in a results file. A run that got no answer at all
-// says so in a sidecar the site does not read, and its tests carry no marker,
-// so for such a run this is empty rather than a list of the whole suite.
+// test-level reason is in a results file, so a test is listed here when it
+// carries one, whatever kind of run it is in. For a run that got no answer at
+// all, the history empties the list (withheldForRun in history.mjs), which is
+// why such a run lists none rather than the tests that happen to be marked.
 export function unansweredOf(raw, meta = {}) {
   return recordsOf(raw, meta, "indeterminate");
 }
