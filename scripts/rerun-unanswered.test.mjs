@@ -343,14 +343,18 @@ function workspace() {
 // out of `listing`, and `run` writes `rerun` where --outputFile says.
 // `rerun` and `sidecar` may be functions of the run's files, for a fake
 // whose answer differs between batches; `onSpawn` sees every call.
-function fakeVitest({ listing, rerun = null, sidecar = null, onSpawn = () => {} }) {
+// `outcome`, if given, may return a spawn result for a call instead of the
+// fake's usual work, to stand in for a vitest that timed out or died.
+function fakeVitest({ listing, rerun = null, sidecar = null, onSpawn = () => {}, outcome = () => undefined }) {
   const calls = []
   const spawn = async (_cmd, args, opts) => {
     const verb = args[1]
     const pattern = args.find((a) => a.startsWith('--testNamePattern='))?.slice('--testNamePattern='.length)
     const files = args.slice(2).filter((a) => !a.startsWith('--'))
-    calls.push({ verb, files, pattern, args, env: opts.env })
+    calls.push({ verb, files, pattern, args, env: opts.env, timeout: opts.timeout })
     onSpawn(verb, files)
+    const forced = outcome(verb, files)
+    if (forced) return forced
     if (verb === 'list') {
       const json = args.find((a) => a.startsWith('--json=')).slice('--json='.length)
       const re = new RegExp(pattern)
@@ -610,6 +614,63 @@ describe('batches', () => {
     expect(stuckOf(merged, 2).status).toBe('passed')
     expect(outcome).toMatchObject({ replaced: 2, kept: 1 })
     expect(lines.some((l) => /batch 2 of 3 failed as a whole/.test(l))).toBe(true)
+  })
+
+  // A batch that produces nothing to merge, one way or another. Each leaves
+  // its own tests on their first result, says why, and does not stop the
+  // batches after it.
+  const failures = [
+    ['its listing fails', (verb) => (verb === 'list' ? { status: 1, stdout: '', stderr: 'boom' } : undefined), /batch 2 of 3 could not be listed/],
+    ['its run times out', (verb) => (verb === 'run' ? { status: null, signal: 'SIGKILL', timedOut: true } : undefined), /batch 2 of 3: the re-run ran past its \d+s limit and was stopped/],
+    ['its run is killed by SIGKILL', (verb) => (verb === 'run' ? { status: null, signal: 'SIGKILL', error: { code: 'ETIMEDOUT' } } : undefined), /batch 2 of 3: the re-run ran past its \d+s limit/],
+    ['its run is ended by a signal', (verb) => (verb === 'run' ? { status: null, signal: 'SIGSEGV' } : undefined), /batch 2 of 3: the re-run was ended by SIGSEGV/],
+  ]
+
+  it.each(failures)('when %s, a batch keeps its tests on their first result, and later batches still merge', async (_, fail, line) => {
+    const ws = setUpBatches()
+    const fake = fakeVitest({ listing: BATCH_LISTING, rerun: passedIn, outcome: (verb, files) => (files.includes(F) ? fail(verb) : undefined) })
+    const lines = []
+    const outcome = await run(batchOptions(ws, fake, { log: (l) => lines.push(l) }))
+    const merged = JSON.parse(readFileSync(ws.resultsFile, 'utf8'))
+    expect(JSON.stringify(stuckOf(merged, 1))).toBe(JSON.stringify(stuckOf(batchDoc(), 1)))
+    expect(stuckOf(merged, 0).status).toBe('passed')
+    expect(stuckOf(merged, 2).status).toBe('passed')
+    expect(outcome).toMatchObject({ replaced: 2, kept: 1 })
+    expect(lines.some((l) => line.test(l))).toBe(true)
+  })
+
+  it.each(failures)('when %s in every batch, the results file is byte-identical', async (_, fail) => {
+    const ws = setUpBatches()
+    const before = readFileSync(ws.resultsFile, 'utf8')
+    const fake = fakeVitest({ listing: BATCH_LISTING, rerun: passedIn, outcome: (verb) => fail(verb) })
+    const outcome = await run(batchOptions(ws, fake))
+    expect(readFileSync(ws.resultsFile, 'utf8')).toBe(before)
+    expect(outcome).toMatchObject({ replaced: 0, again: 0, kept: 3 })
+  })
+
+  it('runs no unit whose name pattern alone is past the limit, says so, and still merges the rest', async () => {
+    const cwd = workspace()
+    const tmpRoot = workspace()
+    mkdirSync(join(cwd, 'results'))
+    const resultsFile = join(cwd, 'results', 'emu.json')
+    const long = 'x'.repeat(40)
+    const doc = vitestDoc([
+      fileResult(E, [assertion(['S0', 'answers'], 'passed'), assertion(['S0', 'stuck'], 'failed', noAnswer('transport'))]),
+      fileResult(F, [assertion(['S1', long], 'failed', noAnswer('transport'))]),
+    ])
+    writeFileSync(resultsFile, JSON.stringify(doc))
+    const fake = fakeVitest({
+      listing: [{ name: 'S0 > stuck', file: E }, { name: `S1 > ${long}`, file: F }],
+      rerun: rerunOf([[E, [assertion(['S0', 'stuck'], 'passed')]], [F, [assertion(['S1', long], 'passed')]]]),
+    })
+    const lines = []
+    const outcome = await run(batchOptions({ cwd, tmpRoot, resultsFile }, fake, { log: (l) => lines.push(l) }))
+    expect(fake.calls.filter((c) => c.verb === 'run').map((c) => c.files)).toEqual([[E]])
+    const merged = JSON.parse(readFileSync(resultsFile, 'utf8'))
+    expect(find(merged, E, ['S0', 'stuck']).status).toBe('passed')
+    expect(JSON.stringify(find(merged, F, ['S1', long]))).toBe(JSON.stringify(find(doc, F, ['S1', long])))
+    expect(outcome).toMatchObject({ replaced: 1, kept: 1 })
+    expect(lines.some((l) => l.includes(`S1 > ${long} keeps its first result; its name pattern alone is past ${ONE_PER_BATCH} bytes`))).toBe(true)
   })
 
   it('starts no batch its spawns could not finish inside the budget, and says how many tests that leaves', async () => {
