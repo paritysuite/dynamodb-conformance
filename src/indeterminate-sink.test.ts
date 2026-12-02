@@ -123,6 +123,21 @@ describe('a provisioning failure in one file of a run', () => {
   })
 })
 
+describe('the suite config the sink relies on', () => {
+  it('runs the suite in one non-isolated worker', () => {
+    // provisionedOnce and writtenSidecar are module state. A success in one
+    // test file can remove the sidecar a failure in another wrote only while
+    // every file shares this module, so a change here would leave a run that
+    // provisioned elsewhere unscored again (and break the shared table defs).
+    // Read as text: importing the config would pull it and its imports into
+    // the typecheck, and run its side effects here.
+    const config = readFileSync(new URL('../vitest.config.ts', import.meta.url), 'utf8')
+    const setting = (name: string) => config.match(new RegExp(`^\\s*${name}:\\s*([^,\\s]+),`, 'm'))?.[1]
+    expect(setting('maxWorkers'), 'the sink needs every test file in one worker (maxWorkers: 1)').toBe('1')
+    expect(setting('isolate'), 'the sink needs one module instance across test files (isolate: false)').toBe('false')
+  })
+})
+
 describe('stampProvisioningFailure', () => {
   it('marks every test set to run in the file, nested describes included, and nothing else', () => {
     const test = (mode: string) => ({ type: 'test', mode, meta: {} as Record<string, unknown> })

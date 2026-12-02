@@ -86,6 +86,8 @@ const recorded: RunLevelIndeterminate[] = []
 
 // Whether any test file has provisioned in this run, and the sidecar this
 // process wrote, so a later success on an emulator can remove it.
+// Module state, so it holds only in one non-isolated worker (vitest.config.ts);
+// src/indeterminate-sink.test.ts fails if that config changes.
 let provisionedOnce = false
 let writtenSidecar: string | null = null
 
