@@ -6,7 +6,7 @@ import {
   type AttributeValue,
 } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
-import { isUnsupportedFault } from '../../../src/infra.js'
+import { declinesPartiql, probeSupport, skipIfDeclined, SUPPORTED, type ProbeOutcome } from '../../../src/probe.js'
 import {
   declareTables,
   hashTableDef,
@@ -28,6 +28,7 @@ declareTables(hashTableDef)
 // no negative-path: acceptance-mixed (asserts accepted forms and conditional-check failures)
 describe('PartiQL - functions and IS in a WHERE clause', { tags: ['partiql', 'data-plane'] }, () => {
   let supported = true
+  let probe: ProbeOutcome = SUPPORTED
   const T = hashTableDef.name
 
   const ITEM = 'pq-fn-item'
@@ -51,25 +52,22 @@ describe('PartiQL - functions and IS in a WHERE clause', { tags: ['partiql', 'da
   ]
 
   beforeAll(async () => {
-    try {
+    // The same canary the other PartiQL files run: a target signalling the
+    // operation is unimplemented skips rather than failing every case.
+    probe = await probeSupport(async () => {
       await ddb.send(new ExecuteStatementCommand({
         Statement: `SELECT * FROM "${T}" WHERE pk = 'partiql-functions-canary'`,
       }))
-    } catch (e: unknown) {
-      // The same canary the other PartiQL files run: a target signalling the
-      // operation is unimplemented skips rather than failing every case.
-      if (isUnsupportedFault(e) || (e instanceof Error && e.name === 'UnrecognizedClientException')) {
-        supported = false
-        return
-      }
-    }
+    }, { declines: declinesPartiql })
+    supported = probe.kind === 'supported'
+    if (!supported) return
     await ddb.send(new PutItemCommand({ TableName: T, Item: seedItem }))
     for (const pk of writeKeys.filter((k) => k !== 'pq-fn-absent')) {
       await ddb.send(new PutItemCommand({ TableName: T, Item: { pk: { S: pk }, a: { N: '5' } } }))
     }
   })
 
-  beforeEach(({ skip }) => { if (!supported) skip() })
+  beforeEach((ctx) => skipIfDeclined(ctx, probe))
 
   afterAll(async () => {
     await cleanupItems(T, [ITEM, ...writeKeys].map((pk) => ({ pk: { S: pk } })))

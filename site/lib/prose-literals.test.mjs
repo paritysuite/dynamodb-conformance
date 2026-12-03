@@ -32,7 +32,7 @@ test("every page the rule names is actually scanned", async () => {
 // so it is one. Adding a marker is legitimate - re-count and change this - but
 // never raise it to make a red run go green: that is the moment to ask whether
 // the figure under the new marker should have been derived instead.
-const EXEMPTIONS_TODAY = 16;
+const EXEMPTIONS_TODAY = 17;
 
 test("the number of exempted paragraphs is pinned, so a new one is a deliberate edit", async () => {
   const { exemptions } = await checkProseLiterals(ROOT);

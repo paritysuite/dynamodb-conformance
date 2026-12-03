@@ -7,7 +7,7 @@ import {
 } from '@aws-sdk/client-dynamodb'
 import type { AttributeValue } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
-import { isUnsupportedFault } from '../../../src/infra.js'
+import { declinesPartiql, probeSupport, skipIfDeclined, SUPPORTED, type ProbeOutcome } from '../../../src/probe.js'
 import { indeterminateFrom } from '../../../src/indeterminate.js'
 import {
   declareTables,
@@ -111,21 +111,19 @@ const attrsOf = (item: Record<string, AttributeValue>) => Object.keys(item).sort
 
 describe('ExecuteStatement — index qualifier', { tags: ['partiql', 'data-plane', 'gsi', 'lsi'] }, () => {
   let supported = true
+  let probe: ProbeOutcome = SUPPORTED
   let lsiSetSettled: Promise<void> = Promise.resolve()
 
   beforeAll(async () => {
-    try {
+    // The suite's definition of "not implemented", so a target declining
+    // PartiQL skips rather than failing every case here.
+    probe = await probeSupport(async () => {
       await ddb.send(new ExecuteStatementCommand({
         Statement: `SELECT * FROM "${TABLE}" WHERE pk = 'partiql-canary'`,
       }))
-    } catch (e: unknown) {
-      // The suite's definition of "not implemented", so a target declining
-      // PartiQL skips rather than failing every case here.
-      if (isUnsupportedFault(e) || (e instanceof Error && e.name === 'UnrecognizedClientException')) {
-        supported = false
-        return
-      }
-    }
+    }, { declines: declinesPartiql })
+    supported = probe.kind === 'supported'
+    if (!supported) return
 
     for (const Item of [...ITEMS, ...LSI_SET_ITEMS]) {
       await ddb.send(new PutItemCommand({ TableName: TABLE, Item }))
@@ -179,7 +177,7 @@ describe('ExecuteStatement — index qualifier', { tags: ['partiql', 'data-plane
     })
   })
 
-  beforeEach(({ skip }) => { if (!supported) skip() })
+  beforeEach((ctx) => skipIfDeclined(ctx, probe))
 
   afterAll(async () => {
     if (!supported) return

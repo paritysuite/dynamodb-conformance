@@ -26,12 +26,13 @@
  * than one, so its lane documents ("<ground truth>.<lane>.json") are folded in
  * before scoring and their dates published beside the row.
  *
- * The percentage is correctness over IMPLEMENTED, OBSERVED operations:
- * passed / (passed + failed). Two kinds of test are excluded from it, for two
- * reasons that must not be blurred: skips (honest scope - the feature probe
+ * The percentage is correctness over IMPLEMENTED operations (rateOf in
+ * lib/score.mjs). Skips are left out of it (honest scope - the feature probe
  * declined to run an operation the target does not implement, reported in
- * their own column) and indeterminates (failed observations - a timeout,
- * exhausted throttle or transport fault means nobody knows the answer).
+ * their own column). Unanswered tests (a timeout, exhausted throttle or
+ * transport fault, so nobody knows the answer) count as fails on an emulator
+ * and are left out for real DynamoDB, the same rule axesOf applies to the
+ * published divergence and coverage.
  *
  * results/summary.json is ADDITIVE: the per-target results/<slug>.json files
  * are never modified or reshaped here, so the site's existing reader (and its
@@ -42,16 +43,19 @@
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
+  AWS_RULE,
   GROUND_TRUTH_LANES,
   GROUND_TRUTH_SLUG,
   axesOf,
   cohortOf,
+  isRunUnanswered,
   isTargetResultFile,
   loadScoringContext,
-  passRate,
+  rateOf,
   regionLabel,
   scoreTarget,
   targetResultSlug,
+  tierAxesOf,
   verdictsForRegion,
 } from './lib/score.mjs'
 import { classifyResults } from './lib/classify.mjs'
@@ -377,11 +381,14 @@ export function buildSummary(targets, options) {
     for (const region of standing.observed) {
       const r = scored.regions[region]
       regions[region] = {
-        rate: round1(passRate(r.passed, r.failed)),
+        rate: round1(rateOf(r)),
         passed: r.passed,
         failed: r.failed,
         skipped: r.skipped,
         indeterminate: r.indeterminate,
+        // Skips whose probe got a server fault from the target, already in
+        // `skipped`. Present only on a row that has any.
+        ...(r.skippedOnFault ? { skippedOnFault: r.skippedOnFault } : {}),
         count: r.count,
         tiers: r.summary,
       }
@@ -473,7 +480,9 @@ function recordGroundTruth(summary, baseline, context) {
   // same as agreement.
   if (gt.suiteSize === 0 || gt.unobserved.length > 0) return
 
-  const scored = scoreTarget(baseline.raw, baseline.sidecar, context)
+  // Real DynamoDB keeps the rule under which an unanswered test counts neither
+  // way (AWS_RULE in lib/score.mjs).
+  const scored = scoreTarget(baseline.raw, baseline.sidecar, { ...context, rule: AWS_RULE })
   if (!scored) return
   const best = scored.regions[scored.headline.region]
   gt.derived = true
@@ -734,11 +743,22 @@ const pct = (rate) => (rate === null ? '-' : `${rate.toFixed(1)}%`)
 // headline. The tier columns used to be correctness over what the tier
 // attempted, so beside a divergence headline a rising tier figure was the
 // target getting better and the two columns read in opposite directions.
-// Through axesOf rather than restating it, so a tier carrying indeterminates
-// withholds its figure exactly as the headline above it does. Restated, a row
-// whose headline read "-" still printed three per-tier percentages.
-const tierDivergence = (t) =>
-  axesOf({ passed: t.p, failed: t.f, count: t.p + t.f + t.s + t.i, indeterminate: t.i }).divergence
+// Through axesOf rather than restating it, so a tier reads unanswered tests
+// under the same rule as the headline above it. Restated, a row whose headline
+// read "-" still printed three per-tier percentages. The caller passes the run
+// the tier belongs to, because only a whole run can go unscored, and names the
+// rule, because the ground-truth row keeps the real-AWS one.
+const tierDivergence = (t, options) => tierAxesOf(t, options).divergence
+
+// The Fail cell of a graded row counts its unanswered tests, because they are
+// fails in its divergence, and says how many there were: Fail over the suite
+// size is the row's divergence. A row whose run answered nothing is not
+// scored, and its cell keeps the answered fails alone.
+const failCell = (counts) => {
+  const unanswered = isRunUnanswered(counts) ? 0 : counts.indeterminate ?? 0
+  const fails = counts.failed + unanswered
+  return unanswered === 0 ? `${fails}` : `${fails} (${unanswered} no answer)`
+}
 
 /**
  * The table's rows, structured: the ground-truth row first, then targets by
@@ -794,9 +814,9 @@ export function tableRows(summary) {
         coverageRate,
         Object.entries(t.regions).map(([region, r]) => ({ region, divergence: axesOf(r).divergence })),
       ),
-      tier1: pct(tierDivergence(best.tiers.tier1)),
-      tier2: pct(tierDivergence(best.tiers.tier2)),
-      tier3: pct(tierDivergence(best.tiers.tier3)),
+      tier1: pct(tierDivergence(best.tiers.tier1, { run: best })),
+      tier2: pct(tierDivergence(best.tiers.tier2, { run: best })),
+      tier3: pct(tierDivergence(best.tiers.tier3, { run: best })),
       divergence: pct(divergenceRate),
       coverage: pct(coverageRate),
       divergenceValue: divergenceRate,
@@ -808,6 +828,8 @@ export function tableRows(summary) {
       cohortLabel: grade.letter === null || t.headline.rate === null ? '-' : regionLabel(cohort),
       passed: best.passed,
       failed: best.failed,
+      unanswered: best.indeterminate ?? 0,
+      fail: failCell(best),
       skipped: best.skipped,
       count: best.count,
       version: t.version,
@@ -855,8 +877,9 @@ export function tableRows(summary) {
   // when they fall short, which is the one case where the pin is the honest
   // figure: every test was observed, just not in one run.
   const measured = summary.groundTruth.counts ?? null
-  const axes = measured ? axesOf(measured) : { divergence: 0, coverage: 100 }
-  const tier = (name) => (measured ? pct(tierDivergence(measured.tiers[name])) : '0.0%')
+  const axes = measured ? axesOf(measured, { rule: AWS_RULE }) : { divergence: 0, coverage: 100 }
+  const tier = (name) =>
+    measured ? pct(tierDivergence(measured.tiers[name], { rule: AWS_RULE, run: measured })) : '0.0%'
   const rate = measured ? summary.groundTruth.rate : 100
 
   const groundTruth = {
@@ -881,6 +904,9 @@ export function tableRows(summary) {
     cohortLabel: 'all regions',
     passed: measured ? measured.passed : suiteSize,
     failed: measured ? measured.failed : 0,
+    // Real DynamoDB's unanswered tests are not fails, so its cell is the
+    // answered fails alone.
+    fail: `${measured ? measured.failed : 0}`,
     skipped: measured ? measured.skipped : 0,
     count: measured ? measured.count : suiteSize,
     version: 'live (AWS)',
@@ -1105,7 +1131,7 @@ export function renderTable(summary) {
   // column would widen for every row to fit the one or two that carry it.
   const footnoteOf = (r) => `regions-${r.slug}`
   const fmt = ({ row: r, name, date }) =>
-    `| ${name} | ${r.grade}${r.regionalGap ? `[^${footnoteOf(r)}]` : ''} | ${r.version} | ${r.divergence} | ${r.coverage} | ${r.failed} | ${r.skipped} | ${r.tier1} | ${r.tier2} | ${r.tier3} | ${r.cohort ?? '-'} |${measured(date)}`
+    `| ${name} | ${r.grade}${r.regionalGap ? `[^${footnoteOf(r)}]` : ''} | ${r.version} | ${r.divergence} | ${r.coverage} | ${r.fail} | ${r.skipped} | ${r.tier1} | ${r.tier2} | ${r.tier3} | ${r.cohort ?? '-'} |${measured(date)}`
   const body = [
     `| Target | Grade | Version | Divergence | Coverage | Fail | Skip | Tier 1 | Tier 2 | Tier 3 | Regions |${carried ? ' Measured |' : ''}`,
     `|--------|-------|---------|-----------|----------|------|------|--------|--------|--------|---------|${carried ? '----------|' : ''}`,

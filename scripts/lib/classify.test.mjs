@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { classifyResults } from './classify.mjs'
+import { AWS_RULE, axesOf, scoreVerdicts } from './score.mjs'
 
 // Build a minimal Vitest-shaped result document.
 function doc(assertions) {
@@ -69,11 +70,81 @@ describe('classifyResults', () => {
     expect(verdicts[0].reason.at).toBe('run')
   })
 
+  it('reads a skipped test with the no-answer marker as a test-level no-answer, a fail on an emulator', () => {
+    // An emulator run where one file's provisioning failed and another's
+    // succeeded: no sidecar, and the failed file's tests reported skipped
+    // with the marker (src/indeterminate-sink.ts stampUnanswered).
+    const marker = { indeterminate: { reason: 'transport', at: 'test' } }
+    const verdicts = classifyResults(
+      doc([{ status: 'passed' }, { status: 'skipped', meta: marker }, { status: 'skipped' }]),
+    )
+    expect(verdicts.map((v) => v.verdict)).toEqual(['pass', 'indeterminate', 'skip'])
+    expect(verdicts[1].reason).toEqual({ reason: 'transport', at: 'test' })
+    const counts = scoreVerdicts(verdicts)
+    expect(axesOf(counts)).toEqual({ divergence: (1 / 3) * 100, coverage: (2 / 3) * 100 })
+    expect(axesOf(counts, { rule: AWS_RULE })).toEqual({ divergence: null, coverage: null })
+  })
+
   it('keeps a skipped test a skip: honest scope is not a failed observation', () => {
     const verdicts = classifyResults(
       doc([{ status: 'skipped' }, { status: 'pending' }, { status: 'todo' }]),
     )
     expect(verdicts.map((v) => v.verdict)).toEqual(['skip', 'skip', 'skip'])
+  })
+
+  it('carries the server-fault marker onto a skip whose probe declined on a crash', () => {
+    const marker = { message: 'SyntaxError (HTTP 500): Unexpected token' }
+    const verdicts = classifyResults(
+      doc([
+        { status: 'skipped', meta: { probeServerFault: marker } },
+        { status: 'skipped', meta: { probeServerFault: marker } },
+        { status: 'skipped' },
+      ]),
+    )
+    expect(verdicts.map((v) => v.verdict)).toEqual(['skip', 'skip', 'skip'])
+    expect(verdicts[0].probeServerFault).toEqual(marker)
+    expect(verdicts[1].probeServerFault).toEqual(marker)
+    // An ordinary decline adds no key at all.
+    expect('probeServerFault' in verdicts[2]).toBe(false)
+  })
+
+  it('lets a run-level sidecar outrank the server-fault marker, as it outranks every status', () => {
+    const verdicts = classifyResults(
+      doc([{ status: 'skipped', meta: { probeServerFault: { message: 'x' } } }]),
+      { runLevel: [{ reason: 'transport', phase: 'provisioning', message: 'down' }] },
+    )
+    expect(verdicts[0].verdict).toBe('indeterminate')
+    expect('probeServerFault' in verdicts[0]).toBe(false)
+  })
+
+  it('rejects a malformed server-fault marker loudly', () => {
+    expect(() => classifyResults(doc([{ status: 'skipped', meta: { probeServerFault: true } }]))).toThrow(
+      /malformed probeServerFault marker/,
+    )
+  })
+
+  it('reads a re-run test by its result, and lifts the first reason onto a second no-answer', () => {
+    const rerun = { firstReason: 'transport' }
+    const verdicts = classifyResults(
+      doc([
+        { status: 'passed', meta: { rerun } },
+        { status: 'failed', meta: { rerun } },
+        { status: 'failed', meta: { rerun, indeterminate: { reason: 'throttle-exhausted', at: 'test' } } },
+        { status: 'failed', meta: { indeterminate: { reason: 'transport', at: 'test' } } },
+      ]),
+    )
+    expect(verdicts.map((v) => v.verdict)).toEqual(['pass', 'fail', 'indeterminate', 'indeterminate'])
+    expect(verdicts[0]).not.toHaveProperty('reason')
+    expect(verdicts[2]).toMatchObject({ reason: { reason: 'throttle-exhausted', at: 'test' }, rerun })
+    // A no-answer that was never re-run adds no key.
+    expect('rerun' in verdicts[3]).toBe(false)
+  })
+
+  it('rejects a malformed re-run marker on a no-answer loudly', () => {
+    const indeterminate = { reason: 'transport', at: 'test' }
+    expect(() => classifyResults(doc([{ status: 'failed', meta: { indeterminate, rerun: true } }]))).toThrow(
+      /malformed rerun marker/,
+    )
   })
 
   it('an empty run-level array means a clean run, not indeterminacy', () => {

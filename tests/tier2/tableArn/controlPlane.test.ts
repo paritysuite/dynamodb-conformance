@@ -9,7 +9,8 @@ import {
 import { ListStreamsCommand } from '@aws-sdk/client-dynamodb-streams'
 import { ddb, ddbStreams } from '../../../src/client.js'
 import { indeterminateFrom } from '../../../src/indeterminate.js'
-import { skipUnlessSupported, supportsControlPlaneOp } from '../../../src/infra.js'
+import { skipUnlessSupported } from '../../../src/infra.js'
+import { probeSupport, skipIfDeclined, SUPPORTED, type ProbeOutcome } from '../../../src/probe.js'
 import {
   absentTableName,
   declareTables,
@@ -383,12 +384,14 @@ describe('Table ARN as TableName - another account, time to live', { tags: ['ttl
 describe('Table ARN as TableName - ListStreams', { tags: ['streams', 'control-plane'] }, () => {
   const streamTable = uniqueTableName('arn_list_streams')
   let supported = true
+  let probe: ProbeOutcome = SUPPORTED
   let streamTableArn: string
   let streamArn: string
 
   beforeAll(async () => {
     // An unfiltered first page is a read every target with the Streams API answers.
-    supported = await supportsControlPlaneOp(() => ddbStreams.send(new ListStreamsCommand({ Limit: 1 })))
+    probe = await probeSupport(() => ddbStreams.send(new ListStreamsCommand({ Limit: 1 })))
+    supported = probe.kind === 'supported'
     if (!supported) return
 
     await ddb.send(
@@ -411,9 +414,7 @@ describe('Table ARN as TableName - ListStreams', { tags: ['streams', 'control-pl
     if (supported) await deleteTable(streamTable)
   })
 
-  beforeEach(({ skip }) => {
-    if (!supported) skip()
-  })
+  beforeEach((ctx) => skipIfDeclined(ctx, probe))
 
   /**
    * ListStreams refuses this TableName. Caught by hand: an error from the

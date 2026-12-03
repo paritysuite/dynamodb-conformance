@@ -7,7 +7,7 @@ import {
   type CreateTableCommandInput,
 } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
-import { isUnsupportedFault } from '../../../src/infra.js'
+import { declinesPartiql, probeSupport, skipIfDeclined, SUPPORTED, type ProbeOutcome } from '../../../src/probe.js'
 import {
   uniqueTableName,
   waitUntilActive,
@@ -31,6 +31,7 @@ import {
 // no negative-path: acceptance-mixed (asserts refused and accepted statements)
 describe('PartiQL - GSI with a multi-attribute key', { tags: ['partiql', 'data-plane', 'gsi', 'lsi'] }, () => {
   let supported = true
+  let probe: ProbeOutcome = SUPPORTED
   const S = (s: string): AttributeValue => ({ S: s })
 
   // Two HASH and two RANGE attributes, and nothing else on the table.
@@ -83,17 +84,14 @@ describe('PartiQL - GSI with a multi-attribute key', { tags: ['partiql', 'data-p
   }
 
   beforeAll(async () => {
-    try {
+    probe = await probeSupport(async () => {
       // The canary the other PartiQL files run, against a table that doesn't
       // exist yet: a target signalling the operation is unimplemented skips
       // rather than failing every case.
       await ddb.send(new ExecuteStatementCommand({ Statement: `SELECT * FROM "${multiTable}" WHERE id = 'canary'` }))
-    } catch (e: unknown) {
-      if (isUnsupportedFault(e) || (e instanceof Error && e.name === 'UnrecognizedClientException')) {
-        supported = false
-        return
-      }
-    }
+    }, { declines: declinesPartiql })
+    supported = probe.kind === 'supported'
+    if (!supported) return
     await Promise.all([ddb.send(new CreateTableCommand(multiDef)), ddb.send(new CreateTableCommand(mixedDef))])
     await Promise.all([waitUntilActive(multiTable), waitUntilActive(mixedTable)])
     await ddb.send(new PutItemCommand({
@@ -117,7 +115,7 @@ describe('PartiQL - GSI with a multi-attribute key', { tags: ['partiql', 'data-p
     await Promise.all([deleteTable(multiTable), deleteTable(mixedTable)])
   })
 
-  beforeEach(({ skip }) => { if (!supported) skip() })
+  beforeEach((ctx) => skipIfDeclined(ctx, probe))
 
   async function select(Statement: string) {
     const res = await ddb.send(new ExecuteStatementCommand({ Statement }))

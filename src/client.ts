@@ -32,7 +32,8 @@ export const CONNECTION_TIMEOUT_MS = 5_000
 // sees an error to classify and the file's tests come out as plain skips
 // rather than no-answers. Bounded here, a hang in that hook surfaces as the
 // SDK's TimeoutError (code ETIMEDOUT), which src/indeterminate.ts reads as
-// `transport`, and the hook records it as no answer for the run.
+// `transport`, and the hook records it like any other failed observation
+// while provisioning.
 //
 // Why 30 seconds. It bounds a single HTTP request, not an operation: every
 // long wait in the suite (a table or index reaching ACTIVE, a GSI backfill, an

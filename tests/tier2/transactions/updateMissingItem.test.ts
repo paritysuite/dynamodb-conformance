@@ -7,7 +7,7 @@ import {
   type Update,
 } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
-import { skipUnlessSupported } from '../../../src/infra.js'
+import { skipUnlessSupported, probeTransactWrite } from '../../../src/infra.js'
 import { declareTables, hashTableDef, cleanupItems, expectDynamoError } from '../../../src/helpers.js'
 
 declareTables(hashTableDef)
@@ -58,9 +58,8 @@ afterAll(async () => {
 // same answers in both. tests/tier1/updateItem/missingItem.test.ts pins the
 // same statements on UpdateItem.
 describe('TransactWriteItems — Update on a key that holds no item', { tags: ['transactions', 'data-plane'] }, () => {
-  // An empty TransactItems is rejected by any target that implements the
-  // operation, so this separates "not implemented" from "implemented".
-  skipUnlessSupported(() => ddb.send(new TransactWriteItemsCommand({ TransactItems: [] })))
+  // Probe: a well-formed request on an absent table (transact*ProbeInput, src/infra.ts).
+  skipUnlessSupported(probeTransactWrite)
 
   it('commits a REMOVE and creates nothing', async () => {
     const key = fresh('remove')
@@ -183,9 +182,8 @@ describe('TransactWriteItems — Update on a key that holds no item', { tags: ['
 //
 // Captured on real DynamoDB in eu-west-2 and us-west-2 (2026-11-30).
 describe('TransactWriteItems — Update with a DELETE operand that is not a set', { tags: ['transactions', 'data-plane', 'negative-path'] }, () => {
-  // An empty TransactItems is rejected by any target that implements the
-  // operation, so this separates "not implemented" from "implemented".
-  skipUnlessSupported(() => ddb.send(new TransactWriteItemsCommand({ TransactItems: [] })))
+  // Probe: a well-formed request on an absent table (transact*ProbeInput, src/infra.ts).
+  skipUnlessSupported(probeTransactWrite)
 
   const refusal = (type: string) =>
     `Invalid UpdateExpression: Incorrect operand type for operator or function; operator: DELETE, operand type: ${type}, typeSet: ALLOWED_FOR_DELETE_OPERAND`

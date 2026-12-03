@@ -7,7 +7,7 @@ import {
   type AttributeValue,
 } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
-import { skipUnlessSupported } from '../../../src/infra.js'
+import { skipUnlessSupported, probeTransactGet, probeTransactWrite } from '../../../src/infra.js'
 import { absentTableName, cleanupItems, declareTables, hashTableDef } from '../../../src/helpers.js'
 
 declareTables(hashTableDef)
@@ -56,9 +56,8 @@ async function refusal(send: () => Promise<unknown>): Promise<string> {
 }
 
 describe('TransactWriteItems — validation ordering', { tags: ['transactions', 'data-plane', 'negative-path'] }, () => {
-  // An empty TransactItems is rejected by any target that implements the
-  // operation, so this separates "not implemented" from "implemented".
-  skipUnlessSupported(() => ddb.send(new TransactWriteItemsCommand({ TransactItems: [] })))
+  // Probe: a well-formed request on an absent table (transact*ProbeInput, src/infra.ts).
+  skipUnlessSupported(probeTransactWrite)
 
   it('refuses an unknown ReturnConsumedCapacity and writes nothing', async () => {
     const message = await refusal(() =>
@@ -284,7 +283,7 @@ describe('TransactWriteItems — validation ordering', { tags: ['transactions', 
 })
 
 describe('TransactGetItems — validation ordering', { tags: ['transactions', 'data-plane', 'negative-path'] }, () => {
-  skipUnlessSupported(() => ddb.send(new TransactGetItemsCommand({ TransactItems: [] })))
+  skipUnlessSupported(probeTransactGet)
 
   beforeAll(async () => {
     await ddb.send(new PutItemCommand({ TableName: hashTableDef.name, Item: key('vo-tg-item') }))

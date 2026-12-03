@@ -1,6 +1,6 @@
 import { CreateTableCommand, ExecuteStatementCommand, PutItemCommand, QueryCommand } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
-import { isUnsupportedFault } from '../../../src/infra.js'
+import { declinesPartiql, probeSupport, skipIfDeclined, SUPPORTED, type ProbeOutcome } from '../../../src/probe.js'
 import {
   uniqueTableName,
   waitUntilActive,
@@ -59,6 +59,7 @@ async function gsiQuery(ScanIndexForward: boolean): Promise<(string | undefined)
 
 describe('ExecuteStatement - order of rows tied on an index key', { tags: ['partiql', 'data-plane', 'gsi', 'lsi'] }, () => {
   let supported = true
+  let probe: ProbeOutcome = SUPPORTED
   let ready: Promise<void> = Promise.resolve()
 
   // Started here and awaited before each case, so a table that never becomes
@@ -69,18 +70,15 @@ describe('ExecuteStatement - order of rows tied on an index key', { tags: ['part
       await ddb.send(new CreateTableCommand(tieOrderTableInput(tableName)))
       await waitUntilActive(tableName)
 
-      try {
+      // The suite's definition of "not implemented", so a target declining
+      // PartiQL skips rather than failing every case here.
+      probe = await probeSupport(async () => {
         await ddb.send(new ExecuteStatementCommand({
           Statement: `SELECT * FROM "${tableName}" WHERE pk = 'partiql-canary'`,
         }))
-      } catch (e: unknown) {
-        // The suite's definition of "not implemented", so a target declining
-        // PartiQL skips rather than failing every case here.
-        if (isUnsupportedFault(e) || (e instanceof Error && e.name === 'UnrecognizedClientException')) {
-          supported = false
-          return
-        }
-      }
+      }, { declines: declinesPartiql })
+      supported = probe.kind === 'supported'
+      if (!supported) return
 
       // An LSI is written with the table, so there is no index fill to wait
       // for here. The GSI cases wait for theirs before they read.
@@ -91,9 +89,9 @@ describe('ExecuteStatement - order of rows tied on an index key', { tags: ['part
     ready.catch(() => {})
   })
 
-  beforeEach(async ({ skip }) => {
+  beforeEach(async (ctx) => {
     await ready
-    if (!supported) skip()
+    skipIfDeclined(ctx, probe)
   })
 
   afterAll(async () => {

@@ -5,7 +5,7 @@ import {
   type AttributeValue,
 } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
-import { isUnsupportedFault } from '../../../src/infra.js'
+import { declinesPartiql, probeSupport, skipIfDeclined, SUPPORTED, type ProbeOutcome } from '../../../src/probe.js'
 import {
   declareTables,
   hashTableDef,
@@ -29,6 +29,7 @@ declareTables(hashTableDef, hashNTableDef, compositeTableDef, compositeNTableDef
 // no negative-path: acceptance-mixed (asserts accepted and rejected forms)
 describe('PartiQL - grammar', { tags: ['partiql', 'data-plane'] }, () => {
   let supported = true
+  let probe: ProbeOutcome = SUPPORTED
   const S = hashTableDef.name
   const N = hashNTableDef.name
   const SN = compositeNTableDef.name
@@ -59,18 +60,15 @@ describe('PartiQL - grammar', { tags: ['partiql', 'data-plane'] }, () => {
   const insertKeys: Record<string, AttributeValue>[] = []
 
   beforeAll(async () => {
-    try {
+    // The same canary the other PartiQL files run: a target signalling the
+    // operation is unimplemented skips rather than failing every case.
+    probe = await probeSupport(async () => {
       await ddb.send(new ExecuteStatementCommand({
         Statement: `SELECT * FROM "${S}" WHERE pk = 'partiql-grammar-canary'`,
       }))
-    } catch (e: unknown) {
-      // The same canary the other PartiQL files run: a target signalling the
-      // operation is unimplemented skips rather than failing every case.
-      if (isUnsupportedFault(e) || (e instanceof Error && e.name === 'UnrecognizedClientException')) {
-        supported = false
-        return
-      }
-    }
+    }, { declines: declinesPartiql })
+    supported = probe.kind === 'supported'
+    if (!supported) return
     for (const key of numberKeys) {
       await ddb.send(new PutItemCommand({ TableName: N, Item: { ...key, tag: { S: 'grammar' } } }))
     }
@@ -87,7 +85,7 @@ describe('PartiQL - grammar', { tags: ['partiql', 'data-plane'] }, () => {
     await ddb.send(new PutItemCommand({ TableName: SS, Item: selectRow }))
   })
 
-  beforeEach(({ skip }) => { if (!supported) skip() })
+  beforeEach((ctx) => skipIfDeclined(ctx, probe))
 
   afterAll(async () => {
     await cleanupItems(N, [...numberKeys, ...insertedNumberKeys, repeatedNumberKey])

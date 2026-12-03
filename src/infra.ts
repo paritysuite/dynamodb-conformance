@@ -21,7 +21,11 @@ import {
   DescribeTableCommand,
   UpdateContinuousBackupsCommand,
   ResourceNotFoundException,
+  TransactGetItemsCommand,
+  TransactWriteItemsCommand,
   type CreateTableCommandInput,
+  type TransactGetItemsCommandInput,
+  type TransactWriteItemsCommandInput,
 } from '@aws-sdk/client-dynamodb'
 import {
   CreateBucketCommand,
@@ -39,8 +43,11 @@ import {
 } from '@aws-sdk/client-kinesis'
 import { s3, kinesis } from './aws-aux.js'
 import { isEmulator, region } from './aws-config.js'
+import { ddb } from './client.js'
+import { absentTableName } from './helpers.js'
 import { IndeterminateError } from './indeterminate.js'
 import { isUnsupportedFault } from './unsupported.js'
+import { skipUnlessProbe } from './probe.js'
 import { ceilingsFor } from './regions.js'
 
 let resourceCounter = 0
@@ -68,10 +75,14 @@ function sleep(ms: number): Promise<void> {
 export { isUnsupportedFault }
 
 /**
- * Probe whether the target implements a control-plane operation. Returns true
- * if the call succeeds or fails with a real error; false only if the target
- * signals the operation is unimplemented. Use in `beforeAll` to drive the
- * feature-probe skip pattern.
+ * Probe whether the target implements a control-plane operation, in a single
+ * attempt. Returns true if the call succeeds or fails with a real error; false
+ * only if the target signals the operation is unimplemented.
+ *
+ * Kept for probes made inside a test, where the test then skips itself. A
+ * probe that gates a whole block goes through src/probe.ts instead, which also
+ * reads a server fault on two attempts against an emulator as "not
+ * implemented" and marks the tests it skips for that reason.
  */
 export async function supportsControlPlaneOp(
   fn: () => Promise<unknown>,
@@ -93,31 +104,76 @@ export async function supportsControlPlaneOp(
  * suites; this exists because the transaction, tag and TTL suites need it
  * across a dozen describe blocks and the hook pair is identical in each. A
  * probe must be side-effect free and must distinguish "unimplemented" from
- * "implemented and rejecting", so prefer a read, or a write the target is
- * bound to reject on its arguments (an empty TransactItems, a well-formed ARN
- * for a resource the target can't own).
+ * "implemented and rejecting", so prefer a read, or a well-formed write the
+ * target is bound to reject (a transaction against a table that does not
+ * exist, a well-formed ARN for a resource the target can't own). A malformed
+ * request is a poor probe: a target that implements the operation but crashes
+ * on the bad input would be read as not implementing it.
  *
- * Some suites keep their bespoke probe on purpose rather than adopt this: the
- * account and control-plane suites bundle the probe into a `beforeAll` that
- * also provisions state or keeps the probe's return value for the tests, and
- * the PartiQL probe additionally accepts `UnrecognizedClientException` (a
- * credentials rejection, not an unsupported fault, that one target uses to
- * decline PartiQL). Those cannot collapse to this two-line helper without
- * losing behaviour, so they stay hand-rolled.
+ * The PartiQL probes call `probeSupport` themselves with their own decline
+ * rule, `declinesPartiql`, because most of them seed data in the same hook.
+ * The account and control-plane suites keep a bespoke probe on purpose: they
+ * bundle it into a `beforeAll` that also provisions state or keeps the
+ * probe's return value for the tests. Those keep a single attempt and are
+ * named, with the reason, in scripts/lib/probe-sites.mjs.
  *
- * Support is decided by `supportsControlPlaneOp`, so a real error - a
+ * Support is decided by `probeSupport` (src/probe.ts), so a real error - a
  * validation rejection, a not-found - counts as implemented and the block
- * runs. Only an unsupported fault skips. That way a probe cannot quietly skip
- * a block just because the target disliked the arguments.
+ * runs. Only an unsupported fault skips, or, against an emulator, a server
+ * fault on two attempts. That way a probe cannot quietly skip a block just
+ * because the target disliked the arguments.
  */
 export function skipUnlessSupported(probe: () => Promise<unknown>): void {
-  let supported = true
-  beforeAll(async () => {
-    supported = await supportsControlPlaneOp(probe)
-  })
-  beforeEach(({ skip }) => {
-    if (!supported) skip()
-  })
+  skipUnlessProbe(probe)
+}
+
+// ── Transaction probes ──────────────────────────────────────────────────────
+//
+// Well-formed requests against a table that does not exist. A target that
+// implements the operation answers with a 4xx (ResourceNotFoundException,
+// ValidationException or TransactionCanceledException, depending on the
+// target), which the probe reads as supported. Nothing is written, because
+// the table is not there. An empty TransactItems would also be rejected, but
+// it is malformed input, and a target that crashes on it would be skipped
+// rather than failed.
+
+const TRANSACT_PROBE_TABLE = 'transact_probe_absent'
+
+/** TransactGetItems input for a capability probe: one Get on a missing table. */
+export function transactGetProbeInput(): TransactGetItemsCommandInput {
+  return {
+    TransactItems: [{ Get: { TableName: absentTableName(TRANSACT_PROBE_TABLE), Key: { pk: { S: 'probe' } } } }],
+  }
+}
+
+/** TransactWriteItems input for a capability probe: one ConditionCheck on a
+ * missing table, which writes nothing whatever the answer. */
+export function transactWriteProbeInput(): TransactWriteItemsCommandInput {
+  return {
+    TransactItems: [
+      {
+        ConditionCheck: {
+          TableName: absentTableName(TRANSACT_PROBE_TABLE),
+          Key: { pk: { S: 'probe' } },
+          ConditionExpression: 'attribute_exists(pk)',
+        },
+      },
+    ],
+  }
+}
+
+interface ProbeClient {
+  send: (command: TransactGetItemsCommand | TransactWriteItemsCommand) => Promise<unknown>
+}
+
+/** Probe TransactGetItems. Pass to skipUnlessSupported or probeSupport. */
+export function probeTransactGet(client: ProbeClient = ddb): Promise<unknown> {
+  return client.send(new TransactGetItemsCommand(transactGetProbeInput()))
+}
+
+/** Probe TransactWriteItems. Pass to skipUnlessSupported or probeSupport. */
+export function probeTransactWrite(client: ProbeClient = ddb): Promise<unknown> {
+  return client.send(new TransactWriteItemsCommand(transactWriteProbeInput()))
 }
 
 // ── S3 (export / import) ────────────────────────────────────────────────────

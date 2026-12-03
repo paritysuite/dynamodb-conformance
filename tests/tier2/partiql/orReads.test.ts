@@ -1,7 +1,7 @@
 import { ExecuteStatementCommand, PutItemCommand } from '@aws-sdk/client-dynamodb'
 import type { AttributeValue } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
-import { isUnsupportedFault } from '../../../src/infra.js'
+import { declinesPartiql, probeSupport, skipIfDeclined, SUPPORTED, type ProbeOutcome } from '../../../src/probe.js'
 import {
   declareTables,
   compositeTableDef,
@@ -92,21 +92,19 @@ const settle = (tableName: string, pk: string, expectedCount: number) =>
 
 describe('PartiQL - OR reads in one partition: paging', { tags: ['partiql', 'data-plane'] }, () => {
   let supported = true
+  let probe: ProbeOutcome = SUPPORTED
   let settled: Promise<unknown> = Promise.resolve()
 
   beforeAll(async () => {
-    try {
+    // The same canary the other PartiQL files run: a target signalling the
+    // operation is unimplemented skips rather than failing every case.
+    probe = await probeSupport(async () => {
       await ddb.send(new ExecuteStatementCommand({
         Statement: `SELECT * FROM "${T}" WHERE pk = 'partiql-or-reads-canary'`,
       }))
-    } catch (e: unknown) {
-      // The same canary the other PartiQL files run: a target signalling the
-      // operation is unimplemented skips rather than failing every case.
-      if (isUnsupportedFault(e) || (e instanceof Error && e.name === 'UnrecognizedClientException')) {
-        supported = false
-        return
-      }
-    }
+    }, { declines: declinesPartiql })
+    supported = probe.kind === 'supported'
+    if (!supported) return
     for (const Item of TABLE_ITEMS) await ddb.send(new PutItemCommand({ TableName: T, Item }))
     for (const Item of NUMBER_ITEMS) await ddb.send(new PutItemCommand({ TableName: TN, Item }))
     // Started here and awaited before each case, so reads that never settle
@@ -119,8 +117,8 @@ describe('PartiQL - OR reads in one partition: paging', { tags: ['partiql', 'dat
     settled.catch(() => {})
   })
 
-  beforeEach(async ({ skip }) => {
-    if (!supported) skip()
+  beforeEach(async (ctx) => {
+    skipIfDeclined(ctx, probe)
     await settled
   })
 
@@ -337,6 +335,7 @@ describe('PartiQL - OR reads in one partition: paging', { tags: ['partiql', 'dat
 // consistent and one unit under ConsistentRead with rows this small.
 describe('PartiQL - OR branches that each name a whole key', { tags: ['partiql', 'data-plane'] }, () => {
   let supported = true
+  let probe: ProbeOutcome = SUPPORTED
   let settled: Promise<unknown> = Promise.resolve()
 
   // Named so that byte order (0, B, a, z) is not alphabetical order ignoring
@@ -376,25 +375,22 @@ describe('PartiQL - OR branches that each name a whole key', { tags: ['partiql',
   const IN_KEY_ORDER = [`${ZERO}/row-1`, `${UPPER}/row-1`, `${LOWER}/row-1`, `${LAST}/row-1`]
 
   beforeAll(async () => {
-    try {
+    // The same canary the other PartiQL files run: a target signalling the
+    // operation is unimplemented skips rather than failing every case.
+    probe = await probeSupport(async () => {
       await ddb.send(new ExecuteStatementCommand({
         Statement: `SELECT * FROM "${T}" WHERE pk = 'partiql-or-keys-canary'`,
       }))
-    } catch (e: unknown) {
-      // The same canary the other PartiQL files run: a target signalling the
-      // operation is unimplemented skips rather than failing every case.
-      if (isUnsupportedFault(e) || (e instanceof Error && e.name === 'UnrecognizedClientException')) {
-        supported = false
-        return
-      }
-    }
+    }, { declines: declinesPartiql })
+    supported = probe.kind === 'supported'
+    if (!supported) return
     for (const Item of ITEMS) await ddb.send(new PutItemCommand({ TableName: T, Item }))
     settled = Promise.all([ZERO, UPPER, LOWER, LAST].map((pk) => settle(T, pk, 4)))
     settled.catch(() => {})
   })
 
-  beforeEach(async ({ skip }) => {
-    if (!supported) skip()
+  beforeEach(async (ctx) => {
+    skipIfDeclined(ctx, probe)
     await settled
   })
 

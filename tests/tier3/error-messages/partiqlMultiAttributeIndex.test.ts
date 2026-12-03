@@ -8,7 +8,7 @@ import {
   type ExecuteStatementCommandInput,
 } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
-import { isUnsupportedFault } from '../../../src/infra.js'
+import { declinesPartiql, probeSupport, skipIfDeclined, SUPPORTED, type ProbeOutcome } from '../../../src/probe.js'
 import { uniqueTableName, waitUntilActive, deleteTable } from '../../../src/helpers.js'
 
 // Exact AWS strings for PartiQL reads of a global secondary index whose key has
@@ -30,6 +30,7 @@ const BATCH_NEEDS_KEY = 'Select statements within BatchExecuteStatement must spe
 
 describe('PartiQL - multi-attribute index exact error messages', { tags: ['partiql', 'data-plane', 'gsi', 'negative-path'] }, () => {
   let supported = true
+  let probe: ProbeOutcome = SUPPORTED
   const S = (s: string): AttributeValue => ({ S: s })
 
   // Two HASH and two RANGE attributes.
@@ -57,16 +58,13 @@ describe('PartiQL - multi-attribute index exact error messages', { tags: ['parti
   }
 
   beforeAll(async () => {
-    try {
+    probe = await probeSupport(async () => {
       // The canary the other PartiQL files run: a target signalling the
       // operation is unimplemented skips rather than failing every case.
       await ddb.send(new ExecuteStatementCommand({ Statement: `SELECT * FROM "${hashTable}" WHERE id = 'canary'` }))
-    } catch (e: unknown) {
-      if (isUnsupportedFault(e) || (e instanceof Error && e.name === 'UnrecognizedClientException')) {
-        supported = false
-        return
-      }
-    }
+    }, { declines: declinesPartiql })
+    supported = probe.kind === 'supported'
+    if (!supported) return
     await Promise.all([
       ddb.send(def(hashRangeTable, ['h1', 'h2'], ['r1', 'r2'])),
       ddb.send(def(hashTable, ['h1', 'h2'], ['r1'])),
@@ -87,7 +85,7 @@ describe('PartiQL - multi-attribute index exact error messages', { tags: ['parti
     await Promise.all([deleteTable(hashRangeTable), deleteTable(hashTable), deleteTable(controlTable)])
   })
 
-  beforeEach(({ skip }) => { if (!supported) skip() })
+  beforeEach((ctx) => skipIfDeclined(ctx, probe))
 
   /** Run a statement and hand back the exception it raises. */
   async function rejection(input: ExecuteStatementCommandInput) {

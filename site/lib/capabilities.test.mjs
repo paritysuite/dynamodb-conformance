@@ -234,39 +234,45 @@ test("a target's own capability card is the card renderer over a model of one", 
   assert.equal(renderTargetCapabilities({}), "");
 });
 
-// A feature holding a test that got no answer is not scored, as an operation
-// holding one is: its state is read from the answered tests alone. It keeps
-// its counts, as the operations list does, and a feature with every test
-// answered keeps its state. Read from the board a test-level refusal really
-// produces, where every tier holds unanswered tests.
-test("a feature with a test that got no answer reads not scored, with its counts", async () => {
+// A feature holding a test that got no answer is graded with that test as a
+// fail, as an operation is: it takes the state its tests give, never the
+// run-level "?" mark, and its counts say how many got no answer. Read from the
+// board a run with unanswered tests in every tier really produces.
+test("a feature with a test that got no answer reads as its tests give, counting it as a fail", async () => {
   const { SCENARIOS } = await import("../fixtures/not-scored-models.mjs");
   const { formatNumber } = await import("./numbers.mjs");
+  const { areaState } = await import("./scoring.mjs");
   const scenario = SCENARIOS.find((s) => s.mixed);
-  const [slug] = scenario.notScored;
+  const [slug] = scenario.unanswered;
   const target = scenario.build().model.perTarget[slug];
   const unanswered = target.capabilities.filter((c) => c.indeterminate > 0);
-  const answered = target.capabilities.filter((c) => !(c.indeterminate > 0));
-  assert.ok(unanswered.length > 0 && answered.length > 0, `${unanswered.length} unanswered, ${answered.length} answered`);
+  assert.ok(unanswered.length > 0, `${unanswered.length} features hold an unanswered test`);
 
   const card = renderTargetCapabilities(target);
   const lines = [...card.matchAll(/sr-only">([^<]*)</g)].map((m) => m[1]);
-  const countsOf = (c) => [[c.passed, "pass"], [c.failed, "fail"], [c.skipped, "skip"]].filter(([n]) => n).map(([n, w]) => `${formatNumber(n)} ${w}`).join(", ");
   for (const c of unanswered) {
-    const n = c.indeterminate;
-    const ct = countsOf(c);
-    const line = `${target.display} ${c.label}: not scored, because ${formatNumber(n)} ${n === 1 ? "test" : "tests"} got no answer${ct ? ` (${ct})` : ""}`;
-    assert.ok(lines.includes(line), `${c.label}: ${lines.find((l) => l.includes(` ${c.label}:`))}`);
+    const line = lines.find((l) => l.startsWith(`${target.display} ${c.label}: `));
+    assert.ok(line, `${c.label} has a line`);
+    assert.doesNotMatch(line, /not scored/, `${c.label}: ${line}`);
+    assert.ok(line.includes(`${formatNumber(c.indeterminate)} no answer`), `${c.label} counts its unanswered tests: ${line}`);
+    // Its state counts the unanswered tests as fails, so it never reads as
+    // supported, nor as declined.
+    assert.equal(c.state, areaState(c));
+    assert.ok(!["supported", "unsupported"].includes(c.state), `${c.label}: ${c.state}`);
   }
-  for (const c of answered) {
-    assert.ok(lines.some((l) => l.startsWith(`${target.display} ${c.label}: `) && !l.includes("not scored")), `${c.label} keeps its state`);
-  }
-  assert.equal([...card.matchAll(/aria-hidden="true">\?</g)].length, unanswered.length);
-
+  assert.equal([...card.matchAll(/aria-hidden="true">\?</g)].length, 0, "no run-level mark on a graded run");
   const entry = renderFeatureSummary(target, "core") + renderFeatureSummary(target, "wider");
-  const marks = [...entry.matchAll(/title="([^"]*)"><span aria-hidden="true">\?<\/span> not scored</g)].map((m) => m[1]);
-  assert.equal(marks.length, unanswered.length, "the directory marks each unanswered feature");
-  for (const title of marks) assert.match(title, /^[\d,]+ tests? got no answer/);
+  assert.doesNotMatch(entry, /not scored/);
+});
+
+// A feature where nothing was answered, inside a run answered elsewhere, reads
+// "no answer", counted as fails, never the run-level "not scored".
+test("a feature with nothing answered reads no answer, counted as fails", () => {
+  const target = { slug: "x", display: "X", currentVersion: "1", capabilities: [{ key: "gsi", label: "GSI", passed: 0, failed: 0, skipped: 0, indeterminate: 3, total: 3, state: "unanswered" }] };
+  const card = renderTargetCapabilities(target);
+  assert.match(card, /X GSI: no answer, because 3 tests got no answer, counted as fails \(3 no answer\)/);
+  assert.doesNotMatch(card, /not scored|aria-hidden="true">\?</);
+  assert.match(renderFeatureSummary(target, "core"), /✗<\/span> no answer/);
 });
 
 // A run that got no answer at all observed no feature, so neither its own card

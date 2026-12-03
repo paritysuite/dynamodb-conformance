@@ -55,7 +55,9 @@ Before opening a PR that adds or modifies a test:
    `expectDynamoError`, and never put an assertion inside the `try` that
    makes the request: the `catch` would judge it as the target's answer.
    The helper also rethrows a throttle or transport fault untouched, so it
-   is recorded as no answer rather than a failure. Where you catch the
+   is recorded as no answer rather than a wrong answer. On an emulator a
+   no-answer gets one re-run and counts as a fail if that gets no answer
+   either; against real DynamoDB it counts neither way. Where you catch the
    error by hand, rethrow it if `indeterminateFrom` classifies it, and only
    then assert on it.
 5. **Required if you added, moved or renamed a test:** regenerate both

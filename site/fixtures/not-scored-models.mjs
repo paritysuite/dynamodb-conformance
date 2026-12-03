@@ -1,4 +1,5 @@
-// Models a not-scored run actually produces, built from the committed results
+// Models a run with unanswered tests actually produces, graded or not scored,
+// built from the committed results
 // files through the same steps as the publish: summarise's buildSummary for the
 // per-region overlay, and the site's own scoring and buildModel for the board.
 // Each scenario edits the results documents in memory first; nothing on disk
@@ -7,8 +8,8 @@
 //
 // The scenarios start from the results with every indeterminate cleared, so
 // they do not depend on which targets results/ holds scored today: every
-// project is a candidate, and each scenario's edit is what leaves it not
-// scored. A scenario that cannot be built throws when its model is first read,
+// project is a candidate, and each scenario's edit is what leaves it graded
+// with unanswered tests, or not scored. A scenario that cannot be built throws when its model is first read,
 // inside the test that reads it, never on import.
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -156,9 +157,9 @@ const builds = baseTargets.filter((t) => isVariant(t.slug)).map((t) => t.slug);
 // project the other scenarios edit.
 const mixed = projects[1] ?? projects[0];
 
-// A new target, not scored on its first run: a copy of an existing project's
-// results, under a made-up slug, with one test-level indeterminate.
-const NEW_SLUG = "aa-new-not-scored";
+// A new target with an unanswered test on its first run: a copy of an existing
+// project's results, under a made-up slug, with one test-level indeterminate.
+const NEW_SLUG = "aa-new-unanswered";
 function addNewTarget(targets, mark) {
   const from = target(targets, projects[0], "a project");
   const added = { ...structuredClone(from), slug: NEW_SLUG, version: "0.1.0" };
@@ -167,23 +168,58 @@ function addNewTarget(targets, mark) {
 }
 
 /**
- * Each scenario: a name, the slugs it leaves not scored, and the edit. Every
- * one goes through the full pipeline above.
+ * Each scenario: a name, the slugs it leaves not scored (a run that got no
+ * answer), the slugs it leaves graded with unanswered tests, and the edit.
+ * Every one goes through the full pipeline above.
  */
-const scenario = (name, notScored, edit, extra = {}) => {
+const scenario = (name, { notScored = [], unanswered = [] }, edit, extra = {}) => {
   let built;
   // Built on first read and kept, so each test file pays for a scenario once.
-  return { name, notScored, edit, ...extra, build: () => (built ??= pipelineModel(edit)) };
+  return { name, notScored, unanswered, edit, ...extra, build: () => (built ??= pipelineModel(edit)) };
 };
 
 export const SCENARIOS = [
-  scenario("a new target not scored at test level", [NEW_SLUG], (ts) => addNewTarget(ts, (t) => markTestLevel(t.raw))),
-  scenario("an existing project not scored at test level", projects.slice(0, 1), (ts) => markTestLevel(target(ts, projects[0], "a project").raw)),
-  scenario("an existing project not scored at run level", projects.slice(0, 1), (ts) => { target(ts, projects[0], "a project").sidecar = RUN_LEVEL; }),
-  scenario("an existing project with one operation wholly unanswered at test level", projects.slice(0, 1), (ts) => markWholeArea(target(ts, projects[0], "a project").raw), { wholeArea: true }),
-  scenario("an existing project with indeterminates in every tier", projects.length ? [mixed] : [], (ts) => markMixed(target(ts, mixed, "a project").raw), { mixed: true }),
-  scenario("every build not scored at run level", builds, (ts) => {
+  scenario("a new target with an unanswered test", { unanswered: [NEW_SLUG] }, (ts) => addNewTarget(ts, (t) => markTestLevel(t.raw))),
+  scenario("an existing project with an unanswered test", { unanswered: projects.slice(0, 1) }, (ts) => markTestLevel(target(ts, projects[0], "a project").raw)),
+  scenario("an existing project not scored at run level", { notScored: projects.slice(0, 1) }, (ts) => { target(ts, projects[0], "a project").sidecar = RUN_LEVEL; }),
+  scenario("an existing project with one operation wholly unanswered", { unanswered: projects.slice(0, 1) }, (ts) => markWholeArea(target(ts, projects[0], "a project").raw), { wholeArea: true }),
+  scenario("an existing project with unanswered tests in every tier", { unanswered: projects.length ? [mixed] : [] }, (ts) => markMixed(target(ts, mixed, "a project").raw), { mixed: true }),
+  scenario("every build not scored at run level", { notScored: builds }, (ts) => {
     if (!builds.length) throw new Error("the scenario needs a build in results/, and there is none");
     builds.forEach((slug) => { target(ts, slug).sidecar = RUN_LEVEL; });
   }),
 ];
+
+/**
+ * A capability probe the target crashed on: every test in one tier 2 file is
+ * skipped and carries the marker the suite's probe wrapper stamps
+ * (`meta.probeServerFault`), as the reporter writes it. Returns how many tests
+ * it marked.
+ */
+export function markProbeServerFault(raw) {
+  const file = raw.testResults.find((tr) => tierOf(tr.name) === "tier2" && (tr.assertionResults ?? []).length >= 2);
+  if (!file) throw new Error("no tier 2 file with two tests to mark");
+  for (const ar of file.assertionResults) {
+    ar.status = "skipped";
+    ar.meta = { probeServerFault: { message: "SyntaxError (HTTP 500): Unexpected token '<', \"<html>\" is not valid JSON" } };
+  }
+  return file.assertionResults.length;
+}
+
+/**
+ * The board with one project's probe crashed on, through the same pipeline as
+ * the scenarios above. `slug` is that project; `clean` is another project
+ * whose run is untouched. Built on first call and kept.
+ */
+let probeFault;
+export function probeFaultModel() {
+  if (probeFault) return probeFault;
+  const [slug, clean] = projects;
+  if (!slug || !clean) throw new Error("the probe-fault model needs two projects in results/");
+  let marked = 0;
+  const { summary, model } = pipelineModel((ts) => {
+    marked = markProbeServerFault(target(ts, slug, "a project").raw);
+  });
+  probeFault = { summary, model, slug, clean, marked };
+  return probeFault;
+}

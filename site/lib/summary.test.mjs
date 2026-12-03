@@ -88,7 +88,7 @@ test("a single-region pinned cohort drops the '+ N' suffix", () => {
   assert.equal(regionLabel(label), "eu-west-2");
 });
 
-test("indeterminate results are surfaced per region, not read as a disagreement", () => {
+test("a region with unanswered tests is rated with them as fails, and only a region with no answer is marked", () => {
   const raw2 = {
     schemaVersion: 1,
     groundTruth: { slug: "dynamodb", rate: 100, runDate: "2026-07-16" },
@@ -98,7 +98,14 @@ test("indeterminate results are surfaced per region, not read as a disagreement"
         headline: { region: "eu-west-2", rate: 90 },
         regions: {
           "eu-west-2": { rate: 90, passed: 9, failed: 1, skipped: 0, indeterminate: 0, count: 10, tiers: { tier1: { p: 9, f: 1, s: 0, i: 0 }, tier2: { p: 0, f: 0, s: 0, i: 0 }, tier3: { p: 0, f: 0, s: 0, i: 0 } } },
-          "ap-east-1": { rate: 90, passed: 9, failed: 1, skipped: 0, indeterminate: 2, count: 10, tiers: { tier1: { p: 9, f: 1, s: 0, i: 2 }, tier2: { p: 0, f: 0, s: 0, i: 0 }, tier3: { p: 0, f: 0, s: 0, i: 0 } } },
+          // A rate written under earlier criteria, which left the two unanswered tests out.
+          "ap-east-1": { rate: 90, passed: 9, failed: 1, skipped: 0, indeterminate: 2, count: 12, tiers: { tier1: { p: 9, f: 1, s: 0, i: 2 }, tier2: { p: 0, f: 0, s: 0, i: 0 }, tier3: { p: 0, f: 0, s: 0, i: 0 } } },
+        },
+      },
+      bar: {
+        headline: { region: "eu-west-2", rate: null },
+        regions: {
+          "eu-west-2": { rate: null, passed: 0, failed: 0, skipped: 0, indeterminate: 4, count: 4, tiers: { tier1: { p: 0, f: 0, s: 0, i: 4 }, tier2: { p: 0, f: 0, s: 0, i: 0 }, tier3: { p: 0, f: 0, s: 0, i: 0 } } },
         },
       },
     },
@@ -106,7 +113,17 @@ test("indeterminate results are surfaced per region, not read as a disagreement"
   const m = buildSummaryModel(raw2);
   const ap = m.targets.foo.regions.find((r) => r.region === "ap-east-1");
   assert.equal(ap.indeterminate, 2);
-  assert.equal(ap.indeterminatePresent, true);
+  assert.equal(ap.indeterminatePresent, false);
+  assert.equal(ap.rate, 75, "9 passes over 12 answered or unanswered");
+  assert.ok(Math.abs(ap.divergenceValue - 25) < 1e-9);
+  assert.equal(ap.tiers.tier1.divergenceValue, 25);
+  const eu = m.targets.foo.regions.find((r) => r.region === "eu-west-2");
+  assert.equal(eu.rate, 90, "a region with every test answered keeps the suite's rate");
+  const none = m.targets.bar.regions[0];
+  assert.equal(none.indeterminatePresent, true);
+  assert.equal(none.rate, null);
+  assert.equal(none.divergenceValue, null);
+  assert.equal(none.tiers.tier1.divergenceValue, null);
 });
 
 // The build checks the A+ premise from the names the suite publishes, so the
@@ -166,14 +183,15 @@ test("groupRegionsByDivergence clusters regions into bands, lowest first", () =>
   assert.equal(groups[1].count, 2);
 });
 
-test("renderRegionGroups shows divergence, and marks the baseline and indeterminate regions", () => {
+test("renderRegionGroups shows divergence, and marks the baseline and a region with no answer", () => {
   const html = renderRegionGroups([
     { region: "eu-west-2", divergenceValue: 10, divergence: "10.0%", pinned: true, inCohort: true, indeterminate: 0, indeterminatePresent: false },
     { region: "ap-east-1", divergenceValue: 12, divergence: "12.0%", pinned: false, inCohort: false, indeterminate: 3, indeterminatePresent: true },
   ]);
   assert.match(html, /eu-west-2/);
   assert.match(html, /baseline/);
-  assert.match(html, /3 indeterminate/);
+  assert.match(html, /ap-east-1 <span[^>]*>· got no answer/);
+  assert.doesNotMatch(html, /indeterminate/);
   assert.match(html, /10\.0%/);
   assert.match(html, /12\.0%/);
 });

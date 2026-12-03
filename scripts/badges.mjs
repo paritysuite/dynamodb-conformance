@@ -68,11 +68,12 @@ export function colour(letter) {
 
 // A target's grade, or null when there is nothing to show: the slug is a
 // reserved scratch slug (e.g. local) or the file is not a target result (e.g.
-// tag-manifest.json). A target whose run is not scored - an indeterminate, or
-// nothing implemented - gets gradeOf's letterless `not scored` grade, the same
-// one its summary row carries. `context` carries the registry and observed
-// region set (loadScoringContext) plus the run's indeterminate sidecar, when it
-// wrote one.
+// tag-manifest.json). A target whose run is not scored - every test unanswered,
+// or nothing implemented - gets gradeOf's letterless `not scored` grade, the
+// same one its summary row carries. Some unanswered tests are not enough:
+// axesOf counts them as fails, and the badge grades what it returns. `context`
+// carries the registry and observed region set (loadScoringContext) plus the
+// run's indeterminate sidecar, when it wrote one.
 export function gradeFor(slug, raw, context) {
   if (!isPublishedTarget(slug)) return null
   if (slug === GROUND_TRUTH_SLUG) return BASELINE_GRADE

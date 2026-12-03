@@ -1,7 +1,7 @@
 import { CreateTableCommand, ExecuteStatementCommand, PutItemCommand } from '@aws-sdk/client-dynamodb'
 import type { AttributeValue } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
-import { isUnsupportedFault } from '../../../src/infra.js'
+import { declinesPartiql, probeSupport, skipIfDeclined, SUPPORTED, type ProbeOutcome } from '../../../src/probe.js'
 import {
   declareTables,
   compositeTableDef,
@@ -110,19 +110,18 @@ afterAll(async () => {
  * this file's own table before it exists can leave PartiQL reporting it missing
  * for a while after it is created.
  */
-async function partiqlSupported(): Promise<boolean> {
-  try {
-    await ddb.send(new ExecuteStatementCommand({
+function partiqlProbe(): Promise<ProbeOutcome> {
+  return probeSupport(
+    () => ddb.send(new ExecuteStatementCommand({
       Statement: `SELECT * FROM "${compositeTableDef.name}" WHERE pk = 'partiql-unkeyable-canary'`,
-    }))
-  } catch (e: unknown) {
-    if (isUnsupportedFault(e) || (e instanceof Error && e.name === 'UnrecognizedClientException')) return false
-  }
-  return true
+    })),
+    { declines: declinesPartiql },
+  )
 }
 
 describe('PartiQL - read capacity of OR and IN on the sort key', { tags: ['partiql', 'data-plane'] }, () => {
   let supported = true
+  let probe: ProbeOutcome = SUPPORTED
   const T = compositeTableDef.name
 
   const PARTITIONS = [
@@ -140,22 +139,19 @@ describe('PartiQL - read capacity of OR and IN on the sort key', { tags: ['parti
   )
 
   beforeAll(async () => {
-    try {
+    // The same canary the other PartiQL files run: a target signalling the
+    // operation is unimplemented skips rather than failing every case.
+    probe = await probeSupport(async () => {
       await ddb.send(new ExecuteStatementCommand({
         Statement: `SELECT * FROM "${T}" WHERE pk = 'partiql-read-capacity-canary'`,
       }))
-    } catch (e: unknown) {
-      // The same canary the other PartiQL files run: a target signalling the
-      // operation is unimplemented skips rather than failing every case.
-      if (isUnsupportedFault(e) || (e instanceof Error && e.name === 'UnrecognizedClientException')) {
-        supported = false
-        return
-      }
-    }
+    }, { declines: declinesPartiql })
+    supported = probe.kind === 'supported'
+    if (!supported) return
     for (const Item of items) await ddb.send(new PutItemCommand({ TableName: T, Item }))
   })
 
-  beforeEach(({ skip }) => { if (!supported) skip() })
+  beforeEach((ctx) => skipIfDeclined(ctx, probe))
 
   afterAll(async () => {
     if (!supported) return
@@ -344,6 +340,7 @@ describe('PartiQL - read capacity of OR and IN on the sort key', { tags: ['parti
 // costs more, which is why the test has a table of its own.
 describe('PartiQL - read capacity of a partition key that cannot be a key', { tags: ['partiql', 'data-plane'] }, () => {
   let supported = true
+  let probe: ProbeOutcome = SUPPORTED
   const T = OWN
   let ready: Promise<void> = Promise.resolve()
 
@@ -354,15 +351,16 @@ describe('PartiQL - read capacity of a partition key that cannot be a key', { ta
   ]
 
   beforeAll(async () => {
-    supported = await partiqlSupported()
+    probe = await partiqlProbe()
+    supported = probe.kind === 'supported'
     // Started here and awaited before each case, so a table that never becomes
     // ACTIVE fails every case as a failed observation instead of skipping them
     // all.
     if (supported) ready = ownTableReady()
   })
 
-  beforeEach(async ({ skip }) => {
-    if (!supported) skip()
+  beforeEach(async (ctx) => {
+    skipIfDeclined(ctx, probe)
     await ready
   })
 
@@ -443,16 +441,18 @@ describe('PartiQL - read capacity of a partition key that cannot be a key', { ta
 // costs and pages the way that does, returning the rows that pass every pair.
 describe('PartiQL - read capacity of OR pairs that each name the sort key', { tags: ['partiql', 'data-plane'] }, () => {
   let supported = true
+  let probe: ProbeOutcome = SUPPORTED
   const T = OWN
   let ready: Promise<void> = Promise.resolve()
 
   beforeAll(async () => {
-    supported = await partiqlSupported()
+    probe = await partiqlProbe()
+    supported = probe.kind === 'supported'
     if (supported) ready = ownTableReady()
   })
 
-  beforeEach(async ({ skip }) => {
-    if (!supported) skip()
+  beforeEach(async (ctx) => {
+    skipIfDeclined(ctx, probe)
     await ready
   })
 

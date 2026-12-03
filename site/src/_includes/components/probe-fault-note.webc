@@ -1,0 +1,8 @@
+<script webc:setup>
+  // Beside coverage on the target and per-run pages: how many of the row's
+  // skips came from a capability probe the target crashed on
+  // (lib/probe-faults.mjs). Renders nothing for a row without any. The count
+  // is written as a string so a zero would still show in the attribute, which
+  // is what lets the build check catch a note rendered for a row with none.
+</script>
+<span webc:if="probeFaultClause(row)" :data-probe-fault-skips="String(probeFaultSkips(row))"><span> · </span><span @text="probeFaultClause(row)"></span></span>

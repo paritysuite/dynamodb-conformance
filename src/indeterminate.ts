@@ -33,6 +33,13 @@ export const INDETERMINATE_REASONS = [
   'throttle-exhausted',
   /** A transport failure or 5xx: the request may never have been evaluated. */
   'transport',
+  /** The test ran past Vitest's own time limit (testTimeout) without finishing. */
+  'test-timeout',
+  /**
+   * A beforeAll in the test's file or describe block failed or ran out of time,
+   * so the test never started. Stamped on an emulator only (src/setup.ts).
+   */
+  'setup-failed',
 ] as const
 
 export type IndeterminateReason = (typeof INDETERMINATE_REASONS)[number]
@@ -118,6 +125,24 @@ function isThrottle(e: ErrorLike): boolean {
   )
 }
 
+// The error Vitest raises when a test body outlives its time limit, as Vitest 5
+// words it: "Test timed out in <N>ms", optionally " while waiting for <ops>",
+// then a full stop and a second line naming the testTimeout setting. Anchored
+// at both ends of the first line and on the start of the second, so a hook
+// timeout ("Hook timed out ...") or a target's own message that happens to
+// mention a timeout never matches.
+const VITEST_TEST_TIMEOUT =
+  /^Test timed out in \d+ms(?: while waiting for [^\n]+)?\.\nIf this is a long-running test, /
+
+function isVitestTestTimeout(e: ErrorLike): boolean {
+  return (
+    e.name === 'Error' &&
+    e.$metadata === undefined &&
+    typeof e.message === 'string' &&
+    VITEST_TEST_TIMEOUT.test(e.message)
+  )
+}
+
 function isTransport(e: ErrorLike): boolean {
   const status = e.$metadata?.httpStatusCode
   return (
@@ -173,6 +198,13 @@ export function indeterminateFrom(error: unknown): IndeterminateError | null {
     (typeof e.message === 'string' && e.message !== '' && e.message) ||
     (typeof e.code === 'string' && e.code) ||
     String(e.name ?? 'failure')
+  // A test that outlived Vitest's time limit was still waiting on something,
+  // usually a request the target never answered: src/client.ts bounds only the
+  // connection, so a request that hangs once connected ends when Vitest's
+  // limit fires. Nothing was answered, so it is no answer, not a wrong one.
+  if (isVitestTestTimeout(e)) {
+    return new IndeterminateError('test-timeout', message, { cause: error })
+  }
   if (isThrottle(e)) {
     return new IndeterminateError('throttle-exhausted', message, { cause: error })
   }

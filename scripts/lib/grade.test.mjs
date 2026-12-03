@@ -1,4 +1,8 @@
-import { axesOf } from './score.mjs'
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { AWS_RULE, EMULATOR_RULE, axesOf, isRunUnanswered, scoreVerdicts } from './score.mjs'
+import { classifyResults } from './classify.mjs'
 import { describe, expect, it } from 'vitest'
 import {
   BASELINE_GRADE,
@@ -6,8 +10,11 @@ import {
   A_PLUS,
   COVERAGE_DIVISOR,
   GRADE_BANDS,
+  GRADING_CRITERIA_EFFECTIVE,
   GRADING_VERSION,
+  GRADING_VERSION_EFFECTIVE,
   REGIONAL_CAUSE,
+  effectiveOf,
   compareGrades,
   gradeOf,
   regionalClauseOf,
@@ -178,6 +185,22 @@ describe('gradeOf', () => {
         ],
         divisor: 3,
         aPlus: { divergence: 0, coverage: 100 },
+        // Any unanswered test left a run with no figures at all.
+        unanswered: { emulator: 'not scored', aws: 'not scored', everyTest: 'not scored' },
+      },
+      2: {
+        bands: [
+          { letter: 'A', under: 5 },
+          { letter: 'B', under: 15 },
+          { letter: 'C', under: 25 },
+          { letter: 'D', under: 35 },
+        ],
+        divisor: 3,
+        aPlus: { divergence: 0, coverage: 100 },
+        // On an emulator an unanswered test counts as a fail. Real AWS keeps
+        // the version 1 rule, and a run where nothing was answered is not
+        // scored under either.
+        unanswered: { emulator: 'fail', aws: 'not scored', everyTest: 'not scored' },
       },
     }
 
@@ -205,6 +228,63 @@ describe('gradeOf', () => {
     expect(gradeOf(0, 100).letter).toBe('A+')
     expect(gradeOf(0.04, 100).letter).toBe('A')
     expect(gradeOf(0, 99.99).letter).toBe('A')
+
+    // The unanswered-test rule is asserted the same way, by what axesOf does
+    // with one unanswered test in ten, and with every test unanswered.
+    const readingOf = (counts, rule) => {
+      const axes = axesOf(counts, { rule })
+      if (axes.divergence === null && axes.coverage === null) return 'not scored'
+      const asFail = axesOf({ ...counts, failed: counts.failed + counts.indeterminate, indeterminate: 0 }, { rule })
+      return axes.divergence === asFail.divergence && axes.coverage === asFail.coverage ? 'fail' : 'something else'
+    }
+    const some = { passed: 8, failed: 1, count: 10, indeterminate: 1 }
+    const every = { passed: 0, failed: 0, count: 10, indeterminate: 10 }
+    expect(readingOf(some, EMULATOR_RULE), 'an unanswered test on an emulator').toBe(criteria.unanswered.emulator)
+    expect(readingOf(some, AWS_RULE), 'an unanswered test on real AWS').toBe(criteria.unanswered.aws)
+    for (const rule of [EMULATOR_RULE, AWS_RULE]) {
+      expect(readingOf(every, rule), `every test unanswered under ${rule}`).toBe(criteria.unanswered.everyTest)
+    }
+  })
+
+  it('the current criteria version is 2, dated on or after the day letters began', () => {
+    expect(GRADING_VERSION).toBe(2)
+    // The day letters began stays where it was: it decides which stored runs
+    // carry a letter at all, and moving it would strip letters from history.
+    expect(GRADING_CRITERIA_EFFECTIVE).toBe('2026-08-12')
+    expect(GRADING_VERSION_EFFECTIVE).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(GRADING_VERSION_EFFECTIVE > GRADING_CRITERIA_EFFECTIVE).toBe(true)
+  })
+
+  it('the stored board sits on the right side of the date the current version took effect', () => {
+    // A movement across GRADING_VERSION_EFFECTIVE is labelled "method changed".
+    // A board measured by a suite before FIRST_V2_SUITE used the earlier method
+    // (no re-run of unanswered tests, no probe changes, no setup-failed mark),
+    // so its runs must predate the date. A board measured by FIRST_V2_SUITE or
+    // later used the new method, so its runs must not. Set the date to the day
+    // the release that first carries version 2 is cut.
+    const { suite } = JSON.parse(readFileSync(join('results', 'summary.json'), 'utf8'))
+    const major = Number.parseInt(suite?.version, 10)
+    expect(Number.isInteger(major), `no suite version in results/summary.json: ${suite?.version}`).toBe(true)
+    const newest = newestRunDateIn('results')
+    expect(newest, 'no stored run was found to compare against').toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    if (major < FIRST_V2_SUITE_MAJOR) {
+      expect(GRADING_VERSION_EFFECTIVE > newest, `GRADING_VERSION_EFFECTIVE ${GRADING_VERSION_EFFECTIVE} is not after the newest run measured by suite ${suite.version}, ${newest}`).toBe(true)
+    } else {
+      expect(GRADING_VERSION_EFFECTIVE <= newest, `GRADING_VERSION_EFFECTIVE ${GRADING_VERSION_EFFECTIVE} is after the newest run measured by suite ${suite.version}, ${newest}`).toBe(true)
+    }
+  })
+
+  it('reads the newest run date from a results directory', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'run-dates-'))
+    try {
+      writeFileSync(join(dir, 'a.json'), JSON.stringify({ startTime: Date.parse('2026-11-29T12:00:00Z'), testResults: [] }))
+      writeFileSync(join(dir, 'b.json'), JSON.stringify({ startTime: Date.parse('2026-12-02T23:30:00Z'), testResults: [] }))
+      writeFileSync(join(dir, 'summary.json'), JSON.stringify({ schemaVersion: 1 }))
+      expect(newestRunDateIn(dir)).toBe('2026-12-02')
+      expect(GRADING_VERSION_EFFECTIVE > newestRunDateIn(dir)).toBe(false)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   it('the board matches the criteria, row by row', () => {
@@ -228,22 +308,75 @@ describe('gradeOf', () => {
     }
   })
 
-  it('an unobserved test buys nothing, because a partial run is not scored', () => {
+  it('an unanswered test buys nothing, because on an emulator it counts as a fail', () => {
     // A target controls its own responses, and a 503 classifies as
-    // indeterminate (src/indeterminate.ts). If an indeterminate were scored it
-    // would be a second, cheaper lever than withdrawal: excluded from the
-    // denominator, divergence falls further than coverage and the effective
-    // figure drops; counted in it, an infrastructure fault moves the letter.
-    // Neither figure publishes for such a run, so there is nothing to buy.
+    // unanswered (src/indeterminate.ts). Turning a fail into an unanswered
+    // test must never improve either figure, or a target could buy a letter
+    // by answering 503 where it would have answered wrongly.
     const SUITE = 998
     const clean = axesOf({ passed: 834, failed: 156, count: SUITE })
     expect(gradeOf(clean.divergence, clean.coverage).letter).toBe('C')
 
     for (const k of [1, 7, 14, 60]) {
       const bought = axesOf({ passed: 834, failed: 156 - k, count: SUITE, indeterminate: k })
-      expect(bought, `${k} converted`).toEqual({ divergence: null, coverage: null })
-      expect(gradeOf(bought.divergence, bought.coverage).letter, `${k} converted`).toBeNull()
+      expect(bought.divergence, `${k} converted`).toBeGreaterThanOrEqual(clean.divergence)
+      expect(bought.coverage, `${k} converted`).toBeLessThanOrEqual(clean.coverage)
+      expect(gradeOf(bought.divergence, bought.coverage).letter, `${k} converted`).toBe('C')
     }
+  })
+
+  it('real AWS keeps the old rule: any unanswered test leaves the counts unscored', () => {
+    const SUITE = 998
+    for (const k of [1, 7, 14, 60]) {
+      const counts = { passed: 834, failed: 156 - k, count: SUITE, indeterminate: k }
+      expect(axesOf(counts, { rule: AWS_RULE }), `${k} unanswered`).toEqual({ divergence: null, coverage: null })
+    }
+  })
+
+  it('grades a 1,908-test run with three unanswered tests D', () => {
+    const counts = { passed: 1248, failed: 578, count: 1908, indeterminate: 3 }
+    expect(counts.passed + counts.failed + 79 + counts.indeterminate).toBe(counts.count)
+    const { divergence, coverage } = axesOf(counts)
+    expect(divergence).toBeCloseTo((581 / 1908) * 100, 10)
+    expect(divergence.toFixed(2)).toBe('30.45')
+    expect(coverage).toBeCloseTo((1829 / 1908) * 100, 10)
+    expect(coverage.toFixed(2)).toBe('95.86')
+    // The bands read the one-decimal figures the board prints: 30.5 and 95.9.
+    expect(effectiveOf(Number(divergence.toFixed(1)), Number(coverage.toFixed(1)))).toBe(31.9)
+    expect(gradeOf(divergence, coverage).letter).toBe('D')
+
+    // The same counts under the real-AWS rule are not scored.
+    expect(axesOf(counts, { rule: AWS_RULE })).toEqual({ divergence: null, coverage: null })
+  })
+
+  it('a run with nothing answered, or nothing in it, is not scored under either rule', () => {
+    for (const rule of [EMULATOR_RULE, AWS_RULE]) {
+      expect(axesOf({ passed: 0, failed: 0, count: 12, indeterminate: 12 }, { rule }), rule).toEqual({
+        divergence: null,
+        coverage: null,
+      })
+      expect(axesOf({ passed: 0, failed: 0, count: 0, indeterminate: 0 }, { rule }), rule).toEqual({
+        divergence: null,
+        coverage: null,
+      })
+    }
+  })
+
+  it('a run with no unanswered tests reads the same under both rules', () => {
+    for (const counts of [
+      { passed: 834, failed: 156, count: 998 },
+      { passed: 834, failed: 156, count: 998, indeterminate: 0 },
+      { passed: 0, failed: 0, count: 20, indeterminate: 0 },
+      { passed: 990, failed: 0, count: 998 },
+    ]) {
+      expect(axesOf(counts, { rule: AWS_RULE })).toEqual(axesOf(counts, { rule: EMULATOR_RULE }))
+      expect(axesOf(counts)).toEqual(axesOf(counts, { rule: EMULATOR_RULE }))
+    }
+  })
+
+  it('refuses a rule it does not know, rather than falling back to either', () => {
+    expect(() => axesOf({ passed: 1, failed: 0, count: 1 }, { rule: 'AWS' })).toThrow(/rule/)
+    expect(() => axesOf({ passed: 1, failed: 0, count: 1 }, { rule: null })).toThrow(/rule/)
   })
 
   it('prices a scope withdrawal, and the price is a measurement not a law', () => {
@@ -395,3 +528,64 @@ describe('regionalLetterOf and regionalClauseOf', () => {
     expect(regionalClauseOf(null)).toBe('')
   })
 })
+
+describe('grading a raw results document end to end', () => {
+  // A Vitest JSON document in the shape a run writes: ten tests, six passed,
+  // one failed with an answer, one skipped by its probe, and two that got no
+  // answer, each carrying the marker src/setup.ts stamps on the test's meta.
+  // The counts are chosen so that each wrong treatment of an unanswered test
+  // lands on a different letter: as a fail it is D, as a skip it is C, left
+  // out of the totals it is C, and under the old rule there is no letter.
+  const raw = () =>
+    JSON.parse(readFileSync(new URL('../fixtures/grading/test-level-no-answer.json', import.meta.url), 'utf8'))
+
+  it('counts the unanswered tests as fails and lands on D', () => {
+    const verdicts = classifyResults(raw())
+    const unanswered = verdicts.filter((v) => v.verdict === 'indeterminate')
+    expect(unanswered.map((v) => v.reason.at)).toEqual(['test', 'test'])
+
+    const scored = scoreVerdicts(verdicts)
+    expect(scored).toMatchObject({ passed: 6, failed: 1, skipped: 1, indeterminate: 2, count: 10 })
+    expect(isRunUnanswered(scored)).toBe(false)
+
+    const { divergence, coverage } = axesOf(scored)
+    expect(divergence).toBeCloseTo(30, 10)
+    expect(coverage).toBeCloseTo(90, 10)
+    expect(gradeOf(divergence, coverage).letter).toBe('D')
+
+    // The same document under the real-AWS rule has no letter.
+    const aws = axesOf(scored, { rule: AWS_RULE })
+    expect(gradeOf(aws.divergence, aws.coverage).letter).toBeNull()
+  })
+
+  it('is not scored when the run wrote a run-level sidecar', () => {
+    const sidecar = { runLevel: [{ reason: 'table-active-timeout', phase: 'provisioning' }] }
+    const verdicts = classifyResults(raw(), sidecar)
+    expect(new Set(verdicts.map((v) => v.reason?.at))).toEqual(new Set(['run']))
+
+    const scored = scoreVerdicts(verdicts)
+    expect(scored).toMatchObject({ passed: 0, failed: 0, skipped: 0, indeterminate: 10, count: 10 })
+    expect(isRunUnanswered(scored)).toBe(true)
+    const { divergence, coverage } = axesOf(scored)
+    expect({ divergence, coverage }).toEqual({ divergence: null, coverage: null })
+    expect(gradeOf(divergence, coverage).letter).toBeNull()
+  })
+})
+
+// The major version of the first suite release that measures under grading
+// criteria version 2.
+const FIRST_V2_SUITE_MAJOR = 4
+
+// The UTC date of the newest run among a directory's Vitest results files,
+// read as the site dates a run (runDateOf in site/lib/scoring.mjs). Files
+// without a numeric startTime (the summary, the tag manifest) are not runs.
+function newestRunDateIn(dir) {
+  let newest = null
+  for (const name of readdirSync(dir).filter((n) => n.endsWith('.json'))) {
+    const doc = JSON.parse(readFileSync(join(dir, name), 'utf8'))
+    if (typeof doc?.startTime !== 'number' || !Array.isArray(doc.testResults)) continue
+    const date = new Date(doc.startTime).toISOString().slice(0, 10)
+    if (newest === null || date > newest) newest = date
+  }
+  return newest
+}

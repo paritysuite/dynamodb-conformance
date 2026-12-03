@@ -15,7 +15,8 @@ import {
 // One line, so the tag guard reads it as an import and not as a statement sent.
 import { BatchExecuteStatementCommand, ExecuteStatementCommand, ExecuteTransactionCommand } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
-import { isUnsupportedFault, skipUnlessSupported } from '../../../src/infra.js'
+import { skipUnlessSupported, probeTransactWrite } from '../../../src/infra.js'
+import { declinesPartiql, probeSupport, skipIfDeclined, SUPPORTED, type ProbeOutcome } from '../../../src/probe.js'
 import {
   absentTableName,
   cleanupItems,
@@ -342,7 +343,7 @@ describe('Table ARN as TableName - batch operations', { tags: ['batch', 'data-pl
 })
 
 describe('Table ARN as TableName - transactions', { tags: ['transactions', 'data-plane'] }, () => {
-  skipUnlessSupported(() => ddb.send(new TransactWriteItemsCommand({ TransactItems: [] })))
+  skipUnlessSupported(probeTransactWrite)
 
   afterAll(() => cleanupItems(NAME, keys))
 
@@ -454,22 +455,18 @@ describe('Table ARN as TableName - transactions', { tags: ['transactions', 'data
 })
 
 describe('Table ARN in a PartiQL statement', { tags: ['partiql', 'data-plane', 'negative-path'] }, () => {
-  let supported = true
+  let probe: ProbeOutcome = SUPPORTED
 
   beforeAll(async () => {
-    try {
+    // The same probe the PartiQL files use: an unsupported fault, or the
+    // credentials rejection one target declines PartiQL with, skips the block.
+    probe = await probeSupport(async () => {
       await ddb.send(new ExecuteStatementCommand({ Statement: `SELECT * FROM "${NAME}" WHERE pk = 'arn-partiql-canary'` }))
-    } catch (e: unknown) {
-      // The same probe the PartiQL files use: an unsupported fault, or the
-      // credentials rejection one target declines PartiQL with, skips the block.
-      if (isUnsupportedFault(e) || (e instanceof Error && e.name === 'UnrecognizedClientException')) {
-        supported = false
-      }
-    }
+    }, { declines: declinesPartiql })
   })
 
-  beforeEach(({ skip }) => {
-    if (!supported) skip()
+  beforeEach((ctx) => {
+    skipIfDeclined(ctx, probe)
   })
 
   afterAll(() => cleanupItems(NAME, keys))
@@ -864,7 +861,7 @@ describe('Table ARN as TableName - another account, batch operations', { tags: [
 })
 
 describe('Table ARN as TableName - another account, transactions', { tags: ['transactions', 'data-plane', 'negative-path'] }, () => {
-  skipUnlessSupported(() => ddb.send(new TransactWriteItemsCommand({ TransactItems: [] })))
+  skipUnlessSupported(probeTransactWrite)
 
   afterAll(() => cleanupItems(NAME, keys))
 

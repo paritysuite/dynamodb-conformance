@@ -42,6 +42,11 @@ export const normaliseName = (s) =>
     .replace(/\s+/g, " ")
     .trim();
 
+// A test title as the pages print it. The suite's titles carry em dashes;
+// nothing on this site does, so each is normalised to a spaced hyphen on the
+// way out, wording otherwise untouched.
+export const tidyDashes = (s) => String(s).replace(/\s*—\s*/g, " - ");
+
 const hash = (s) => createHash("sha256").update(s).digest("hex").slice(0, 10);
 
 // A finding's id is a pure function of the test's name and the file it lives in,
@@ -99,9 +104,10 @@ export function findingsOf(raw, meta = {}) {
 
 // Every test in one target's results that got no answer, as records shaped
 // like findings, each with the reason the suite recorded for it. Only a
-// test-level reason is in a results file. A run that got no answer at all
-// says so in a sidecar the site does not read, and its tests carry no marker,
-// so for such a run this is empty rather than a list of the whole suite.
+// test-level reason is in a results file, so a test is listed here when it
+// carries one, whatever kind of run it is in. For a run that got no answer at
+// all, the history empties the list (withheldForRun in history.mjs), which is
+// why such a run lists none rather than the tests that happen to be marked.
 export function unansweredOf(raw, meta = {}) {
   return recordsOf(raw, meta, "indeterminate");
 }
@@ -120,7 +126,10 @@ function recordsOf(raw, meta, verdictKept) {
       const fullName = ar.fullName || ar.title || "(unnamed test)";
       const key = normaliseName(fullName);
       const reason = verdictKept === "indeterminate" ? (verdict.reason?.reason ?? null) : undefined;
-      rows.push({ fullName, key, file, area, tags: ar.tags ?? [], messages: (ar.failureMessages ?? []).join("\n"), reason });
+      // Re-run on an emulator and still no answer: the classifier lifts the
+      // first attempt's reason onto the verdict (scripts/lib/classify.mjs).
+      const twice = verdictKept === "indeterminate" && Boolean(verdict.rerun);
+      rows.push({ fullName, key, file, area, tags: ar.tags ?? [], messages: (ar.failureMessages ?? []).join("\n"), reason, twice });
     }
   }
 
@@ -144,6 +153,7 @@ function recordsOf(raw, meta, verdictKept) {
       version: meta.version ?? null,
       sha: meta.sha ?? null,
       ...(r.reason !== undefined ? { reason: r.reason } : {}),
+      ...(r.twice ? { noAnswerTwice: true } : {}),
     };
   });
 

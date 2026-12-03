@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { scoreEmulator } from "./scoring.mjs";
 import { buildModel, assignRunIds, targetRunsOf, leanForFallback, gradedUnderCriteria } from "./history.mjs";
-import { GRADING_CRITERIA_EFFECTIVE } from "./scoring.mjs";
+import { GRADING_CRITERIA_EFFECTIVE, GRADING_VERSION, GRADING_VERSION_EFFECTIVE, METHOD_CHANGE } from "./scoring.mjs";
 import { SCENARIOS } from "../fixtures/not-scored-models.mjs";
 import { buildRuns } from "./dataset.mjs";
 
@@ -479,6 +479,7 @@ test("movement to or from an unscored run carries no grade shift", () => {
 // A run that got no answer to one test is not scored. The movement into and
 // out of it says the target lost or regained its score, rather than reading
 // "unchanged" either side of a run that published no figure at all.
+// A run where one test got no answer: graded, that test counted as a fail.
 const unanswered = (slug, iso, sha) => {
   const scored = scoreEmulator(slug, {
     startTime: Date.parse(iso),
@@ -489,6 +490,17 @@ const unanswered = (slug, iso, sha) => {
         ...F(9).map((status) => ({ status })),
         { status: "failed", meta: { indeterminate: { reason: "transport", at: "test" } } },
       ],
+    }],
+  }, "-");
+  return { ...scored, startTime: Date.parse(iso), sha };
+};
+// A run that got no answer at all: every test unanswered, so not scored.
+const noAnswer = (slug, iso, sha) => {
+  const scored = scoreEmulator(slug, {
+    startTime: Date.parse(iso),
+    testResults: [{
+      name: "/x/tier1/a.test.ts",
+      assertionResults: Array.from({ length: 100 }, () => ({ status: "failed", meta: { indeterminate: { reason: "transport", at: "test" } } })),
     }],
   }, "-");
   return { ...scored, startTime: Date.parse(iso), sha };
@@ -537,13 +549,17 @@ const runLevelHistory = (days) => {
 const plain = (snaps) => ({ snaps, overlay: null });
 
 for (const [name, { snaps, overlay }, states] of [
-  ["lettered to not scored", plain([at("dynoxide", D(1), "a", 92), unanswered("dynoxide", D(2), "b")]), ["new", "unscored"]],
-  ["not scored to lettered", plain([unanswered("dynoxide", D(1), "a"), at("dynoxide", D(2), "b", 92)]), ["new", "scored"]],
-  ["lettered, not scored, lettered", plain([at("dynoxide", D(1), "a", 92), unanswered("dynoxide", D(2), "b"), at("dynoxide", D(3), "c", 80)]), ["new", "unscored", "scored"]],
-  ["not scored twice", plain([unanswered("dynoxide", D(1), "a"), unanswered("dynoxide", D(2), "b")]), ["new", "flat"]],
+  ["lettered to not scored", plain([at("dynoxide", D(1), "a", 92), noAnswer("dynoxide", D(2), "b")]), ["new", "unscored"]],
+  ["not scored to lettered", plain([noAnswer("dynoxide", D(1), "a"), at("dynoxide", D(2), "b", 92)]), ["new", "scored"]],
+  ["lettered, not scored, lettered", plain([at("dynoxide", D(1), "a", 92), noAnswer("dynoxide", D(2), "b"), at("dynoxide", D(3), "c", 80)]), ["new", "unscored", "scored"]],
+  ["not scored twice", plain([noAnswer("dynoxide", D(1), "a"), noAnswer("dynoxide", D(2), "b")]), ["new", "flat"]],
+  // A run with some tests unanswered is graded, so movement into and out of it
+  // is a change in the figure, not in whether the target was scored.
+  ["lettered to some tests unanswered", plain([at("dynoxide", D(1), "a", 92), unanswered("dynoxide", D(2), "b")]), ["new", "regressed"]],
+  ["some tests unanswered to lettered", plain([unanswered("dynoxide", D(1), "a"), at("dynoxide", D(2), "b", 92)]), ["new", "improved"]],
   ["lettered twice, unchanged", plain([at("dynoxide", D(1), "a", 92), at("dynoxide", D(2), "b", 92)]), ["new", "flat"]],
   ["lettered twice, moved", plain([at("dynoxide", D(1), "a", 92), at("dynoxide", D(2), "b", 80)]), ["new", "regressed"]],
-  ["a first run that is not scored", plain([unanswered("dynoxide", D(1), "a")]), ["new"]],
+  ["a first run that is not scored", plain([noAnswer("dynoxide", D(1), "a")]), ["new"]],
   ["run level: lettered, refused", runLevelHistory([false, true]), ["new", "unscored"]],
   ["run level: lettered, refused, lettered", runLevelHistory([false, true, false]), ["new", "unscored", "scored"]],
   ["run level: refused twice", runLevelHistory([true, true]), ["new", "flat"]],
@@ -806,4 +822,60 @@ test("a not-scored run's series point withholds both figures, as the board does"
       assert.equal(point.divergenceValue, null, `${s.name}: ${slug} divergence`);
     }
   }
+});
+
+// The first movement across the day the current grading criteria took effect
+// compares a run measured before them with one measured under them, and says
+// so on the board's row, the target's history, the movers strip, the run (for
+// the feed) and the endpoints. Dates are read from the constant, which is set
+// when the version is released.
+const dayFrom = (iso, n) => new Date(Date.parse(`${iso}T10:00:00Z`) + n * 86400000).toISOString();
+
+test("the first movement across the grading-criteria date carries the method-change label, and only that one", () => {
+  const model = buildModel([
+    at("dynoxide", dayFrom(GRADING_VERSION_EFFECTIVE, -14), "a", 80),
+    at("dynoxide", dayFrom(GRADING_VERSION_EFFECTIVE, -7), "b", 85),
+    at("dynoxide", dayFrom(GRADING_VERSION_EFFECTIVE, 0), "c", 90),
+    at("dynoxide", dayFrom(GRADING_VERSION_EFFECTIVE, 7), "d", 70),
+  ]);
+  const series = model.perTarget.dynoxide.series;
+  assert.deepEqual(series.map((p) => Boolean(p.movement.method)), [false, false, true, false], "the target's history");
+  const board = [...model.runs].reverse().map((r) => Boolean(rowFor(r, "dynoxide").movement.method));
+  assert.deepEqual(board, [false, false, true, false], "the board's rows");
+  assert.deepEqual([...model.runs].reverse().map((r) => r.methodChanged), [false, false, true, false], "the run, for the feed");
+  const crossing = series[2].movement;
+  assert.deepEqual(crossing.method, METHOD_CHANGE);
+  assert.equal(crossing.method.version, GRADING_VERSION);
+  assert.equal(crossing.state, "improved", "the label rides beside the movement rather than replacing it");
+  // The endpoints carry it on the row that moved, and null elsewhere.
+  const runs = buildRuns(model, { url: "https://example.test", sourceRepo: "https://example.test/repo" }).runs;
+  const published = [...runs].reverse().map((r) => r.targets.find((t) => t.slug === "dynoxide").movement.methodChange);
+  assert.deepEqual(published.map(Boolean), [false, false, true, false]);
+});
+
+test("a target not re-tested until well after the date gets the label on its first movement across it", () => {
+  const model = buildModel([
+    at("dynoxide", dayFrom(GRADING_VERSION_EFFECTIVE, -7), "a", 80),
+    at("dynalite", dayFrom(GRADING_VERSION_EFFECTIVE, -7), "a", 60),
+    at("dynalite", dayFrom(GRADING_VERSION_EFFECTIVE, 1), "b", 61),
+    at("dynoxide", dayFrom(GRADING_VERSION_EFFECTIVE, 14), "c", 90),
+  ]);
+  const runs = [...model.runs].reverse();
+  // Carried on the run between, so no movement and no label there.
+  assert.equal(rowFor(runs[1], "dynoxide").movement.state, "carried");
+  assert.equal(rowFor(runs[1], "dynoxide").movement.method, undefined);
+  assert.ok(rowFor(runs[1], "dynalite").movement.method, "dynalite crossed on its own re-test");
+  assert.ok(rowFor(runs[2], "dynoxide").movement.method, "dynoxide's first re-test after the date crosses it");
+  assert.equal(rowFor(runs[2], "dynalite").movement.method, undefined, "carried rows compare nothing");
+  // Only the first run on or after the date is the feed's method change.
+  assert.deepEqual(runs.map((r) => r.methodChanged), [false, true, false]);
+  // The movers strip carries it with the movement it qualifies.
+  const mover = model.movers.find((m) => m.slug === "dynoxide");
+  assert.ok(mover?.method, "the movers strip carries the label");
+});
+
+test("a new target first measured after the date carries no label", () => {
+  const model = buildModel([at("dynoxide", dayFrom(GRADING_VERSION_EFFECTIVE, 1), "a", 80)]);
+  assert.equal(model.perTarget.dynoxide.series[0].movement.state, "new");
+  assert.equal(model.perTarget.dynoxide.series[0].movement.method, undefined);
 });

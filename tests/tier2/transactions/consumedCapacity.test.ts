@@ -10,7 +10,7 @@ import {
   type TransactWriteItem,
 } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
-import { skipUnlessSupported } from '../../../src/infra.js'
+import { skipUnlessSupported, probeTransactWrite } from '../../../src/infra.js'
 import { IndeterminateError } from '../../../src/indeterminate.js'
 import { declareTables, hashTableDef, hashNTableDef, cleanupItems } from '../../../src/helpers.js'
 
@@ -40,9 +40,8 @@ function entryFor(entries: ConsumedCapacity[] | undefined, table: string): Consu
 // Every case starts from keys nothing has written to, because an earlier image
 // would be billed too.
 describe('TransactWriteItems - ConsumedCapacity arithmetic', { tags: ['transactions', 'data-plane'] }, () => {
-  // An empty TransactItems is rejected by any target that implements the
-  // operation, so this separates "not implemented" from "implemented".
-  skipUnlessSupported(() => ddb.send(new TransactWriteItemsCommand({ TransactItems: [] })))
+  // Probe: a well-formed request on an absent table (transact*ProbeInput, src/infra.ts).
+  skipUnlessSupported(probeTransactWrite)
 
   const hashKeys: Record<string, AttributeValue>[] = []
   const numberKeys: Record<string, AttributeValue>[] = []

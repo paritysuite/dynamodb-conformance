@@ -73,10 +73,10 @@ _Suite v3.11.0, measured against real DynamoDB on 2026-11-29. Region health as o
 | [AWS Emulator](https://github.com/aws/aws-emulator) | C | 1.0.823 | 15.7% | 97.5% | 300 | 47 | 1.8% | 12.9% | 25.6% | 32 of 32 |
 | [LocalStack](https://www.localstack.cloud) | D | 2026.11.1 | 27.5% | 96.9% | 525 | 60 | 1.0% | 23.8% | 45.3% | 32 of 32 |
 | [Dynalite](https://github.com/architect/dynalite) | D | 4.0.0 | 15.2% | 57.0% | 290 | 820 | 11.2% | 5.3% | 23.6% | 32 of 32 |
+| [DynamoDB Local](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBLocal.html) | D | 6ada631ec7aa | 30.5% | 95.9% | 581 (3 no answer) | 79 | 8.3% | 22.9% | 48.0% | 32 of 32 |
+| [Alternator](https://github.com/scylladb/scylladb) | F | 2026.4.0 | 28.8% | 59.9% | 549 (4 no answer) | 766 | 19.3% | 6.0% | 48.3% | 32 of 32 |
 | [Kumo](https://github.com/sivchari/kumo) | F | 7b15ae8b6e4b | 44.3% | 67.4% | 845 | 622 | 47.1% | 10.7% | 63.2% | 32 of 32 |
-| [Alternator](https://github.com/scylladb/scylladb) | not scored | 2026.4.0 | - | - | 545 | 766 | 19.3% | - | 48.3% | - |
-| [DynamoDB Local](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBLocal.html) | not scored | 6ada631ec7aa | - | - | 578 | 79 | 8.3% | - | 48.0% | - |
-| [Phoenix-Adapters](https://github.com/apache/phoenix-adapters) | not scored | 04d5cbd9d541 | - | - | 730 | 125 | - | - | - | - |
+| [Phoenix-Adapters](https://github.com/apache/phoenix-adapters) | F | 04d5cbd9d541 | 69.9% | 93.4% | 1333 (603 no answer) | 125 | 36.9% | 76.2% | 85.3% | 32 of 32 |
 <!-- results:end -->
 
 **Divergence** is `Fail / Total` and **Coverage** is `(Pass + Fail) / Total`,
@@ -124,12 +124,15 @@ outright.
 
 A skipped test is deliberate: each test file probes for feature support in
 `beforeAll` and skips itself when the target doesn't implement that operation,
-so a skip records scope rather than a gap in correctness. An indeterminate test
-is a failed observation - a timeout, an exhausted throttle, a transport fault -
-and counts neither for nor against a target, because nobody knows what the
-answer was. A run with any indeterminate test is not scored: its row reads
-`not scored`, with no divergence, coverage or region count, and so does its
-badge, until a run gets an answer to every test.
+so a skip records scope rather than a gap in correctness. A test that gets no
+answer - a timeout, an exhausted throttle, a transport fault - counts as a fail
+on an emulator, so not answering can never score better than a wrong answer.
+The Fail column includes these tests and says in brackets how many got no
+answer. Each emulator job re-runs those tests once, and only a second no-answer
+stands. A run that got no answer to any of its tests is not scored: its row
+reads `not scored`, with no divergence, coverage or region count, and so does
+its badge. Real DynamoDB keeps the earlier rule, under which a test with no
+answer counts neither for nor against it.
 
 DynamoDB is the ground truth, recorded per region. Real DynamoDB disagrees with
 itself in a handful of places (the admitted cases are in `registry/splits.json`),
@@ -742,6 +745,7 @@ tests/
 
 - `src/client.ts` - DynamoDB and Streams client, configured from the `DYNAMODB_ENDPOINT` env var
 - `src/helpers.ts` - table lifecycle, assertion helpers (`expectDynamoError`, `cleanupItems`, `waitForGsiConsistency`)
+- `src/probe.ts` - capability probes (`probeSupport`, `skipIfDeclined`): every block-level probe goes through it, and `scripts/lib/probe-sites.mjs` names the few that keep a single attempt
 - `src/vector.ts` - vector search feature probes (`skipUnlessSearchVectors`, `skipUnlessVectorIndexes`) and index-aware waiters (`waitForVectorIndexActive`, `waitForVectorSearchable`)
 - `src/setup.ts` - per-file beforeAll that creates the shared tables the running file declared
 - `src/types.ts` - `TestTableDef` and `KeyDef` types
@@ -833,7 +837,11 @@ shared tables in `beforeAll` and never resets the target. And for any operation
 the engine doesn't implement it must return `UnknownOperationException`, a
 message matching `unknown operation` / `not implemented` / `unsupported
 operation` / `is not supported`, or HTTP 501. That's what `isUnsupportedFault`
-in `src/infra.ts` looks for; anything else arrives as an ordinary error and the
+in `src/unsupported.ts` looks for. A capability probe that gets a server fault
+(a 5xx other than 501, or a body the SDK can't parse) on two attempts in a row
+also skips the feature, so a shim that crashes on an operation it lacks has
+that feature skipped rather than failed. Those skips are counted and published
+apart from the declared ones. Anything else arrives as an ordinary error and the
 operation is scored as a failure instead of a skip.
 
 ### Test data

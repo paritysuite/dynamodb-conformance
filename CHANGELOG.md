@@ -8,6 +8,37 @@ section its date and version, so several branches can write ahead of one.
 
 ## Unreleased
 
+**Read this first if you consume the JSON.** The data endpoints go from schema 4
+to schema 5, because grading criteria version 2 changes what fields you already
+read mean on an emulator row. A test that got no answer (`indeterminate`) now
+counts as a fail:
+
+- `divergence` is `(failed + indeterminate) / total`, where it was
+  `failed / total`.
+- `coverage` is `(passed + failed + indeterminate) / total`, where it was
+  `(passed + failed) / total`, and `counts.implemented` counts the unanswered
+  tests the same way.
+- `correctness`, and each region's `rate` on the latest endpoint, is
+  `passed / (passed + failed + indeterminate)`, where the denominator left the
+  unanswered tests out.
+- A row with some tests unanswered used to publish null figures and no letter.
+  It now publishes numbers and a grade. Only a run that got no answer at all
+  still publishes nulls.
+
+The same formulas apply to each tier, operation area and region of an emulator
+row, not only to its headline.
+
+Real DynamoDB keeps the earlier rule, overall and in each region: a test it
+gives no answer to counts neither for nor against it, and any such test leaves
+its figures null. Two kinds of test now count under `indeterminate` that did
+not before. A test that ran past its time limit used to count under `failed`,
+on every target, so on real DynamoDB one now withholds the figures. On an
+emulator, a test that never started because its setup failed used to count
+under `skipped`. Both are described below. A consumer on schema 4 should
+recompute anything it derived from these fields with the formulas above, which
+`metrics.grade.unanswered` also carries, and stop reading a null figure as a
+sign that some tests got no answer.
+
 The suite now races requests against each other. Until now every write test
 sent one request at a time, so a target that lost an update or let two
 conditional writes through the same guard could still pass. 23 new tests send up
@@ -354,7 +385,8 @@ answered held it until the test runner's 180-second hook timeout ended the
 file's table setup. The runner ends a hook from outside it, so the setup never
 saw an error to record, and every test in the file came out as a plain skip
 rather than as no answer. A hung request in that table setup now fails with a
-timeout, which the setup records as no answer for the run. The SDK retries it
+timeout, which the setup records like any other failed observation while
+provisioning (see grading criteria version 2 below). The SDK retries it
 twice, so a hung call gives up after about 90 seconds, inside the hook's 180.
 The long waits in the suite are loops of short status checks, and the slowest
 single answer found in the committed results, a CreateTable, took just over 11
@@ -364,6 +396,103 @@ The job that publishes the board now runs the tooling tests on the regenerated
 table, summary and badges before it commits them. Until now a scoring change
 that broke the board was published first and only failed CI on the commit that
 had already reached main.
+
+A test that got no answer now counts as a fail on an emulator, under grading
+criteria version 2. It counts against divergence, coverage, correctness and each
+region's rate as a wrong answer does, where until now one such test left the
+whole run without a letter or figures. Leaving it out of the totals let a target
+buy a better letter by not answering, and counting it against coverage alone
+priced it as a skip. As a fail, not answering can never score better than
+answering wrongly. A run that got no answer to any of its tests is still not
+scored. On an emulator, a failed observation while provisioning one test file's
+tables no longer leaves the whole run unscored when other files provisioned: the
+tests in that file count as no-answers, so as fails, and get the one re-run like
+any other. A run where provisioning never succeeded is still not scored. Real
+DynamoDB keeps the earlier rule, so a test it gives no answer to counts neither
+for nor against it, and a provisioning failure in any file still leaves its run
+unscored. The vector index waiters still record no answer when an index is not
+ready at their time limit, and on an emulator that is now a fail.
+
+On an emulator, a test that never starts because a `beforeAll` above it failed
+or ran out of time now counts as a test that got no answer, so as a fail, and
+gets the re-run. Vitest reports such a test as skipped, so it used to count
+only against coverage, as if the target had declined the feature. This covers
+setup in the test file itself or in a describe block, such as a vector index
+waiter that gives up before the tests it serves, and the shared table
+provisioning, where a failure that is a real answer from the target now counts
+the same way. The reason is `setup-failed`, which pages show as "setup before
+the test that failed or ran out of time"; a failed observation during
+provisioning keeps the reason it was classified with. Against real DynamoDB
+such a test is still a skip. Runs already stored keep their results: their
+files record these tests as plain skips, with nothing on the test to mark
+them, so they stay skips until the target is measured again.
+
+A test still running when Vitest's own time limit runs out now counts as no
+answer, with the reason `test-timeout` ("a test that ran out of time"), on an
+emulator and against real DynamoDB alike. It used to count as a wrong answer.
+Against real DynamoDB one now leaves the run without figures, as any test it
+gives no answer to does. Inside a test, a request the target never answers
+still ends this way: the test's 30-second limit runs out no later than the
+request's own 30-second timeout.
+
+Every stored run is regraded under version 2. DynamoDB Local, Alternator and
+Phoenix-Adapters, which were not scored, now read D, F and F. The Fail column in
+the results table includes the tests that got no answer and says how many in
+brackets, such as DynamoDB Local's "581 (3 no answer)", so a row's fails divided
+by the suite size still give its divergence. The target and run pages list those
+tests apart from the wrong answers, with a line saying how the two make up the
+fails. The first movement of each target across the change reads "method
+changed", because runs measured before it had neither the re-run nor the probe
+changes below.
+
+Each emulator job now re-runs the tests that got no answer, once, straight after
+the main run. Only those tests run, in batches, and the answers go back into the
+run's results. An answer replaces the first result. A test that gets no answer
+again stays a fail, and its page gives the second reason with "no answer on both
+attempts" beside it. Each batch is cut so that its own time limit stays below
+the 20-minute ceiling, since a batch stopped at the ceiling would keep every
+test in it on its first result, the ones that answered included. A batch starts
+while the step's budget has room to list it and re-run one test, and its run is
+limited to what the budget has left if that is less than its own limit. A batch
+that fails, or that the budget stops, and any batch that never starts, keeps its
+tests on their first result, and the log says so. A group of tests that must run
+in order and is too long for a batch of its own is not re-run.
+`scripts/rerun-unanswered.mjs` refuses a flag with no value, an unknown flag,
+and a budget that isn't a positive number, whether from `--budget-ms` or
+`CONFORMANCE_RERUN_BUDGET_MS`. A budget that wasn't a number used to mean no
+batch was ever stopped for time.
+
+On an emulator, a capability probe that gets a server fault (a 5xx other than
+501, or a response the SDK can't parse) on two attempts, a second apart, now
+reads as "not implemented". The pause means a fault the target recovers from
+straight away is not read as a decline. A target that crashes on a feature it
+hasn't built has that feature skipped and counted against coverage, rather than
+a fail for every test in it. A throttle or a timeout at a probe is not a
+decline, and probes on real DynamoDB are unchanged. The target and run pages
+show how many tests were skipped this way beside coverage, as "skipped because
+the target crashed on its probe". TransactGetItems and the multi-attribute index
+key error messages now probe before their tests, as the other files do. The
+transaction probes send one well-formed request against a table that does not
+exist: a Get for TransactGetItems and a ConditionCheck for TransactWriteItems.
+They used to send an empty TransactItems, which is malformed input, so an
+emulator that implements transactions but crashed on the empty list had its
+transaction tests skipped as not implemented. Those tests now run and are
+scored. Phoenix-Adapters' stored run was measured before this change, so all 603
+of its tests that got no answer count as fails until it is next measured.
+
+The data endpoints go to schema 5 for this change, as the note at the top of
+this section explains. `failed` is still wrong answers and `indeterminate` the
+tests that got no answer. `correctness` and each region's `rate` are published
+again for graded rows, a test with no answer counting as a fail. `metrics.grade`
+gains `unanswered`, the rule with its formulas, and `versionEffective`, the date
+version 2 took effect, and `movement.methodChange` marks the first movement
+across that date. Each row's counts gain `skippedOnFault`, described in the
+`counts` block of `/data/index.json`, and each target on the latest endpoint
+gains `unanswered`, the tests that got no answer one by one, with each one's
+file, operation and reason and whether it got no answer on both attempts, as its
+page lists them. The `?` mark on an operation or feature is now kept for a run
+that got no answer at all. One where none of the tests got an answer, in a run
+answered elsewhere, reads ✗ "no answer" and counts as all wrong.
 
 ## 2026-11-22 (3.11.0)
 

@@ -3,56 +3,43 @@ import assert from "node:assert/strict";
 
 import { SCENARIOS } from "../fixtures/not-scored-models.mjs";
 import { findingsOf, unansweredOf } from "./findings.mjs";
-import { notScoredScope, notScoredShort, notScoredStatement, reasonCounts, reasonWords, unansweredByArea } from "./unanswered.mjs";
+import { failCountLine, notScoredKind, notScoredScope, notScoredShort, notScoredStatement, reasonWords, unansweredByArea } from "./unanswered.mjs";
+import { axesOf } from "./scoring.mjs";
 
-// A row shaped like a board row: counts and the two withheld figures.
-const row = (passed, failed, skipped, indeterminate) => ({
-  passed,
-  failed,
-  skipped,
-  indeterminate,
-  count: passed + failed + skipped + indeterminate,
-  divergenceValue: indeterminate > 0 ? null : 1,
-  coverageValue: indeterminate > 0 ? null : 50,
-});
-const records = (byReason) => Object.entries(byReason).flatMap(([reason, n]) => Array.from({ length: n }, () => ({ reason })));
+// A row shaped like a board row: its counts and the figures axesOf gives them.
+const row = (passed, failed, skipped, indeterminate) => {
+  const counts = { passed, failed, skipped, indeterminate, count: passed + failed + skipped + indeterminate };
+  const { divergence, coverage } = axesOf(counts);
+  return { ...counts, divergenceValue: divergence, coverageValue: coverage };
+};
 
-test("a test-level statement says how many tests got no answer, why, and what the rest did", () => {
+// A test that got no answer counts as a fail, so a row with some is scored and
+// makes no not-scored statement: it says how its fails divide instead.
+test("a row with some tests unanswered is scored, and says how its fails divide", () => {
   const r = row(437, 710, 121, 410);
-  const s = notScoredStatement(r, { records: records({ transport: 401, "table-active-timeout": 9 }) });
-  assert.equal(
-    s.text,
-    "Not scored: 410 of 1,678 tests got no answer (401 a transport failure or 5xx, 9 a table that never became active), so the suite gives no letter or figures for this run. 437 passed, 710 failed, 121 not attempted.",
-  );
-  assert.match(s.html, /^<span aria-hidden="true">Not scored: <\/span>410 of 1,678 <a href="\/methodology#when-a-test-gets-no-answer"[^>]*>tests got no answer<\/a> \(/);
-  assert.doesNotMatch(s.text, /(^|\s)-(\s|$)/, "no dash stands in for a figure");
+  assert.equal(notScoredKind(r), null);
+  assert.equal(notScoredStatement(r), null);
+  assert.equal(notScoredShort(r), null);
+  assert.equal(notScoredScope({ ...r, display: "X" }), null);
+  assert.equal(failCountLine(r), "1,120 fails in all: 710 wrong answers and 410 that got no answer.");
+  assert.equal(failCountLine(row(1500, 0, 119, 1)), "1 fail in all: 0 wrong answers and 1 that got no answer.");
+  assert.equal(failCountLine(row(1500, 1, 119, 1)), "2 fails in all: 1 wrong answer and 1 that got no answer.");
+  // Nothing to divide on a row with no unanswered test, or one not scored.
+  assert.equal(failCountLine(row(90, 10, 0, 0)), null);
+  assert.equal(failCountLine(row(0, 0, 0, 9)), null);
 });
 
-test("one unanswered test reads in the singular where it counts, and keeps the suite's total", () => {
-  const r = row(1500, 300, 119, 1);
-  const s = notScoredStatement(r, { records: records({ transport: 1 }) });
-  assert.match(s.text, /^Not scored: 1 of 1,920 tests got no answer \(1 a transport failure or 5xx\), so/);
-  assert.equal(notScoredShort(r).text, "1 of 1,920 tests got no answer");
-  const one = { ...row(0, 0, 0, 1), passed: 0 };
+test("one unanswered test of one is the whole run, and a row implementing none says so", () => {
+  const one = row(0, 0, 0, 1);
   assert.equal(notScoredStatement(one).text, "Not scored: the run got no answer, so the suite gives no letter or figures for it.", "one test of one is the whole run");
   const lone = { passed: 0, failed: 0, skipped: 1, indeterminate: 0, count: 1, divergenceValue: null, coverageValue: 0 };
   assert.equal(notScoredStatement(lone).text, "Not scored: it implements none of the suite's 1 test.");
-});
-
-test("the reasons are stated only when the records account for every unanswered test", () => {
-  const r = row(10, 0, 0, 3);
-  assert.equal(reasonCounts(r, records({ transport: 2 })), null, "two records for three tests says nothing about the third");
-  assert.doesNotMatch(notScoredStatement(r, { records: records({ transport: 2 }) }).text, /\(/);
-  assert.doesNotMatch(notScoredStatement(r, { records: null }).text, /\(/);
-  assert.deepEqual(reasonCounts(r, records({ transport: 2, "import-timeout": 1 })).map((x) => [x.reason, x.count]), [["transport", 2], ["import-timeout", 1]]);
 });
 
 test("a reason with no words is named neutrally, never printed as its code", () => {
   assert.equal(reasonWords("http-5xx"), "another reason");
   assert.equal(reasonWords(null), "another reason");
   assert.equal(reasonWords("throttle-exhausted"), "throttling that outlasted the retries");
-  const s = notScoredStatement(row(10, 0, 0, 3), { records: records({ transport: 1, "http-5xx": 1, "disk-on-fire": 1 }) });
-  assert.match(s.text, /\(2 another reason, 1 a transport failure or 5xx\)/, "two unworded codes are one reason to a reader");
 });
 
 test("a row that implements none of the suite says so, in place of its dashes", () => {
@@ -64,11 +51,7 @@ test("a row that implements none of the suite says so, in place of its dashes", 
   assert.equal(notScoredScope(none), "Zed implements none of the suite's 1,678 tests.");
 });
 
-test("a not-scored row's scope note counts what it answered, not a score", () => {
-  const r = { ...row(437, 710, 121, 410), display: "Phoenix-Adapters", unsupported: 121 };
-  assert.equal(notScoredScope(r), "Phoenix-Adapters answered 1,147 of 1,678 tests; 121 cover operations it does not support; 410 got no answer.");
-  const one = { ...row(10, 0, 1, 1), display: "One", unsupported: 1 };
-  assert.equal(notScoredScope(one), "One answered 10 of 12 tests; 1 covers an operation it does not support; 1 got no answer.");
+test("a not-scored row's scope note says why it has no score", () => {
   const run = { display: "Run", passed: 0, failed: 0, skipped: 0, indeterminate: 9, count: 9, divergenceValue: null, coverageValue: null };
   assert.equal(notScoredScope(run), "Run's run got no answer, so none of its tests counted.");
   assert.doesNotMatch(notScoredScope(run), /\d/, "a run that got no answer has no figures to give");
@@ -91,19 +74,21 @@ test("a scored row has no statement", () => {
 // From the pipeline: the tests that got no answer are listed with their
 // reasons, apart from the findings, and the two lists never share a test. The
 // findings were read from the raw status, which an unanswered test also
-// records as "failed", so a not-scored page listed every one of them as a
-// divergence.
+// records as "failed", so a page once listed every one of them as a
+// divergence. The line above the lists counts what they hold, and the two add
+// up to the fails the row's divergence counts.
 for (const s of SCENARIOS) {
-  test(`unanswered tests are listed apart from the findings, each with its reason (${s.name})`, () => {
+  test(`unanswered tests are listed apart from the findings, and the two add up to the row's fails (${s.name})`, () => {
     const { model } = s.build();
     let checked = 0;
     for (const slug of s.notScored) {
       const pt = model.perTarget[slug];
+      assert.equal(pt.runUnanswered, true, `${slug}: not scored at run level`);
+      assert.deepEqual(pt.unanswered, [], `${slug}: a run with no answer lists no test, having no marker on any`);
+    }
+    for (const slug of s.unanswered) {
+      const pt = model.perTarget[slug];
       const current = pt.current;
-      if (pt.runUnanswered) {
-        assert.deepEqual(pt.unanswered, [], `${slug}: a run with no answer lists no test, having no marker on any`);
-        continue;
-      }
       checked++;
       assert.equal(pt.unanswered.length, current.indeterminate, `${slug}: one record per unanswered test`);
       for (const u of pt.unanswered) assert.ok(u.reason, `${slug}: ${u.fullName} carries a reason`);
@@ -112,16 +97,14 @@ for (const s of SCENARIOS) {
       const failed = pt.breakdown.reduce((n, a) => n + a.failed, 0);
       assert.equal(pt.findings.length, failed, `${slug}: the findings are the failures and nothing else`);
       assert.equal(unansweredByArea(pt.unanswered).reduce((n, a) => n + a.tests.length, 0), pt.unanswered.length);
-      const said = notScoredStatement(current, { records: pt.unanswered }).text;
-      // The sentence counts what the lists under it hold: its failures are the
-      // findings, from the same results file, whatever another region said.
-      assert.equal(current.failed, pt.findings.length, `${slug}: the row's failed count is its findings`);
-      assert.ok(said.includes(`, ${current.failed.toLocaleString("en-GB")} failed,`), `${slug}: "${said}"`);
-      for (const { reason, count } of reasonCounts(current, pt.unanswered)) {
-        assert.ok(said.includes(`${count} ${reasonWords(reason)}`), `${slug}: "${said}" names ${count} ${reason}`);
-      }
+      // The row is scored, and its divergence counts both lists.
+      assert.equal(notScoredStatement(current), null, `${slug}: no not-scored statement`);
+      assert.equal(current.failed, pt.findings.length, `${slug}: the row's wrong answers are its findings`);
+      assert.ok(Math.abs(current.divergenceValue - ((pt.findings.length + pt.unanswered.length) / current.count) * 100) < 1e-9, `${slug}: divergence counts both lists`);
+      const all = (pt.findings.length + pt.unanswered.length).toLocaleString("en-GB");
+      assert.ok(failCountLine(current).startsWith(`${all} fail`), `${slug}: "${failCountLine(current)}"`);
     }
-    if (s.notScored.length && !/run level/.test(s.name)) assert.ok(checked > 0, `${s.name}: ${checked} rows checked`);
+    if (s.unanswered.length) assert.ok(checked > 0, `${s.name}: ${checked} rows checked`);
   });
 }
 
@@ -142,4 +125,29 @@ test("findingsOf and unansweredOf split a results file by verdict, not by status
   assert.deepEqual(findingsOf(raw).map((f) => f.fullName), ["fails"]);
   const u = unansweredOf(raw);
   assert.deepEqual(u.map((f) => [f.fullName, f.reason]), [["no answer", "transport"]]);
+});
+
+test("a test that got no answer on its re-run too says so, and one that never was re-run does not", () => {
+  const ar = (title, meta) => ({ title, fullName: title, status: "failed", failureMessages: [], meta });
+  const raw = {
+    testResults: [
+      {
+        name: "/ci/tests/tier1/putItem/basic.test.ts",
+        assertionResults: [
+          ar("twice", { indeterminate: { reason: "throttle-exhausted", at: "test" }, rerun: { firstReason: "transport" } }),
+          ar("once", { indeterminate: { reason: "transport", at: "test" } }),
+        ],
+      },
+    ],
+  };
+  const u = unansweredOf(raw);
+  assert.deepEqual(u.map((f) => [f.fullName, f.reason, f.noAnswerTwice]), [
+    ["twice", "throttle-exhausted", true],
+    ["once", "transport", undefined],
+  ]);
+  const listed = unansweredByArea(u)[0].tests;
+  assert.deepEqual(listed.map((t) => [t.fullName, t.reasonWords, t.attemptWords]), [
+    ["twice", "throttling that outlasted the retries", "no answer on both attempts"],
+    ["once", "a transport failure or 5xx", null],
+  ]);
 });

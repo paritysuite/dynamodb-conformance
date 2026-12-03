@@ -30,10 +30,11 @@ const sortedKeys = (obj) => Object.keys(obj).sort();
 // A scenario's model is built when a test first reads it, so one that cannot
 // be built fails that test by name rather than the whole file on import.
 const MODELS = [
-  { name: "committed", model, notScored: [], observed: null },
+  { name: "committed", model, notScored: [], unanswered: [], observed: null },
   ...SCENARIOS.map((s) => ({
     name: s.name,
     notScored: s.notScored,
+    unanswered: s.unanswered,
     mixed: s.mixed,
     get model() {
       return s.build().model;
@@ -75,15 +76,23 @@ test("markMixed leaves every tier mixed whatever the run held, and the row a ski
   }
 });
 
-test("each not-scored scenario really leaves its targets not scored", () => {
+test("each scenario leaves its targets graded with unanswered tests, or not scored at run level", () => {
   for (const entry of MODELS.slice(1)) {
-    const { name, model: m, notScored, mixed } = entry;
-    assert.ok(notScored.length > 0, `${name}: names a target it leaves not scored`);
+    const { name, model: m, notScored, unanswered, mixed } = entry;
+    assert.ok(notScored.length + unanswered.length > 0, `${name}: names a target it edits`);
     const latest = buildLatest(m, site);
     for (const slug of notScored) {
       const t = latest.targets.find((x) => x.slug === slug);
       assert.ok(t, `${name}: no row for ${slug}`);
       assert.equal(t.grade.qualifier, "not scored", `${name}: ${slug}`);
+      assert.equal(t.counts.indeterminate, t.counts.total, `${name}: ${slug} got no answer at all`);
+    }
+    for (const slug of unanswered) {
+      const t = latest.targets.find((x) => x.slug === slug);
+      assert.ok(t, `${name}: no row for ${slug}`);
+      // A test that got no answer counts as a fail, so the row is graded.
+      assert.notEqual(t.grade.letter, null, `${name}: ${slug} carries a letter`);
+      assert.ok(t.counts.indeterminate > 0 && t.counts.indeterminate < t.counts.total, `${name}: ${slug} holds unanswered tests`);
       // The mixed run really is mixed: every tier holds indeterminates beside
       // passes and fails, and skips stay somewhere on the row.
       if (!mixed) continue;
@@ -242,9 +251,12 @@ test("index documents the tier and capability vocabularies and the endpoints", (
 // 3 is the tier conversion plus the `total` -> `correctness` rename. Both
 // change what a field means rather than adding one, so a consumer pinned to 2
 // has to be told rather than left to read an inverted figure. 4 adds the
-// letter grade and its criteria, additively.
-test("schema version 4 reflects the grade addition", () => {
-  assert.equal(DATA_SCHEMA_VERSION, 4);
+// letter grade and its criteria, additively. 5 is grading criteria version
+// 2, which changes what divergence, coverage, `implemented`, correctness and
+// a region's `rate` mean on an emulator row by counting a test that got no
+// answer as a fail.
+test("schema version 5 reflects the change of meaning under grading criteria version 2", () => {
+  assert.equal(DATA_SCHEMA_VERSION, 5);
 });
 
 // The grade travels with the two values it reads, and the criteria travel in
@@ -262,7 +274,16 @@ for (const entry of MODELS) {
     const latest = buildLatest(m, site);
     const criteria = latest.metrics.grade;
     assert.ok(criteria.bands.length > 0);
-    assert.equal(criteria.gradingVersion, 1);
+    assert.equal(criteria.gradingVersion, 2);
+    // The figures, rederived from the published counts under the published
+    // rule for a test that got no answer, before the letter is read from them.
+    assert.equal(criteria.unanswered.rule, "fail");
+    const figuresFrom = (c) => {
+      if (c.total === 0 || c.indeterminate === c.total) return { d: null, c: null };
+      const wrong = c.failed + c.indeterminate;
+      const implemented = c.passed + wrong;
+      return { d: implemented === 0 ? null : (wrong / c.total) * 100, c: (implemented / c.total) * 100 };
+    };
     const ORDER = ["A+", "A", "B", "C", "D", "F"];
     const regrade = (d, c) => {
       if (d == null || c == null) return { letter: null, capAt: null };
@@ -294,7 +315,11 @@ for (const entry of MODELS) {
           "the baseline's figures still publish - they are what every other row is read against");
         continue;
       }
-      const expected = regrade(t.divergence.value, t.coverage.value);
+      const derived = figuresFrom(t.counts);
+      const close = (a, b) => (a == null || b == null ? a === b : Math.abs(a - b) < 1e-9);
+      assert.ok(close(derived.d, t.divergence.value), `${t.slug}: divergence ${t.divergence.value} from counts ${derived.d}`);
+      assert.ok(close(derived.c, t.coverage.value), `${t.slug}: coverage ${t.coverage.value} from counts ${derived.c}`);
+      const expected = regrade(derived.d, derived.c);
       assert.equal(
         t.grade.letter,
         expected.letter,
@@ -325,13 +350,17 @@ for (const entry of MODELS) {
       }
       for (const a of t.areas) {
         assert.ok(a.divergence && a.coverage, `area ${a.key} carries both figures`);
-        if (a.total && a.passed + a.failed + a.skipped < a.total) {
-          // The rest are indeterminate, so the area is not scored either.
-          assert.equal(a.divergence.value, null, `area ${a.key} holds an indeterminate, so has no divergence`);
-          assert.equal(a.coverage.value, null, `area ${a.key} holds an indeterminate, so has no coverage`);
-        } else if (a.total && a.passed + a.failed > 0) {
-          assert.ok(Math.abs(a.divergence.value - (a.failed / a.total) * 100) < 0.001);
-          assert.ok(Math.abs(a.coverage.value - ((a.passed + a.failed) / a.total) * 100) < 0.001);
+        const runLevel = t.counts.total === 0 || t.counts.indeterminate === t.counts.total;
+        const wrong = a.failed + a.indeterminate;
+        if (runLevel) {
+          // A run that got no answer has no area figures.
+          assert.equal(a.divergence.value, null, `area ${a.key} in a run with no answer has no divergence`);
+          assert.equal(a.coverage.value, null, `area ${a.key} in a run with no answer has no coverage`);
+        } else if (a.total && a.passed + wrong > 0) {
+          // An unanswered test counts as a fail, so an area of nothing but
+          // unanswered tests reads as all wrong.
+          assert.ok(Math.abs(a.divergence.value - (wrong / a.total) * 100) < 0.001, `area ${a.key} divergence`);
+          assert.ok(Math.abs(a.coverage.value - ((a.passed + wrong) / a.total) * 100) < 0.001, `area ${a.key} coverage`);
         } else {
           assert.equal(a.divergence.value, null, `area ${a.key} implements nothing, so has no divergence`);
         }
@@ -618,7 +647,10 @@ for (const entry of MODELS) {
     for (const [where, t] of rows) {
       assert.equal(typeof t.counts.indeterminate, "number", `${where} ${t.slug}: counts carry indeterminate`);
       assert.equal(sums(t.counts), t.counts.total, `${where} ${t.slug}: counts sum to the total`);
-      assert.equal(t.counts.implemented, t.counts.passed + t.counts.failed, `${where} ${t.slug}: implemented`);
+      const runLevel = t.counts.total === 0 || t.counts.indeterminate === t.counts.total;
+      // An unanswered test counts as implemented, except in a run that answered nothing.
+      const implemented = t.counts.passed + t.counts.failed + (runLevel ? 0 : t.counts.indeterminate);
+      if (!t.baseline) assert.equal(t.counts.implemented, implemented, `${where} ${t.slug}: implemented`);
       for (const [key, tier] of Object.entries(t.tiers)) {
         if (!tier) continue;
         tiers++;
@@ -629,23 +661,30 @@ for (const entry of MODELS) {
     assert.ok(rows.length > 0 && tiers > 0, `${rows.length} rows and ${tiers} tiers were checked`);
   });
 
-  // Correctness is withheld beside "not scored", as the two figures are. A
-  // tier holding an unanswered test publishes none either; a scored row and an
-  // answered tier keep theirs.
-  test(`a not-scored row publishes no correctness figure (${name})`, () => {
+  // Correctness is withheld beside "not scored", as the two figures are. A row
+  // or tier with unanswered tests in a graded run keeps it, those tests counted
+  // as fails: passed / (passed + failed + indeterminate).
+  test(`correctness counts an unanswered test as a fail, and only a run with no answer withholds it (${name})`, () => {
     const { model: m } = entry;
     const rows = [...buildLatest(m, site).targets, ...buildRuns(m, site).runs.flatMap((r) => r.targets)];
+    const rateFrom = (c) => (c.passed + c.failed + c.indeterminate === 0 ? null : (c.passed / (c.passed + c.failed + c.indeterminate)) * 100);
+    let withUnanswered = 0;
     for (const t of rows) {
       if (t.baseline) continue;
       if (t.grade.qualifier === "not scored") {
         assert.deepEqual(t.correctness, { pct: "-", value: null }, `${t.slug}: no correctness beside "not scored"`);
-      } else if (t.counts.implemented > 0) {
-        assert.equal(typeof t.correctness.value, "number", `${t.slug}: a scored row keeps its correctness`);
+        continue;
+      }
+      if (t.counts.implemented > 0) {
+        assert.ok(Math.abs(t.correctness.value - rateFrom(t.counts)) < 1e-9, `${t.slug}: correctness ${t.correctness.value}`);
       }
       for (const [key, tier] of Object.entries(t.tiers)) {
-        if (tier?.indeterminate > 0) assert.deepEqual(tier.correctness, { pct: "-", value: null }, `${t.slug} ${key}`);
+        if (!(tier?.indeterminate > 0)) continue;
+        withUnanswered++;
+        assert.ok(Math.abs(tier.correctness.value - rateFrom(tier)) < 1e-9, `${t.slug} ${key}: correctness ${tier.correctness.value}`);
       }
     }
+    if (entry.unanswered.length) assert.ok(withUnanswered > 0, `${name}: ${withUnanswered} tiers with unanswered tests checked`);
     for (const slug of entry.notScored) {
       const t = buildLatest(m, site).targets.find((x) => x.slug === slug);
       assert.deepEqual(t.correctness, { pct: "-", value: null }, `${name}: ${slug}`);
@@ -699,9 +738,9 @@ for (const entry of MODELS) {
     if (/run level/.test(name)) assert.equal(runLevel, entry.notScored.length, `${name}: every refused row was checked`);
   });
 
-  // A region's `rate` is the suite's pass rate there, and a region holding a
-  // test that got no answer has no figure, so it publishes no rate either.
-  test(`no region with an unanswered test publishes a rate (${name})`, () => {
+  // A region's `rate` is the suite's rate there, an unanswered test counting as
+  // a fail. Only a region that answered nothing publishes none.
+  test(`a region's rate counts an unanswered test as a fail, and only a region with no answer has none (${name})`, () => {
     const { model: m } = entry;
     let regions = 0;
     let unanswered = 0;
@@ -709,13 +748,19 @@ for (const entry of MODELS) {
       for (const r of t.regions) {
         regions++;
         if (!(r.indeterminate > 0)) continue;
+        if (r.indeterminate === r.total) {
+          assert.equal(r.rate, null, `${t.slug} ${r.region}: rate in a region with no answer`);
+          assert.equal(r.divergence.value, null, `${t.slug} ${r.region}: divergence`);
+          continue;
+        }
         unanswered++;
-        assert.equal(r.rate, null, `${t.slug} ${r.region}: rate beside ${r.indeterminate} unanswered`);
-        assert.equal(r.divergence.value, null, `${t.slug} ${r.region}: divergence`);
+        const want = Number(((r.passed / (r.passed + r.failed + r.indeterminate)) * 100).toFixed(1));
+        assert.equal(r.rate, want, `${t.slug} ${r.region}: rate beside ${r.indeterminate} unanswered`);
+        assert.ok(Math.abs(r.divergence.value - ((r.failed + r.indeterminate) / r.total) * 100) < 1e-9, `${t.slug} ${r.region}: divergence`);
       }
     }
     assert.ok(regions > 0, `${regions} regions were checked`);
-    if (entry.notScored.length) assert.ok(unanswered > 0, `${name}: ${unanswered} regions hold an unanswered test`);
+    if (entry.unanswered.length) assert.ok(unanswered > 0, `${name}: ${unanswered} regions hold an unanswered test`);
   });
 
   // An area or capability where nothing was observed, no test passing or
@@ -746,10 +791,15 @@ for (const entry of MODELS) {
     // At test level the whole-area scenario is the only route to the state,
     // so it is checked on the area itself, not only somewhere on the board.
     if (entry.wholeArea) {
-      const t = buildLatest(m, site).targets.find((x) => x.slug === entry.notScored[0]);
+      const t = buildLatest(m, site).targets.find((x) => x.slug === entry.unanswered[0]);
       const whole = t.areas.filter((a) => a.indeterminate > 0 && a.indeterminate === a.total);
       assert.ok(whole.length > 0, `${t.slug}: an area whose every test got no answer`);
-      for (const a of whole) assert.equal(a.state, "unanswered", `${t.slug} ${a.key}`);
+      for (const a of whole) {
+        assert.equal(a.state, "unanswered", `${t.slug} ${a.key}`);
+        // Counted against the target: all wrong, not unscored.
+        assert.equal(a.divergence.value, 100, `${t.slug} ${a.key}: divergence`);
+        assert.equal(a.coverage.value, 100, `${t.slug} ${a.key}: coverage`);
+      }
       assert.ok(t.areas.some((a) => a.passed + a.failed > 0), `${t.slug}: the rest of the run was answered`);
     }
   });
@@ -770,7 +820,7 @@ test("a run that recorded no test reads as a run that got no answer", () => {
     const label = sidecar ? "with a sidecar" : "without one";
     const pt = m.perTarget.dynalite;
     const row = buildLatest(m, site).targets.find((t) => t.slug === "dynalite");
-    assert.deepEqual(row.counts, { passed: 0, failed: 0, skipped: 0, indeterminate: 0, implemented: 0, total: 0 }, label);
+    assert.deepEqual(row.counts, { passed: 0, failed: 0, skipped: 0, indeterminate: 0, skippedOnFault: 0, implemented: 0, total: 0 }, label);
     assert.equal(row.grade.qualifier, "not scored", label);
     assert.deepEqual(row.correctness, { pct: "-", value: null }, label);
     assert.equal(pt.runUnanswered, true, label);
@@ -788,4 +838,65 @@ test("a run that recorded no test reads as a run that got no answer", () => {
     const entry = renderFeatureSummary(pt, "core") + renderFeatureSummary(pt, "wider");
     assert.doesNotMatch(card + entry, /not supported|supported|not tested/, label);
   }
+});
+
+// The latest endpoint lists the tests that got no answer one by one, from the
+// records the target page lists, so the two cannot disagree. A scored row
+// lists as many as it counts; a run that got no answer at all lists none.
+test("the latest endpoint lists each target's tests that got no answer, as its page does", async () => {
+  const { unansweredRecords } = await import("./unanswered.mjs");
+  let listed = 0;
+  for (const entry of MODELS) {
+    const m = entry.model;
+    for (const t of buildLatest(m, site).targets) {
+      assert.ok(Array.isArray(t.unanswered), `${entry.name} ${t.slug}: a list on every row`);
+      assert.deepEqual(t.unanswered, unansweredRecords(m.perTarget[t.slug]?.unanswered), `${entry.name} ${t.slug}: the page's records`);
+      if (t.baseline) continue;
+      if (t.grade.letter != null) assert.equal(t.unanswered.length, t.counts.indeterminate, `${entry.name} ${t.slug}: one record per unanswered test`);
+      else if (t.counts.indeterminate === t.counts.total) assert.deepEqual(t.unanswered, [], `${entry.name} ${t.slug}: a run with no answer at all lists none`);
+      for (const u of t.unanswered) {
+        listed++;
+        assert.deepEqual(sortedKeys(u), ["area", "file", "line", "noAnswerTwice", "reason", "reasonWords", "test", "tier"]);
+        assert.ok(t.areas.some((a) => a.key === u.area), `${t.slug}: ${u.area} is one of its areas`);
+        assert.equal(typeof u.reasonWords, "string");
+      }
+    }
+    if (entry.unanswered.length) assert.ok(listed > 0, `${entry.name}: ${listed} tests listed`);
+  }
+  assert.match(buildIndex(model, site).unanswered.description, /counts\.indeterminate/);
+});
+
+// A test file whose tables failed to provision, in a run that provisioned
+// elsewhere: its tests are reported skipped with the no-answer marker and no
+// failure message. Each is listed with its reason and no line, and is neither
+// a skip nor a finding.
+test("tests whose file failed to provision are listed with their reason and no line", () => {
+  let file = null;
+  let stamped = 0;
+  const m = pipelineModel((ts) => {
+    const t = ts.find((x) => !x.slug.startsWith("dynamodb") && x.raw.testResults.some((tr) => /\/tier1\//.test(tr.name)));
+    const tr = t.raw.testResults.find((x) => /\/tier1\//.test(x.name) && (x.assertionResults ?? []).filter((a) => a.status === "passed").length >= 2);
+    file = { slug: t.slug, name: tr.name };
+    for (const ar of tr.assertionResults) {
+      if (ar.status !== "passed") continue;
+      ar.status = "skipped";
+      ar.failureMessages = [];
+      ar.meta = { ...(ar.meta ?? {}), indeterminate: { reason: "transport", at: "test" } };
+      stamped++;
+    }
+  }).model;
+  const t = buildLatest(m, site).targets.find((x) => x.slug === file.slug);
+  assert.ok(stamped >= 2, `${stamped} tests stamped`);
+  assert.notEqual(t.grade.letter, null, "the run is still scored");
+  assert.equal(t.counts.indeterminate, stamped);
+  assert.equal(t.unanswered.length, stamped);
+  for (const u of t.unanswered) {
+    assert.ok(file.name.endsWith(u.file), u.file);
+    assert.equal(u.line, null);
+    assert.equal(u.reason, "transport");
+    assert.equal(u.reasonWords, "a transport failure or 5xx");
+    assert.equal(u.noAnswerTwice, false);
+  }
+  const findings = m.perTarget[file.slug].findings.filter((f) => file.name.endsWith(f.file));
+  assert.ok(!findings.some((f) => t.unanswered.some((u) => u.test === f.fullName)), "none is also a finding");
 });

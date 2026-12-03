@@ -14,6 +14,8 @@ export const REASON_WORDS = Object.freeze({
   'import-timeout': 'an import that never finished',
   'throttle-exhausted': 'throttling that outlasted the retries',
   transport: 'a transport failure or 5xx',
+  'test-timeout': 'a test that ran out of time',
+  'setup-failed': 'setup before the test that failed or ran out of time',
 })
 
 // A reason with no words, or none recorded, is named neutrally rather than

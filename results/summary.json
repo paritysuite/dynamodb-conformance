@@ -245,11 +245,11 @@
     "alternator": {
       "headline": {
         "region": "af-south-1",
-        "rate": 52.1
+        "rate": 51.9
       },
       "regions": {
         "af-south-1": {
-          "rate": 52.1,
+          "rate": 51.9,
           "passed": 593,
           "failed": 545,
           "skipped": 766,
@@ -277,7 +277,7 @@
           }
         },
         "ap-east-1": {
-          "rate": 52.1,
+          "rate": 51.9,
           "passed": 593,
           "failed": 545,
           "skipped": 766,
@@ -305,7 +305,7 @@
           }
         },
         "ap-east-2": {
-          "rate": 52.1,
+          "rate": 51.9,
           "passed": 593,
           "failed": 545,
           "skipped": 766,
@@ -333,7 +333,7 @@
           }
         },
         "ap-northeast-1": {
-          "rate": 52.1,
+          "rate": 51.9,
           "passed": 593,
           "failed": 545,
           "skipped": 766,
@@ -361,7 +361,7 @@
           }
         },
         "ap-northeast-2": {
-          "rate": 52.1,
+          "rate": 51.9,
           "passed": 593,
           "failed": 545,
           "skipped": 766,
@@ -389,7 +389,7 @@
           }
         },
         "ap-northeast-3": {
-          "rate": 52.1,
+          "rate": 51.9,
           "passed": 593,
           "failed": 545,
           "skipped": 766,
@@ -417,7 +417,7 @@
           }
         },
         "ap-south-1": {
-          "rate": 52.1,
+          "rate": 51.9,
           "passed": 593,
           "failed": 545,
           "skipped": 766,
@@ -445,7 +445,7 @@
           }
         },
         "ap-south-2": {
-          "rate": 52.1,
+          "rate": 51.9,
           "passed": 593,
           "failed": 545,
           "skipped": 766,
@@ -473,7 +473,7 @@
           }
         },
         "ap-southeast-1": {
-          "rate": 52.1,
+          "rate": 51.9,
           "passed": 593,
           "failed": 545,
           "skipped": 766,
@@ -501,7 +501,7 @@
           }
         },
         "ap-southeast-2": {
-          "rate": 52.1,
+          "rate": 51.9,
           "passed": 593,
           "failed": 545,
           "skipped": 766,
@@ -529,7 +529,7 @@
           }
         },
         "ap-southeast-3": {
-          "rate": 52.1,
+          "rate": 51.9,
           "passed": 593,
           "failed": 545,
           "skipped": 766,
@@ -557,7 +557,7 @@
           }
         },
         "ap-southeast-4": {
-          "rate": 52.1,
+          "rate": 51.9,
           "passed": 593,
           "failed": 545,
           "skipped": 766,
@@ -585,7 +585,7 @@
           }
         },
         "ap-southeast-5": {
-          "rate": 52.1,
+          "rate": 51.9,
           "passed": 593,
           "failed": 545,
           "skipped": 766,
@@ -613,7 +613,7 @@
           }
         },
         "ap-southeast-6": {
-          "rate": 52.1,
+          "rate": 51.9,
           "passed": 593,
           "failed": 545,
           "skipped": 766,
@@ -641,7 +641,7 @@
           }
         },
         "ap-southeast-7": {
-          "rate": 52.1,
+          "rate": 51.9,
           "passed": 593,
           "failed": 545,
           "skipped": 766,
@@ -669,7 +669,7 @@
           }
         },
         "ca-central-1": {
-          "rate": 52.1,
+          "rate": 51.9,
           "passed": 593,
           "failed": 545,
           "skipped": 766,
@@ -697,7 +697,7 @@
           }
         },
         "ca-west-1": {
-          "rate": 52.1,
+          "rate": 51.9,
           "passed": 593,
           "failed": 545,
           "skipped": 766,
@@ -725,7 +725,7 @@
           }
         },
         "eu-central-1": {
-          "rate": 52.1,
+          "rate": 51.9,
           "passed": 593,
           "failed": 545,
           "skipped": 766,
@@ -753,7 +753,7 @@
           }
         },
         "eu-central-2": {
-          "rate": 52.1,
+          "rate": 51.9,
           "passed": 593,
           "failed": 545,
           "skipped": 766,
@@ -781,7 +781,7 @@
           }
         },
         "eu-north-1": {
-          "rate": 52.1,
+          "rate": 51.9,
           "passed": 593,
           "failed": 545,
           "skipped": 766,
@@ -809,7 +809,7 @@
           }
         },
         "eu-south-1": {
-          "rate": 52.1,
+          "rate": 51.9,
           "passed": 593,
           "failed": 545,
           "skipped": 766,
@@ -837,7 +837,7 @@
           }
         },
         "eu-south-2": {
-          "rate": 52.1,
+          "rate": 51.9,
           "passed": 593,
           "failed": 545,
           "skipped": 766,
@@ -865,7 +865,7 @@
           }
         },
         "eu-west-1": {
-          "rate": 52.1,
+          "rate": 51.9,
           "passed": 593,
           "failed": 545,
           "skipped": 766,
@@ -893,7 +893,7 @@
           }
         },
         "eu-west-2": {
-          "rate": 52.1,
+          "rate": 51.9,
           "passed": 593,
           "failed": 545,
           "skipped": 766,
@@ -921,7 +921,7 @@
           }
         },
         "eu-west-3": {
-          "rate": 52.1,
+          "rate": 51.9,
           "passed": 593,
           "failed": 545,
           "skipped": 766,
@@ -949,7 +949,7 @@
           }
         },
         "il-central-1": {
-          "rate": 52.1,
+          "rate": 51.9,
           "passed": 593,
           "failed": 545,
           "skipped": 766,
@@ -977,7 +977,7 @@
           }
         },
         "mx-central-1": {
-          "rate": 52.1,
+          "rate": 51.9,
           "passed": 593,
           "failed": 545,
           "skipped": 766,
@@ -1005,7 +1005,7 @@
           }
         },
         "sa-east-1": {
-          "rate": 52.1,
+          "rate": 51.9,
           "passed": 593,
           "failed": 545,
           "skipped": 766,
@@ -1033,7 +1033,7 @@
           }
         },
         "us-east-1": {
-          "rate": 52.1,
+          "rate": 51.9,
           "passed": 593,
           "failed": 545,
           "skipped": 766,
@@ -1061,7 +1061,7 @@
           }
         },
         "us-east-2": {
-          "rate": 52.1,
+          "rate": 51.9,
           "passed": 593,
           "failed": 545,
           "skipped": 766,
@@ -1089,7 +1089,7 @@
           }
         },
         "us-west-1": {
-          "rate": 52.1,
+          "rate": 51.9,
           "passed": 593,
           "failed": 545,
           "skipped": 766,
@@ -1117,7 +1117,7 @@
           }
         },
         "us-west-2": {
-          "rate": 52.1,
+          "rate": 51.9,
           "passed": 593,
           "failed": 545,
           "skipped": 766,
@@ -2963,11 +2963,11 @@
     "dynamodb-local": {
       "headline": {
         "region": "af-south-1",
-        "rate": 68.3
+        "rate": 68.2
       },
       "regions": {
         "af-south-1": {
-          "rate": 68.3,
+          "rate": 68.2,
           "passed": 1248,
           "failed": 578,
           "skipped": 79,
@@ -2995,7 +2995,7 @@
           }
         },
         "ap-east-1": {
-          "rate": 68.3,
+          "rate": 68.2,
           "passed": 1248,
           "failed": 578,
           "skipped": 79,
@@ -3023,7 +3023,7 @@
           }
         },
         "ap-east-2": {
-          "rate": 68.3,
+          "rate": 68.2,
           "passed": 1248,
           "failed": 578,
           "skipped": 79,
@@ -3051,7 +3051,7 @@
           }
         },
         "ap-northeast-1": {
-          "rate": 68.3,
+          "rate": 68.2,
           "passed": 1248,
           "failed": 578,
           "skipped": 79,
@@ -3079,7 +3079,7 @@
           }
         },
         "ap-northeast-2": {
-          "rate": 68.3,
+          "rate": 68.2,
           "passed": 1248,
           "failed": 578,
           "skipped": 79,
@@ -3107,7 +3107,7 @@
           }
         },
         "ap-northeast-3": {
-          "rate": 68.3,
+          "rate": 68.2,
           "passed": 1248,
           "failed": 578,
           "skipped": 79,
@@ -3135,7 +3135,7 @@
           }
         },
         "ap-south-1": {
-          "rate": 68.3,
+          "rate": 68.2,
           "passed": 1248,
           "failed": 578,
           "skipped": 79,
@@ -3163,7 +3163,7 @@
           }
         },
         "ap-south-2": {
-          "rate": 68.3,
+          "rate": 68.2,
           "passed": 1248,
           "failed": 578,
           "skipped": 79,
@@ -3191,7 +3191,7 @@
           }
         },
         "ap-southeast-1": {
-          "rate": 68.3,
+          "rate": 68.2,
           "passed": 1248,
           "failed": 578,
           "skipped": 79,
@@ -3219,7 +3219,7 @@
           }
         },
         "ap-southeast-2": {
-          "rate": 68.3,
+          "rate": 68.2,
           "passed": 1248,
           "failed": 578,
           "skipped": 79,
@@ -3247,7 +3247,7 @@
           }
         },
         "ap-southeast-3": {
-          "rate": 68.3,
+          "rate": 68.2,
           "passed": 1248,
           "failed": 578,
           "skipped": 79,
@@ -3275,7 +3275,7 @@
           }
         },
         "ap-southeast-4": {
-          "rate": 68.3,
+          "rate": 68.2,
           "passed": 1248,
           "failed": 578,
           "skipped": 79,
@@ -3303,7 +3303,7 @@
           }
         },
         "ap-southeast-5": {
-          "rate": 68.3,
+          "rate": 68.2,
           "passed": 1248,
           "failed": 578,
           "skipped": 79,
@@ -3331,7 +3331,7 @@
           }
         },
         "ap-southeast-6": {
-          "rate": 68.3,
+          "rate": 68.2,
           "passed": 1248,
           "failed": 578,
           "skipped": 79,
@@ -3359,7 +3359,7 @@
           }
         },
         "ap-southeast-7": {
-          "rate": 68.3,
+          "rate": 68.2,
           "passed": 1248,
           "failed": 578,
           "skipped": 79,
@@ -3387,7 +3387,7 @@
           }
         },
         "ca-central-1": {
-          "rate": 68.3,
+          "rate": 68.2,
           "passed": 1248,
           "failed": 578,
           "skipped": 79,
@@ -3415,7 +3415,7 @@
           }
         },
         "ca-west-1": {
-          "rate": 68.3,
+          "rate": 68.2,
           "passed": 1248,
           "failed": 578,
           "skipped": 79,
@@ -3443,7 +3443,7 @@
           }
         },
         "eu-central-1": {
-          "rate": 68.3,
+          "rate": 68.2,
           "passed": 1248,
           "failed": 578,
           "skipped": 79,
@@ -3471,7 +3471,7 @@
           }
         },
         "eu-central-2": {
-          "rate": 68.3,
+          "rate": 68.2,
           "passed": 1248,
           "failed": 578,
           "skipped": 79,
@@ -3499,7 +3499,7 @@
           }
         },
         "eu-north-1": {
-          "rate": 68.3,
+          "rate": 68.2,
           "passed": 1248,
           "failed": 578,
           "skipped": 79,
@@ -3527,7 +3527,7 @@
           }
         },
         "eu-south-1": {
-          "rate": 68.3,
+          "rate": 68.2,
           "passed": 1248,
           "failed": 578,
           "skipped": 79,
@@ -3555,7 +3555,7 @@
           }
         },
         "eu-south-2": {
-          "rate": 68.3,
+          "rate": 68.2,
           "passed": 1248,
           "failed": 578,
           "skipped": 79,
@@ -3583,7 +3583,7 @@
           }
         },
         "eu-west-1": {
-          "rate": 68.3,
+          "rate": 68.2,
           "passed": 1248,
           "failed": 578,
           "skipped": 79,
@@ -3611,7 +3611,7 @@
           }
         },
         "eu-west-2": {
-          "rate": 68.3,
+          "rate": 68.2,
           "passed": 1248,
           "failed": 578,
           "skipped": 79,
@@ -3639,7 +3639,7 @@
           }
         },
         "eu-west-3": {
-          "rate": 68.3,
+          "rate": 68.2,
           "passed": 1248,
           "failed": 578,
           "skipped": 79,
@@ -3667,7 +3667,7 @@
           }
         },
         "il-central-1": {
-          "rate": 68.3,
+          "rate": 68.2,
           "passed": 1248,
           "failed": 578,
           "skipped": 79,
@@ -3695,7 +3695,7 @@
           }
         },
         "mx-central-1": {
-          "rate": 68.3,
+          "rate": 68.2,
           "passed": 1248,
           "failed": 578,
           "skipped": 79,
@@ -3723,7 +3723,7 @@
           }
         },
         "sa-east-1": {
-          "rate": 68.3,
+          "rate": 68.2,
           "passed": 1248,
           "failed": 578,
           "skipped": 79,
@@ -3751,7 +3751,7 @@
           }
         },
         "us-east-1": {
-          "rate": 68.3,
+          "rate": 68.2,
           "passed": 1248,
           "failed": 578,
           "skipped": 79,
@@ -3779,7 +3779,7 @@
           }
         },
         "us-east-2": {
-          "rate": 68.3,
+          "rate": 68.2,
           "passed": 1248,
           "failed": 578,
           "skipped": 79,
@@ -3807,7 +3807,7 @@
           }
         },
         "us-west-1": {
-          "rate": 68.3,
+          "rate": 68.2,
           "passed": 1248,
           "failed": 578,
           "skipped": 79,
@@ -3835,7 +3835,7 @@
           }
         },
         "us-west-2": {
-          "rate": 68.3,
+          "rate": 68.2,
           "passed": 1248,
           "failed": 578,
           "skipped": 79,
@@ -12023,11 +12023,11 @@
     "phoenix-adapters": {
       "headline": {
         "region": "af-south-1",
-        "rate": 38.1
+        "rate": 25.2
       },
       "regions": {
         "af-south-1": {
-          "rate": 38.1,
+          "rate": 25.2,
           "passed": 450,
           "failed": 730,
           "skipped": 125,
@@ -12055,7 +12055,7 @@
           }
         },
         "ap-east-1": {
-          "rate": 38.1,
+          "rate": 25.2,
           "passed": 450,
           "failed": 730,
           "skipped": 125,
@@ -12083,7 +12083,7 @@
           }
         },
         "ap-east-2": {
-          "rate": 38.1,
+          "rate": 25.2,
           "passed": 450,
           "failed": 730,
           "skipped": 125,
@@ -12111,7 +12111,7 @@
           }
         },
         "ap-northeast-1": {
-          "rate": 38.1,
+          "rate": 25.2,
           "passed": 450,
           "failed": 730,
           "skipped": 125,
@@ -12139,7 +12139,7 @@
           }
         },
         "ap-northeast-2": {
-          "rate": 38.1,
+          "rate": 25.2,
           "passed": 450,
           "failed": 730,
           "skipped": 125,
@@ -12167,7 +12167,7 @@
           }
         },
         "ap-northeast-3": {
-          "rate": 38.1,
+          "rate": 25.2,
           "passed": 450,
           "failed": 730,
           "skipped": 125,
@@ -12195,7 +12195,7 @@
           }
         },
         "ap-south-1": {
-          "rate": 38.1,
+          "rate": 25.2,
           "passed": 450,
           "failed": 730,
           "skipped": 125,
@@ -12223,7 +12223,7 @@
           }
         },
         "ap-south-2": {
-          "rate": 38.1,
+          "rate": 25.2,
           "passed": 450,
           "failed": 730,
           "skipped": 125,
@@ -12251,7 +12251,7 @@
           }
         },
         "ap-southeast-1": {
-          "rate": 38.1,
+          "rate": 25.2,
           "passed": 450,
           "failed": 730,
           "skipped": 125,
@@ -12279,7 +12279,7 @@
           }
         },
         "ap-southeast-2": {
-          "rate": 38.1,
+          "rate": 25.2,
           "passed": 450,
           "failed": 730,
           "skipped": 125,
@@ -12307,7 +12307,7 @@
           }
         },
         "ap-southeast-3": {
-          "rate": 38.1,
+          "rate": 25.2,
           "passed": 450,
           "failed": 730,
           "skipped": 125,
@@ -12335,7 +12335,7 @@
           }
         },
         "ap-southeast-4": {
-          "rate": 38.1,
+          "rate": 25.2,
           "passed": 450,
           "failed": 730,
           "skipped": 125,
@@ -12363,7 +12363,7 @@
           }
         },
         "ap-southeast-5": {
-          "rate": 38.1,
+          "rate": 25.2,
           "passed": 450,
           "failed": 730,
           "skipped": 125,
@@ -12391,7 +12391,7 @@
           }
         },
         "ap-southeast-6": {
-          "rate": 38.1,
+          "rate": 25.2,
           "passed": 450,
           "failed": 730,
           "skipped": 125,
@@ -12419,7 +12419,7 @@
           }
         },
         "ap-southeast-7": {
-          "rate": 38.1,
+          "rate": 25.2,
           "passed": 450,
           "failed": 730,
           "skipped": 125,
@@ -12447,7 +12447,7 @@
           }
         },
         "ca-central-1": {
-          "rate": 38.1,
+          "rate": 25.2,
           "passed": 450,
           "failed": 730,
           "skipped": 125,
@@ -12475,7 +12475,7 @@
           }
         },
         "ca-west-1": {
-          "rate": 38.1,
+          "rate": 25.2,
           "passed": 450,
           "failed": 730,
           "skipped": 125,
@@ -12503,7 +12503,7 @@
           }
         },
         "eu-central-1": {
-          "rate": 38.1,
+          "rate": 25.2,
           "passed": 450,
           "failed": 730,
           "skipped": 125,
@@ -12531,7 +12531,7 @@
           }
         },
         "eu-central-2": {
-          "rate": 38.1,
+          "rate": 25.2,
           "passed": 450,
           "failed": 730,
           "skipped": 125,
@@ -12559,7 +12559,7 @@
           }
         },
         "eu-north-1": {
-          "rate": 38.1,
+          "rate": 25.2,
           "passed": 450,
           "failed": 730,
           "skipped": 125,
@@ -12587,7 +12587,7 @@
           }
         },
         "eu-south-1": {
-          "rate": 38.1,
+          "rate": 25.2,
           "passed": 450,
           "failed": 730,
           "skipped": 125,
@@ -12615,7 +12615,7 @@
           }
         },
         "eu-south-2": {
-          "rate": 38.1,
+          "rate": 25.2,
           "passed": 450,
           "failed": 730,
           "skipped": 125,
@@ -12643,7 +12643,7 @@
           }
         },
         "eu-west-1": {
-          "rate": 38.1,
+          "rate": 25.2,
           "passed": 450,
           "failed": 730,
           "skipped": 125,
@@ -12671,7 +12671,7 @@
           }
         },
         "eu-west-2": {
-          "rate": 38.1,
+          "rate": 25.2,
           "passed": 450,
           "failed": 730,
           "skipped": 125,
@@ -12699,7 +12699,7 @@
           }
         },
         "eu-west-3": {
-          "rate": 38.1,
+          "rate": 25.2,
           "passed": 450,
           "failed": 730,
           "skipped": 125,
@@ -12727,7 +12727,7 @@
           }
         },
         "il-central-1": {
-          "rate": 38.1,
+          "rate": 25.2,
           "passed": 450,
           "failed": 730,
           "skipped": 125,
@@ -12755,7 +12755,7 @@
           }
         },
         "mx-central-1": {
-          "rate": 38.1,
+          "rate": 25.2,
           "passed": 450,
           "failed": 730,
           "skipped": 125,
@@ -12783,7 +12783,7 @@
           }
         },
         "sa-east-1": {
-          "rate": 38.1,
+          "rate": 25.2,
           "passed": 450,
           "failed": 730,
           "skipped": 125,
@@ -12811,7 +12811,7 @@
           }
         },
         "us-east-1": {
-          "rate": 38.1,
+          "rate": 25.2,
           "passed": 450,
           "failed": 730,
           "skipped": 125,
@@ -12839,7 +12839,7 @@
           }
         },
         "us-east-2": {
-          "rate": 38.1,
+          "rate": 25.2,
           "passed": 450,
           "failed": 730,
           "skipped": 125,
@@ -12867,7 +12867,7 @@
           }
         },
         "us-west-1": {
-          "rate": 38.1,
+          "rate": 25.2,
           "passed": 450,
           "failed": 730,
           "skipped": 125,
@@ -12895,7 +12895,7 @@
           }
         },
         "us-west-2": {
-          "rate": 38.1,
+          "rate": 25.2,
           "passed": 450,
           "failed": 730,
           "skipped": 125,

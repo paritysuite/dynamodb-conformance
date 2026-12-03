@@ -10,7 +10,7 @@ import {
   type AttributeValue,
 } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
-import { skipUnlessSupported } from '../../../src/infra.js'
+import { skipUnlessSupported, probeTransactWrite } from '../../../src/infra.js'
 import { declareTables, hashTableDef, cleanupItems, raceRequests, type RaceOutcome } from '../../../src/helpers.js'
 
 declareTables(hashTableDef)
@@ -45,9 +45,8 @@ function cancellationCodes(outcome: RaceOutcome<unknown>): string[] {
 }
 
 describe('Transactions - racing other requests on the same items', { tags: ['transactions', 'data-plane'] }, () => {
-  // An empty TransactItems is rejected by any target that implements the
-  // operation, so this separates "not implemented" from "implemented".
-  skipUnlessSupported(() => ddb.send(new TransactWriteItemsCommand({ TransactItems: [] })))
+  // Probe: a well-formed request on an absent table (transact*ProbeInput, src/infra.ts).
+  skipUnlessSupported(probeTransactWrite)
 
   const ROUNDS = 3
   const privateKey = (round: number, i: number) => `conc-tx-private-${round}-${i}`

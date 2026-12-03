@@ -10,11 +10,12 @@ import { controlObservation, controlProvenance, controlSplit, regionCount, regio
 import { renderSplitEvidence, splitCoverageNote } from "./lib/splits.mjs";
 import { regionalSpread, renderCappedExamples, renderCheapestWithdrawal } from "./lib/worked-examples.mjs";
 import { carriedEach, countWord } from "./lib/suite-shape.mjs";
-import { GRADING_CRITERIA_EFFECTIVE, GRADING_VERSION, REGIONAL_CAUSE, TARGETS, capClauseOf, configurationOf, coverageShareSentenceOf, display, distributionOf, fallsShort, licenceOf, gradeForRow, gradeLegendOf, gradeLineOf, gradeOf, gradingCriteriaEffectiveLabel, isNotScored, isSelfMaintained, isVariant, notAttempted, projectOf, regionClauseOf, regionLineOf, regionalClauseForRow, regionalLetterForRow, rowConfigurationOf, scoredOnCorrectness } from "./lib/scoring.mjs";
+import { GRADING_CRITERIA_EFFECTIVE, GRADING_VERSION, GRADING_VERSION_EFFECTIVE, METHOD_CHANGE_NOTES, REGIONAL_CAUSE, TARGETS, capClauseOf, configurationOf, coverageShareSentenceOf, display, distributionOf, fallsShort, licenceOf, gradeForRow, gradeLegendOf, gradeLineOf, gradeOf, gradingCriteriaEffectiveLabel, gradingVersionEffectiveLabel, isNotScored, isSelfMaintained, isVariant, notAttempted, projectOf, regionClauseOf, regionLineOf, regionalClauseForRow, regionalLetterForRow, rowConfigurationOf, scoredOnCorrectness } from "./lib/scoring.mjs";
 import { channelIcon } from "./lib/channel-icons.mjs";
+import { probeFaultClause, probeFaultSkipsOf } from "./lib/probe-faults.mjs";
 import { targetLinks, targetRunHref } from "./lib/links.mjs";
-import { areaFailures, sourceUrl } from "./lib/findings.mjs";
-import { NO_ANSWER_HREF, notScoredKind, notScoredScope, notScoredShort, notScoredStatement, unansweredByArea, unansweredCount } from "./lib/unanswered.mjs";
+import { areaFailures, sourceUrl, tidyDashes } from "./lib/findings.mjs";
+import { NO_ANSWER_HREF, failCountLine, notScoredKind, notScoredScope, notScoredShort, notScoredStatement, unansweredByArea, unansweredCount } from "./lib/unanswered.mjs";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -89,7 +90,7 @@ export default function (eleventyConfig) {
 
   // A single target's per-operation scorecard (every area, grouped by tier, with
   // state and divergence) for its target page and its directory entry.
-  eleventyConfig.addFilter("targetOperations", (areas) => renderTargetOperations(areas));
+  eleventyConfig.addFilter("targetOperations", (areas, run) => renderTargetOperations(areas, run));
 
   // Capability support, in the two shapes the redesign renders it: the compact
   // per-group list on a project's directory entry, and the fuller card on the
@@ -129,6 +130,9 @@ export default function (eleventyConfig) {
   eleventyConfig.addFilter("regionLine", (row) => regionLineOf(row));
   eleventyConfig.addFilter("isNotScored", (row) => isNotScored(row));
   eleventyConfig.addFilter("capClause", (row, slug) => capClauseOf(row, slug));
+  // Skips whose capability probe the target crashed on, beside coverage.
+  eleventyConfig.addFilter("probeFaultClause", (row) => probeFaultClause(row));
+  eleventyConfig.addFilter("probeFaultSkips", (row) => probeFaultSkipsOf(row));
   // Where the row's letter does not hold in every region (#271). The letter
   // half and the cause are separate so a template can link the cause to the
   // regional drilldown.
@@ -143,10 +147,17 @@ export default function (eleventyConfig) {
   // pages stated the date in prose and would have drifted apart one edit at a
   // time; the feed also reads it as a predicate, so a page disagreeing with it
   // would caption one thing while the feed did another.
+  //
+  // Two dates: `effective` is the day letters began, which the feed reads to
+  // decide which runs carry one, and `versionEffective` is the day the current
+  // version took effect, which the methodology prints beside the version.
   eleventyConfig.addGlobalData("gradingCriteria", () => ({
     version: GRADING_VERSION,
     effective: GRADING_CRITERIA_EFFECTIVE,
     effectiveLabel: gradingCriteriaEffectiveLabel(),
+    versionEffective: GRADING_VERSION_EFFECTIVE,
+    versionEffectiveLabel: gradingVersionEffectiveLabel(),
+    methodNotes: METHOD_CHANGE_NOTES,
   }));
   eleventyConfig.addFilter("configurationOf", (slug) => configurationOf(slug));
   eleventyConfig.addFilter("isVariant", (slug) => isVariant(slug));
@@ -223,9 +234,8 @@ export default function (eleventyConfig) {
   eleventyConfig.addFilter("carriedEach", (shape, names) => carriedEach(shape, names));
   eleventyConfig.addFilter("countWord", (n) => countWord(n));
 
-  // The suite's test titles carry em dashes; nothing on this site does. They are
-  // normalised to a spaced hyphen on the way out, wording otherwise untouched.
-  eleventyConfig.addFilter("tidyDashes", (s) => String(s).replace(/\s*—\s*/g, " - "));
+  // The suite's test titles carry em dashes; nothing on this site does.
+  eleventyConfig.addFilter("tidyDashes", tidyDashes);
 
   // Templates explain themselves at length, and WebC passes HTML comments
   // straight through, so the rationale was shipping to every visitor: 19% of
@@ -259,7 +269,8 @@ export default function (eleventyConfig) {
   // answer and why, a short form for the board and the directory, the scope
   // note on its "unsupported" link, and the unanswered tests themselves
   // grouped by operation.
-  eleventyConfig.addFilter("notScoredStatement", (row, runUnanswered, records, thisRun) => notScoredStatement(row, { runUnanswered, records, thisRun })?.html ?? "");
+  eleventyConfig.addFilter("notScoredStatement", (row, runUnanswered) => notScoredStatement(row, { runUnanswered })?.html ?? "");
+  eleventyConfig.addFilter("failCountLine", (row) => failCountLine(row) ?? "");
   eleventyConfig.addFilter("notScoredShort", (row, runUnanswered) => notScoredShort(row, { runUnanswered }));
   eleventyConfig.addFilter("unansweredByArea", (records) => unansweredByArea(records));
   eleventyConfig.addFilter("notScoredScope", (row) => notScoredScope(row));

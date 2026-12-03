@@ -126,20 +126,34 @@ describe('gradeFor', () => {
     expect(gradeFor('dynoxide', raw, context)).toMatchObject({ letter: 'A+' })
   })
 
-  it('does not grade a run that recorded a failed observation', () => {
-    // A partial run is not graded. Counting the indeterminate against coverage
-    // let a timeout cost the target its letter; excluding it from the
-    // denominator was worse, because divergence then fell further than
-    // coverage, so converting a fail into an indeterminate beat withdrawing
-    // it - and a target can induce one by answering 503. Neither figure is
-    // published, and the board carries the last clean measurement.
-    const raw = result(30, 0)
-    raw.testResults[0].assertionResults.push({
-      status: 'failed',
-      meta: { indeterminate: { reason: 'gsi-consistency-timeout', at: 'test' } },
-    })
-    // Same answer as the run-level sidecar below: not scored, rather than a
-    // letter derived from a run that did not observe the whole suite.
+  it('grades a run with an unanswered test, counting the test as a fail', () => {
+    // An unanswered test on an emulator is a fail: it can never score better
+    // than a wrong answer, so a target gains nothing by not answering.
+    const unanswered = (passed, n) => {
+      const raw = result(passed, 0)
+      for (let i = 0; i < n; i++) {
+        raw.testResults[0].assertionResults.push({
+          status: 'failed',
+          meta: { indeterminate: { reason: 'gsi-consistency-timeout', at: 'test' } },
+        })
+      }
+      return raw
+    }
+    expect(gradeFor('dynoxide', unanswered(30, 1), CONTEXT)).toEqual(gradeFor('dynoxide', result(30, 1), CONTEXT))
+    expect(gradeFor('dynoxide', unanswered(30, 1), CONTEXT)).toMatchObject({ letter: 'A' })
+    // Enough of them and the letter falls, exactly as it would for wrong answers.
+    expect(gradeFor('dynoxide', unanswered(20, 15), CONTEXT)).toEqual(gradeFor('dynoxide', result(20, 15), CONTEXT))
+    expect(gradeFor('dynoxide', unanswered(20, 15), CONTEXT)).toMatchObject({ letter: 'F' })
+  })
+
+  it('does not grade a run where every test went unanswered, sidecar or not', () => {
+    const raw = { testResults: [{ name: '/repo/tests/tier1/x.test.ts', assertionResults: [] }] }
+    for (let i = 0; i < 5; i++) {
+      raw.testResults[0].assertionResults.push({
+        status: 'failed',
+        meta: { indeterminate: { reason: 'transport', at: 'test' } },
+      })
+    }
     expect(gradeFor('dynoxide', raw, CONTEXT)).toMatchObject({ letter: null, qualifier: 'not scored' })
   })
 
@@ -175,24 +189,32 @@ describe('buildBadge', () => {
   })
 
   it('badges a run that is not scored as not scored, in the neutral colour', () => {
-    // One indeterminate and the run is not scored. The badge still publishes,
+    // A run that answered nothing is not scored. The badge still publishes,
     // because a results file exists and the URL may already sit in someone's
     // README, but it says what the row says rather than keeping a letter the
     // latest run does not support.
-    const raw = result(30, 0)
-    raw.testResults[0].assertionResults.push({
-      status: 'failed',
-      meta: { indeterminate: { reason: 'transport', at: 'test' } },
-    })
     const notScored = {
       schemaVersion: 1,
       label: 'parity',
       message: 'not scored',
       color: 'lightgrey',
     }
-    expect(buildBadge('alpha', raw, CONTEXT)).toEqual(notScored)
     const sidecar = { runLevel: [{ reason: 'table-active-timeout', phase: 'provisioning' }] }
     expect(buildBadge('alpha', result(5, 0), { ...CONTEXT, sidecar })).toEqual(notScored)
+  })
+
+  it('badges a letter for a run with some unanswered tests, coloured by its band', () => {
+    const raw = result(30, 0)
+    raw.testResults[0].assertionResults.push({
+      status: 'failed',
+      meta: { indeterminate: { reason: 'transport', at: 'test' } },
+    })
+    expect(buildBadge('alpha', raw, CONTEXT)).toEqual({
+      schemaVersion: 1,
+      label: 'parity',
+      message: 'A',
+      color: 'green',
+    })
   })
 
   it('badges the letter, coloured by its band', () => {

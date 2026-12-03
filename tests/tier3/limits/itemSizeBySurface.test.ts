@@ -12,7 +12,8 @@ import {
 } from '@aws-sdk/client-dynamodb'
 import type { AttributeValue } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
-import { isUnsupportedFault, skipUnlessSupported } from '../../../src/infra.js'
+import { skipUnlessSupported, probeTransactWrite } from '../../../src/infra.js'
+import { declinesPartiql, probeSupport, skipIfDeclined, SUPPORTED, type ProbeOutcome } from '../../../src/probe.js'
 import {
   itemSizeTableDef,
   itemSizeCompositeTableDef,
@@ -124,21 +125,17 @@ describe('Item size limit by surface — BatchWriteItem', { tags: ['batch', 'dat
 
 // no negative-path: acceptance-mixed (asserts accepted and rejected cases)
 describe('Item size limit by surface — PartiQL', { tags: ['partiql', 'data-plane'] }, () => {
-  let supported = true
+  let probe: ProbeOutcome = SUPPORTED
 
   beforeAll(async () => {
-    try {
+    probe = await probeSupport(async () => {
       await ddb.send(new ExecuteStatementCommand({
         Statement: `SELECT * FROM "${TABLE}" WHERE pk = 'size-canary'`,
       }))
-    } catch (e: unknown) {
-      if (isUnsupportedFault(e) || (e instanceof Error && e.name === 'UnrecognizedClientException')) {
-        supported = false
-      }
-    }
+    }, { declines: declinesPartiql })
   })
 
-  beforeEach(({ skip }) => { if (!supported) skip() })
+  beforeEach((ctx) => skipIfDeclined(ctx, probe))
 
   async function insert(k: Record<string, AttributeValue>, bytes: number) {
     const item = sizedItem(k, bytes)
@@ -189,7 +186,7 @@ describe('Item size limit by surface — PartiQL', { tags: ['partiql', 'data-pla
 
 // no negative-path: acceptance-mixed (asserts accepted and rejected cases)
 describe('Item size limit by surface — TransactWriteItems', { tags: ['transactions', 'data-plane'] }, () => {
-  skipUnlessSupported(() => ddb.send(new TransactWriteItemsCommand({ TransactItems: [] })))
+  skipUnlessSupported(probeTransactWrite)
 
   async function transactPut(k: Record<string, AttributeValue>, bytes: number) {
     await ddb.send(new TransactWriteItemsCommand({
@@ -905,7 +902,7 @@ describe('Item size limit by surface — TransactWriteItems sizes an Update stat
   // alone, so the refusal is a plain ValidationException raised before the
   // transaction opens, not the cancellation an Update over the finished-item
   // cap gets. Measured in eu-west-2 and us-west-2 on 2026-11-30.
-  skipUnlessSupported(() => ddb.send(new TransactWriteItemsCommand({ TransactItems: [] })))
+  skipUnlessSupported(probeTransactWrite)
 
   const transactUpdate: Shape['update'] = (table, k, expression, values, names) =>
     ddb.send(new TransactWriteItemsCommand({
@@ -1223,29 +1220,25 @@ describe('Item size limit by surface — PartiQL UPDATE sizes the finished item,
   ]
 
   /** Probe each route with a read, and skip the tests of any route the target does not implement. */
-  function partiqlSupport(): Record<string, boolean> {
-    const supported: Record<string, boolean> = {}
+  function partiqlSupport(): Record<string, ProbeOutcome> {
+    const outcomes: Record<string, ProbeOutcome> = {}
     beforeAll(async () => {
       for (const route of partiqlRoutes) {
-        supported[route.name] = true
-        try {
-          await route.send(`SELECT * FROM "${TABLE}" WHERE pk = 'size-canary'`)
-        } catch (e: unknown) {
-          if (isUnsupportedFault(e) || (e instanceof Error && e.name === 'UnrecognizedClientException')) {
-            supported[route.name] = false
-          }
-        }
+        outcomes[route.name] = await probeSupport(
+          () => route.send(`SELECT * FROM "${TABLE}" WHERE pk = 'size-canary'`),
+          { declines: declinesPartiql },
+        )
       }
     })
-    return supported
+    return outcomes
   }
 
-  const supported = partiqlSupport()
+  const outcomes = partiqlSupport()
   const statement = `UPDATE "${TABLE}" SET c = if_not_exists(c, ?) WHERE pk = ?`
 
   for (const route of partiqlRoutes) {
-    it(`${route.name} accepts an unused default of 409,600 bytes, which UpdateItem refuses`, async ({ skip }) => {
-      if (!supported[route.name]) return skip()
+    it(`${route.name} accepts an unused default of 409,600 bytes, which UpdateItem refuses`, async (ctx) => {
+      skipIfDeclined(ctx, outcomes[route.name])
       const k = key(`pql-stmt-${route.name}`)
       await ddb.send(new PutItemCommand({ TableName: TABLE, Item: { ...k, c: held } }))
       await route.accepts(statement, [padOf(MAX_ITEM_BYTES), k.pk])
@@ -1254,8 +1247,8 @@ describe('Item size limit by surface — PartiQL UPDATE sizes the finished item,
   }
 
   for (const route of partiqlRoutes) {
-    it(`${route.name} caps the default it lands at a finished item of 409,600`, async ({ skip }) => {
-      if (!supported[route.name]) return skip()
+    it(`${route.name} caps the default it lands at a finished item of 409,600`, async (ctx) => {
+      skipIfDeclined(ctx, outcomes[route.name])
       const accepted = key(`pql-fin-${route.name}-at`)
       const refused = key(`pql-fin-${route.name}-over`)
       const padding = (k: Record<string, AttributeValue>) => MAX_ITEM_BYTES - itemBytes(k) - utf8Bytes('c')
@@ -1278,8 +1271,8 @@ describe('Item size limit by surface — PartiQL UPDATE sizes the finished item,
   // far smaller. The literal carries 100 two-byte characters, so the accepted
   // statement is 8,292 bytes: the cap counts characters, not bytes.
   for (const route of partiqlRoutes) {
-    it(`${route.name} accepts a statement with its default inline up to 8,192 characters`, async ({ skip }) => {
-      if (!supported[route.name]) return skip()
+    it(`${route.name} accepts a statement with its default inline up to 8,192 characters`, async (ctx) => {
+      skipIfDeclined(ctx, outcomes[route.name])
       const k = key(`pql-text-${route.name}`)
       await ddb.send(new PutItemCommand({ TableName: TABLE, Item: { ...k, c: held } }))
       const inline = (length: number) => {
