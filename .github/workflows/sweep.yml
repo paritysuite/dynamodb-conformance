@@ -362,7 +362,8 @@ jobs:
           # The tooling tests run on the rebuilt board before it is staged,
           # the same check results-table.yml runs before it publishes one. A
           # board they fail is dropped like one that could not be rebuilt, and
-          # the health record still goes.
+          # the health record still goes. push-health drops the board too if
+          # main moves before it pushes, since the tests ran on this base.
           msg="chore: update region health and the board derived from it"
           if node scripts/summarise.mjs --write && node scripts/badges.mjs && npm run test:tooling; then
             git add README.md results
@@ -557,7 +558,22 @@ jobs:
             # every later pull refuses while one is, so without this the second
             # and third attempts cannot do anything the first did not.
             git rebase --abort 2>/dev/null || true
-            if git pull --rebase && git push; then pushed=1; break; fi
+            git fetch origin main
+            # The board in the commit was rebuilt and tested on BASE. Once main
+            # has moved, it is untested on what it would land on, so the board
+            # is dropped and the record goes alone, as results-table.yml
+            # refuses a board when main moves under it.
+            if [ "$(git rev-parse origin/main)" != "$BASE" ] && [ -n "$(git diff --name-only HEAD^ HEAD -- README.md results)" ]; then
+              echo "::warning title=Board::main moved after the board was rebuilt and tested, so only the health record is pushed. The board is stale until a later run rebuilds it."
+              git restore --source=HEAD^ --staged --worktree -- README.md results
+              if git diff --staged --quiet HEAD^; then
+                echo "Health did not move, so there is nothing left to push."
+                pushed=1
+                break
+              fi
+              git commit --amend -m "chore: update region health"
+            fi
+            if git rebase origin/main && git push; then pushed=1; break; fi
             echo "push attempt $i failed; retrying"
             sleep 5
           done
