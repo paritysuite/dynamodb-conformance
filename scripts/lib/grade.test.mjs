@@ -255,15 +255,23 @@ describe('gradeOf', () => {
     expect(GRADING_VERSION_EFFECTIVE > GRADING_CRITERIA_EFFECTIVE).toBe(true)
   })
 
-  it('the current version took effect after the newest stored run', () => {
-    // Every stored run was measured under the earlier method: no re-run of
-    // unanswered tests, no probe changes, no setup-failed mark. A movement
-    // across GRADING_VERSION_EFFECTIVE is labelled "method changed", so a run
-    // measured the old way on or after that date would be read as the new
-    // method. Set the date at release, after the last run measured before it.
+  it('the stored board sits on the right side of the date the current version took effect', () => {
+    // A movement across GRADING_VERSION_EFFECTIVE is labelled "method changed".
+    // A board measured by a suite before FIRST_V2_SUITE used the earlier method
+    // (no re-run of unanswered tests, no probe changes, no setup-failed mark),
+    // so its runs must predate the date. A board measured by FIRST_V2_SUITE or
+    // later used the new method, so its runs must not. Set the date to the day
+    // the release that first carries version 2 is cut.
+    const { suite } = JSON.parse(readFileSync(join('results', 'summary.json'), 'utf8'))
+    const major = Number.parseInt(suite?.version, 10)
+    expect(Number.isInteger(major), `no suite version in results/summary.json: ${suite?.version}`).toBe(true)
     const newest = newestRunDateIn('results')
     expect(newest, 'no stored run was found to compare against').toMatch(/^\d{4}-\d{2}-\d{2}$/)
-    expect(GRADING_VERSION_EFFECTIVE > newest, `GRADING_VERSION_EFFECTIVE ${GRADING_VERSION_EFFECTIVE} is not after the newest stored run, ${newest}`).toBe(true)
+    if (major < FIRST_V2_SUITE_MAJOR) {
+      expect(GRADING_VERSION_EFFECTIVE > newest, `GRADING_VERSION_EFFECTIVE ${GRADING_VERSION_EFFECTIVE} is not after the newest run measured by suite ${suite.version}, ${newest}`).toBe(true)
+    } else {
+      expect(GRADING_VERSION_EFFECTIVE <= newest, `GRADING_VERSION_EFFECTIVE ${GRADING_VERSION_EFFECTIVE} is after the newest run measured by suite ${suite.version}, ${newest}`).toBe(true)
+    }
   })
 
   it('reads the newest run date from a results directory', () => {
@@ -563,6 +571,10 @@ describe('grading a raw results document end to end', () => {
     expect(gradeOf(divergence, coverage).letter).toBeNull()
   })
 })
+
+// The major version of the first suite release that measures under grading
+// criteria version 2.
+const FIRST_V2_SUITE_MAJOR = 4
 
 // The UTC date of the newest run among a directory's Vitest results files,
 // read as the site dates a run (runDateOf in site/lib/scoring.mjs). Files
