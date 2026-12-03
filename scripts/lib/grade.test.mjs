@@ -278,9 +278,10 @@ describe('gradeOf', () => {
     const dir = mkdtempSync(join(tmpdir(), 'run-dates-'))
     try {
       writeFileSync(join(dir, 'a.json'), JSON.stringify({ startTime: Date.parse('2026-11-29T12:00:00Z'), testResults: [] }))
-      writeFileSync(join(dir, 'b.json'), JSON.stringify({ startTime: Date.parse('2026-12-02T23:30:00Z'), testResults: [] }))
+      // Late on the day the version took effect, so the guard's comparison fails.
+      writeFileSync(join(dir, 'b.json'), JSON.stringify({ startTime: Date.parse(`${GRADING_VERSION_EFFECTIVE}T23:30:00Z`), testResults: [] }))
       writeFileSync(join(dir, 'summary.json'), JSON.stringify({ schemaVersion: 1 }))
-      expect(newestRunDateIn(dir)).toBe('2026-12-02')
+      expect(newestRunDateIn(dir)).toBe(GRADING_VERSION_EFFECTIVE)
       expect(GRADING_VERSION_EFFECTIVE > newestRunDateIn(dir)).toBe(false)
     } finally {
       rmSync(dir, { recursive: true, force: true })

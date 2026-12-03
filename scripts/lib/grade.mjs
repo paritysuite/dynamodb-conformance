@@ -45,7 +45,7 @@ export const GRADING_CRITERIA_EFFECTIVE = '2026-08-12'
 // methodology's caption beside the version number. Version 2 counts an
 // unanswered test on an emulator as a fail (see axesOf in score.mjs). Set when
 // the version is released; tests read it from here rather than restating it.
-export const GRADING_VERSION_EFFECTIVE = '2026-12-01'
+export const GRADING_VERSION_EFFECTIVE = '2026-12-03'
 
 const longDate = (iso) =>
   new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', {
