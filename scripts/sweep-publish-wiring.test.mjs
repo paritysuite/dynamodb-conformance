@@ -119,34 +119,7 @@ describe('the sweep publishes the board it derives from the health record', () =
       .join('\n')
     const abort = pushCode.indexOf('git rebase --abort')
     expect(abort, 'the push step no longer aborts a conflicted rebase').toBeGreaterThan(-1)
-    expect(abort).toBeLessThan(pushCode.indexOf('git rebase origin/main'))
-  })
-
-  it('pushes the health record alone once main has moved past the board it tested', () => {
-    // The board was rebuilt and passed the tooling tests on BASE. Landing it on
-    // a main that moved since would publish a board nothing tested there, so
-    // each attempt fetches main first and, if it moved, drops README.md and
-    // results/ before rebasing onto exactly what it fetched.
-    const push = loadYaml(workflow).jobs['push-health'].steps.find((s) => /git push/.test(s.run ?? ''))
-    const pushCode = push.run
-      .split('\n')
-      .filter((line) => !line.trim().startsWith('#'))
-      .join('\n')
-    const at = (needle) => {
-      const i = pushCode.indexOf(needle)
-      expect(i, `push-health no longer contains \`${needle}\``).toBeGreaterThan(-1)
-      return i
-    }
-    const fetch = at('git fetch origin main')
-    const moved = at('if [ "$(git rev-parse origin/main)" != "$BASE" ]')
-    const drop = at('git restore --source=HEAD^ --staged --worktree -- README.md results')
-    const rebase = at('git rebase origin/main')
-    const push_ = at('git push')
-    expect(fetch).toBeLessThan(moved)
-    expect(moved).toBeLessThan(drop)
-    expect(drop).toBeLessThan(rebase)
-    expect(rebase).toBeLessThan(push_)
-    expect(pushCode).not.toContain('git pull')
+    expect(abort).toBeLessThan(pushCode.indexOf('git pull --rebase'))
   })
 
   it('pushes whatever the detect job committed, even when that job went red or timed out', () => {

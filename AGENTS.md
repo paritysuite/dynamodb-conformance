@@ -231,6 +231,14 @@ splits at that block's commit. Health is the only input a rebuild is allowed
 to move. Restamping the timestamp would have the board claim a measurement it
 never performed.
 
+If the sweep pushes the health record without the board, because the tooling
+tests failed on the rebuild, or a scoring change merged during a sweep leaves
+the rebuilt board out of date, `main` goes red on the freshness tests and the
+weekly cut refuses until the board is rebuilt. Run
+`node scripts/summarise.mjs --write && node scripts/badges.mjs` on `main` and
+merge the result. Re-dispatching the sweep also rebuilds it, but re-measures
+every region.
+
 Publishing fresh results also refuses a board whose ground-truth run, in its
 own region, fails a test or passes one on a split row with an answer recorded
 for a different region. A rebuild skips this check, because it re-derives a

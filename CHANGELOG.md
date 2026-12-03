@@ -397,7 +397,7 @@ table, summary and badges before it commits them. Until now a scoring change
 that broke the board was published first and only failed CI on the commit that
 had already reached main. The weekly region sweep runs the same tests on the
 board it rebuilds from region health, and pushes the health record without the
-board when they fail or when main has moved since they ran.
+board when they fail.
 
 A test that got no answer now counts as a fail on an emulator, under grading
 criteria version 2. It counts against divergence, coverage, correctness and each

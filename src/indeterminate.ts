@@ -206,9 +206,11 @@ export function indeterminateFrom(error: unknown): IndeterminateError | null {
     (typeof e.code === 'string' && e.code) ||
     String(e.name ?? 'failure')
   // A test that outlived Vitest's time limit was still waiting on something,
-  // usually a request the target never answered: the test's limit is no longer
-  // than the client's request timeout (src/client.ts), so it fires first.
-  // Nothing was answered, so it is no answer, not a wrong one.
+  // usually a request the target never answered. Under the default 30-second
+  // testTimeout that limit fires no later than the client's request timeout
+  // (src/client.ts); a test given a longer limit sees the request timeout
+  // first, as `transport`. Either way nothing was answered, so it is no
+  // answer, not a wrong one.
   if (isVitestTestTimeout(e)) {
     return new IndeterminateError('test-timeout', message, { cause: error })
   }
