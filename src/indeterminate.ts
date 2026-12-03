@@ -136,9 +136,14 @@ function isThrottle(e: ErrorLike): boolean {
 const VITEST_TEST_TIMEOUT =
   /^Test timed out in \d+ms(?: while waiting for [^\n]+)?\.\nIf this is a long-running test, /
 
+// Vitest 5.1.0 raised the timeout as a plain Error, as runs measured with it
+// record it; 5.1.2 and later raise a TestTimeoutError with the same message.
+const VITEST_TEST_TIMEOUT_NAMES = new Set(['Error', 'TestTimeoutError'])
+
 function isVitestTestTimeout(e: ErrorLike): boolean {
   return (
-    e.name === 'Error' &&
+    typeof e.name === 'string' &&
+    VITEST_TEST_TIMEOUT_NAMES.has(e.name) &&
     e.$metadata === undefined &&
     typeof e.message === 'string' &&
     VITEST_TEST_TIMEOUT.test(e.message)
@@ -201,9 +206,9 @@ export function indeterminateFrom(error: unknown): IndeterminateError | null {
     (typeof e.code === 'string' && e.code) ||
     String(e.name ?? 'failure')
   // A test that outlived Vitest's time limit was still waiting on something,
-  // usually a request the target never answered: src/client.ts bounds only the
-  // connection, so a request that hangs once connected ends when Vitest's
-  // limit fires. Nothing was answered, so it is no answer, not a wrong one.
+  // usually a request the target never answered: the test's limit is no longer
+  // than the client's request timeout (src/client.ts), so it fires first.
+  // Nothing was answered, so it is no answer, not a wrong one.
   if (isVitestTestTimeout(e)) {
     return new IndeterminateError('test-timeout', message, { cause: error })
   }

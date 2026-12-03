@@ -163,6 +163,8 @@ describe('indeterminateFrom', () => {
       message: plain.message.replace('30000ms.', '500ms while waiting for vi.waitFor.'),
     }
     expect(indeterminateFrom(waiting)?.reason).toBe('test-timeout')
+    // Vitest 5.1.2 and later name the same error TestTimeoutError.
+    expect(indeterminateFrom({ ...plain, name: 'TestTimeoutError' })?.reason).toBe('test-timeout')
   })
 
   it('leaves anything merely like a test timeout as a real failure', () => {
@@ -179,6 +181,12 @@ describe('indeterminateFrom', () => {
     // The same words from the target, or under another name, are an answer.
     expect(indeterminateFrom({ name: 'Error', message, $metadata: { httpStatusCode: 400 } })).toBeNull()
     expect(indeterminateFrom({ name: 'AssertionError', message })).toBeNull()
+    expect(
+      indeterminateFrom({
+        name: 'HookTimeoutError',
+        message: message.replace(/^Test/, 'Hook').replace('long-running test', 'long-running hook'),
+      }),
+    ).toBeNull()
     // Without Vitest's second line, or quoted inside another message.
     expect(indeterminateFrom({ name: 'Error', message: 'Test timed out in 30000ms.' })).toBeNull()
     expect(indeterminateFrom({ name: 'Error', message: `expected: ${message}` })).toBeNull()
