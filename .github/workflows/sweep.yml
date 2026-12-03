@@ -62,6 +62,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -126,6 +127,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.regions.outputs.ref }}
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -211,28 +213,23 @@ jobs:
     environment: conformance-testing
     env:
       # The ONE definition of report-only: recording is on for the schedule
-      # and for any dispatch that does not explicitly say record: false. Both
-      # the detect step and the commit step read this - recording health and
-      # committing it must never disagree.
+      # and for any dispatch that does not explicitly say record: false. The
+      # detect step and the commit step both read this - recording health and
+      # committing it must never disagree - and push-health pushes only what
+      # the commit step committed.
       RECORD: ${{ github.event.inputs.record != 'false' }}
 
     steps:
-      # registry/regions.json (region health) is committed back, so the
-      # checkout uses the results bot's token. registry/splits.json is never
-      # written by anything here: detection files issues, a human admits rows.
-      - name: Mint a token for the results bot
-        id: app-token
-        uses: actions/create-github-app-token@v3
-        with:
-          client-id: ${{ vars.RESULTS_BOT_CLIENT_ID }}
-          private-key: ${{ secrets.RESULTS_BOT_PRIVATE_KEY }}
-          permission-contents: write
-
+      # registry/regions.json (region health) is committed here and pushed by
+      # the push-health job below. This job runs `npm ci` and the scripts below,
+      # which execute dependency code, so it never holds the results bot's key.
+      # registry/splits.json is never written by anything here: detection
+      # files issues, a human admits rows.
       - uses: actions/checkout@v7
         with:
           ref: main
           fetch-depth: 0
-          token: ${{ steps.app-token.outputs.token }}
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -314,34 +311,20 @@ jobs:
           name: sweep-report
           path: ground-truth/sweep-report.json
 
-      # Install, download and a confirmation tail of up to its 75-minute budget
-      # outlive the results-bot token minted at job start (a GitHub App token
-      # lives ~1h). The health push at the end is re-authed with a
-      # freshly minted token, or it fails with "could not read Username" and
-      # the record is lost.
-      - name: Re-mint the bot token for the health push
-        id: health-token
-        if: always() && env.RECORD == 'true'
-        uses: actions/create-github-app-token@v3
-        with:
-          client-id: ${{ vars.RESULTS_BOT_CLIENT_ID }}
-          private-key: ${{ secrets.RESULTS_BOT_PRIVATE_KEY }}
-          permission-contents: write
-
       # always(): the health record is written BEFORE the long confirmation
       # tail precisely so a timeout or crash there cannot lose it - but this
       # step inheriting the implicit success() would throw it away again.
       # Page issues are filed before confirmation too, so committing a drop
       # from a failed run never splits the drop-and-page act.
+      #
+      # Committed here and pushed by the push-health job, which receives the
+      # commit as a git bundle.
       - name: Commit the region health record
+        id: health-commit
         if: always() && env.RECORD == 'true'
-        env:
-          BOT_TOKEN: ${{ steps.health-token.outputs.token }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          # Re-auth with the freshly minted token; checkout's persisted one has expired.
-          git remote set-url origin "https://x-access-token:${BOT_TOKEN}@github.com/${{ github.repository }}.git"
           git add registry/regions.json
 
           # The published board is derived from this record, so it moves with
@@ -375,8 +358,13 @@ jobs:
           # record, so a gate on the record alone would skip the rebuild and do
           # nothing. Rebuilding costs a second or two and is idempotent, so the
           # step is safe to re-run and self-heals whether or not health moved.
+          #
+          # The tooling tests run on the rebuilt board before it is staged,
+          # the same check results-table.yml runs before it publishes one. A
+          # board they fail is dropped like one that could not be rebuilt, and
+          # the health record still goes.
           msg="chore: update region health and the board derived from it"
-          if node scripts/summarise.mjs --write && node scripts/badges.mjs; then
+          if node scripts/summarise.mjs --write && node scripts/badges.mjs && npm run test:tooling; then
             git add README.md results
             if git diff --staged --quiet -- registry/regions.json; then
               # Health did not move, so this run only rebuilt a board that had
@@ -384,7 +372,7 @@ jobs:
               msg="chore: rebuild the board from the region health record"
             fi
           else
-            echo "::warning title=Board::regeneration failed; committing the health record alone. The board is stale until a later run rebuilds it, and main stays red on the freshness tests until then."
+            echo "::warning title=Board::regeneration or the tooling tests on the rebuilt board failed; committing the health record alone. The board is stale until a later run rebuilds it, and main stays red on the freshness tests until then."
             # publish() splices README.md before it writes results/summary.json,
             # so a half-written board is possible and has to go rather than be
             # committed as though it were derived from the record beside it.
@@ -398,6 +386,171 @@ jobs:
           fi
 
           git commit -m "$msg"
+          mkdir -p "$RUNNER_TEMP/health"
+          git bundle create "$RUNNER_TEMP/health/health.bundle" origin/main..main
+          # The main commit the record was committed on, which push-health
+          # applies the bundle to before rebasing it onto wherever main is by
+          # then. A file beside the bundle rather than a job output: see
+          # push-health for why nothing crosses as an output.
+          git rev-parse origin/main > "$RUNNER_TEMP/health/base"
+          echo "committed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the health commit
+        if: always() && env.RECORD == 'true' && steps.health-commit.outputs.committed == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          # Named per attempt, so a re-run never finds an earlier attempt's
+          # commit.
+          name: health-commit-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/health/health.bundle
+            ${{ runner.temp }}/health/base
+          if-no-files-found: error
+
+  push-health:
+    name: Push the region health record
+    needs: detect
+    # always(), for the same reason as the commit step above: a detect job that
+    # went red after committing the record still has a record worth keeping.
+    #
+    # Whether there is a commit to push is read from the artifact, not from a
+    # job output. GitHub documents job outputs for a job that finished, but not
+    # for one that failed or was cancelled by its timeout, and a timeout in the
+    # confirmation tail is the case the always() steps above exist for.
+    if: always() && github.event.inputs.record != 'false' && needs.detect.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read # listing this run's artifacts
+    # Its own group, so no other workflow's queued job can displace a pending
+    # push. A push that lands between this job's pull and push is handled by
+    # the rebase loop, and a conflicting one fails the job.
+    concurrency:
+      group: sweep-health-push
+      cancel-in-progress: false
+
+    # Nothing in this job installs or runs the repository's dependencies: git
+    # applies the bundle and pushes it, and that is all. The token is minted
+    # here rather than in detect, whose confirmation tail can outlive a GitHub
+    # App token (it lives about an hour).
+    steps:
+      # The commit from the newest attempt in which detect ran, and only if
+      # there is exactly one. Re-running failed jobs starts a new attempt
+      # without detect, so that attempt has no artifact of its own.
+      - name: Find the health commit
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DETECT_RESULT: ${{ needs.detect.result }}
+        run: |
+          set -euo pipefail
+          runs="repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          attempt="$GITHUB_RUN_ATTEMPT"
+          # Detect ran in attempt n when that attempt's job list holds a job of
+          # detect's name whose own run_attempt is n. A job carried over from
+          # an earlier attempt keeps that attempt's number, so it is not
+          # counted. A job with no numeric run_attempt stops the step rather
+          # than being guessed at. The sweep has well under 100 jobs, so one
+          # page holds them all.
+          for n in $(seq "$GITHUB_RUN_ATTEMPT" -1 1); do
+            jobs="$runs/attempts/$n/jobs?per_page=100"
+            all=$(gh api "$jobs" --jq '.jobs | length')
+            numbered=$(gh api "$jobs" --jq '[.jobs[].run_attempt | numbers] | length')
+            if [ "$all" != "$numbered" ]; then
+              echo "::error title=Region health::a job in attempt $n has no run_attempt, so the attempt detect ran in is unknown and nothing was pushed"
+              exit 1
+            fi
+            q=".jobs | map(select(.name == \"Detect splits and record health\" and .run_attempt == $n)) | length"
+            ran=$(gh api "$jobs" --jq "$q")
+            if [ "$ran" != "0" ]; then
+              attempt="$n"
+              break
+            fi
+          done
+          if [ "$attempt" != "$GITHUB_RUN_ATTEMPT" ]; then
+            echo "Detect did not run in attempt $GITHUB_RUN_ATTEMPT; pushing the commit from attempt $attempt, the newest in which it did."
+          fi
+          listing="$runs/artifacts?name=health-commit-${attempt}"
+          found=$(gh api "$listing" --jq '.total_count')
+          if [ "$found" = "0" ]; then
+            if [ "$DETECT_RESULT" != "success" ]; then
+              echo "::warning title=Region health::detect ended $DETECT_RESULT and uploaded no health commit, so this sweep's health record may not have been persisted"
+            else
+              echo "No health commit in attempt $attempt, so nothing to push."
+            fi
+          elif [ "$found" != "1" ]; then
+            echo "::error title=Region health::$found artifacts are named health-commit-${attempt}, so nothing was pushed"
+            exit 1
+          else
+            echo "id=$(gh api "$listing" --jq '.artifacts[0].id')" >> "$GITHUB_OUTPUT"
+          fi
+          echo "found=$found" >> "$GITHUB_OUTPUT"
+
+      - name: Mint the bot token for the health push
+        id: health-token
+        if: steps.find.outputs.found == '1'
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RESULTS_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.RESULTS_BOT_PRIVATE_KEY }}
+          permission-contents: write
+
+      - uses: actions/checkout@v7
+        if: steps.find.outputs.found == '1'
+        with:
+          ref: main
+          # The whole history, so the commit the bundle was built on is here
+          # even when main has moved on since.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Download the health commit
+        if: steps.find.outputs.found == '1'
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ steps.find.outputs.id }}
+          path: ${{ runner.temp }}/health
+
+      - name: Push the region health record
+        if: steps.find.outputs.found == '1'
+        env:
+          BOT_TOKEN: ${{ steps.health-token.outputs.token }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          read -r BASE < "$RUNNER_TEMP/health/base"
+          bundle="$RUNNER_TEMP/health/health.bundle"
+          git bundle verify "$bundle"
+          git fetch "$bundle" "refs/heads/main:refs/bundle/main"
+          # The record was committed on BASE. Main may have moved on since,
+          # which the rebase below handles, but only forward: a BASE that is no
+          # longer in main's history means main was rewritten under it.
+          if ! git merge-base --is-ancestor "$BASE" refs/bundle/main; then
+            echo "::error title=Region health::the bundle does not build on $BASE"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$BASE" origin/main; then
+            echo "::error title=Region health::$BASE is no longer in main's history, so the record was not pushed"
+            exit 1
+          fi
+          # The push job accepts one commit on BASE that touches only the
+          # paths its build job writes: registry/regions.json, and the board
+          # rebuilt from it in README.md and results/.
+          if [ "$(git rev-list --count "$BASE..refs/bundle/main")" != "1" ] || [ "$(git rev-parse "refs/bundle/main^")" != "$BASE" ]; then
+            echo "::error title=Region health::the bundle is not a single commit on $BASE, so nothing was pushed"
+            exit 1
+          fi
+          outside=$(git diff --name-only "$BASE" refs/bundle/main -- . ':!registry/regions.json' ':!README.md' ':!results/')
+          if [ -n "$outside" ]; then
+            echo "::error title=Region health::the commit changes paths this job does not publish, so nothing was pushed: $outside"
+            exit 1
+          fi
+          git reset --hard refs/bundle/main
+          # The token is set on the remote here, in a job that runs nothing
+          # but git.
+          git remote set-url origin "https://x-access-token:${BOT_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           pushed=0
           for i in 1 2 3; do
             # A conflicted `git pull --rebase` leaves the rebase in progress and
@@ -433,6 +586,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -474,6 +629,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24

@@ -265,6 +265,13 @@ If the region's answer really has changed:
    head.
 4. Cut the next version.
 
+Update Results Table also refuses a board when the tooling tests fail on it, and
+says so on the `scheduled-red` issue, opening one if none is open, with a link
+to the run. The draft release stays a draft until a board is published. Fix the
+failure on `main`, then dispatch Update Results Table with `run_id` set to the
+conformance run the issue names. That publishes the board and completes the
+release.
+
 ## The site workspace (`site/`)
 
 [paritysuite.org](https://paritysuite.org) is built from `site/`, an npm

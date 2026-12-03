@@ -30,8 +30,11 @@ on:
   # this workflow was broken or disabled.
   workflow_dispatch:
 
+# GITHUB_TOKEN reads by default. The two jobs that need contents:write - one to
+# see drafts, one to publish - run nothing but gh and jq, and the job that runs
+# scripts/release.mjs between them only reads.
 permissions:
-  contents: write
+  contents: read
 
 # Both board writers push here, so two boards landing close together would
 # otherwise run this twice at once. Queue rather than cancel: a cancelled run
@@ -41,24 +44,19 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  publish:
-    name: Flip the draft
+  # Drafts are only visible to a token with push access, so this reads the API
+  # rather than the public releases list.
+  drafts:
+    name: Read the open releases
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      releases: ${{ steps.read.outputs.releases }}
     steps:
-      - uses: actions/checkout@v7
-        with:
-          # Explicit, so a workflow_dispatch on some other ref still reads the
-          # board that is actually published rather than that ref's copy.
-          ref: main
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-
-      # Drafts are only visible to a token with push access, so this reads the
-      # API rather than the public releases list.
       - name: Read the open releases
+        id: read
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -67,25 +65,57 @@ jobs:
           # emits one JSON document per page, so an inline --jq would write
           # several concatenated arrays and the script would fail to parse the
           # second one once the repo has more than a page of releases.
-          gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --paginate \
-            | jq -s '[.[][] | {tag_name, draft}]' > "$RUNNER_TEMP/releases.json"
+          releases=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --paginate \
+            | jq -cs '[.[][] | {tag_name, draft}]')
+          echo "releases=$releases" >> "$GITHUB_OUTPUT"
+
+  decide:
+    name: Decide whether this board finishes a release
+    needs: drafts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      tag: ${{ steps.decide.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Explicit, so a workflow_dispatch on some other ref still reads the
+          # board that is actually published rather than that ref's copy.
+          ref: main
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
 
       # Names a tag only when the committed board carries a version with an open
       # draft behind it. A board that names no version, or names one with no
       # draft or an already published release, leaves the output empty and the
-      # step below is skipped.
+      # publish job is skipped.
       - name: Decide whether this board finishes a release
         id: decide
         env:
+          RELEASES: ${{ needs.drafts.outputs.releases }}
           RELEASES_JSON: ${{ runner.temp }}/releases.json
-        run: node scripts/release.mjs flip
-
-      - name: Publish
-        if: steps.decide.outputs.tag != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.decide.outputs.tag }}
         run: |
           set -euo pipefail
-          gh release edit "$TAG" --draft=false
+          printf '%s\n' "$RELEASES" > "$RELEASES_JSON"
+          node scripts/release.mjs flip
+
+  publish:
+    name: Flip the draft
+    needs: decide
+    if: needs.decide.outputs.tag != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.decide.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --draft=false
           echo "::notice title=$TAG published::The board measuring $TAG has landed, so its release is now public."

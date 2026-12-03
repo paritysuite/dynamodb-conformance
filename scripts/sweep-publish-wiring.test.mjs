@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { load as loadYaml } from 'js-yaml'
 
 // The sweep commits registry/regions.json to main, and the published board is
 // derived from that record: the observed set is the denominator of every
@@ -80,9 +81,10 @@ describe('the sweep publishes the board it derives from the health record', () =
     // than publish something wrong, so an unguarded invocation between the
     // staging and the commit would end the step with the record uncommitted -
     // losing a week of health for a board the next run could have rebuilt.
-    const guarded = /if node scripts\/summarise\.mjs --write && node scripts\/badges\.mjs; then/.test(
-      code,
-    )
+    const guarded =
+      /if node scripts\/summarise\.mjs --write && node scripts\/badges\.mjs && npm run test:tooling; then/.test(
+        code,
+      )
     expect(guarded, 'regeneration must be guarded so a throw cannot skip the commit').toBe(true)
     expect(at('::warning title=Board')).toBeGreaterThan(-1)
     // A half-written board (publish() splices README before writing the
@@ -90,9 +92,83 @@ describe('the sweep publishes the board it derives from the health record', () =
     expect(at('git checkout -- README.md results')).toBeGreaterThan(-1)
   })
 
+  it('runs the tooling tests on the rebuilt board, and drops a board they fail', () => {
+    // results-table.yml runs them before it publishes a board, and this path
+    // publishes one too. They sit inside the regeneration guard, so a failure
+    // takes the branch that discards README.md and results/ and commits the
+    // record alone, and nothing they failed is staged.
+    const guard = at('if node scripts/summarise.mjs --write && node scripts/badges.mjs && npm run test:tooling; then')
+    expect(guard).toBeLessThan(at('git add README.md results'))
+    const detect = loadYaml(workflow).jobs.detect
+    const ci = detect.steps.findIndex((s) => s.run === 'npm ci')
+    const commit = detect.steps.findIndex((s) => s.name === 'Commit the region health record')
+    expect(ci, 'detect no longer installs dependencies').toBeGreaterThan(-1)
+    expect(ci).toBeLessThan(commit)
+  })
+
   it('clears a conflicted rebase before each push retry', () => {
     // Every later `git pull --rebase` refuses while a rebase is in progress,
     // so without this the second and third attempts are dead on arrival.
-    expect(at('git rebase --abort')).toBeLessThan(at('git pull --rebase'))
+    const pushJob = loadYaml(workflow).jobs['push-health']
+    expect(pushJob, 'sweep.yml no longer has a push-health job').toBeDefined()
+    const push = (pushJob.steps ?? []).find((s) => /git push/.test(s.run ?? ''))
+    expect(push, 'push-health no longer has a step that pushes').toBeDefined()
+    const pushCode = push.run
+      .split('\n')
+      .filter((line) => !line.trim().startsWith('#'))
+      .join('\n')
+    const abort = pushCode.indexOf('git rebase --abort')
+    expect(abort, 'the push step no longer aborts a conflicted rebase').toBeGreaterThan(-1)
+    expect(abort).toBeLessThan(pushCode.indexOf('git pull --rebase'))
+  })
+
+  it('pushes whatever the detect job committed, even when that job went red or timed out', () => {
+    // The commit step runs under always() so a failed confirmation tail cannot
+    // lose the record, and the push has to follow it there. GitHub does not
+    // document job outputs for a failed or timed-out job, so nothing crosses
+    // as one: the push decides from the artifact and reads the base from it.
+    const doc = loadYaml(workflow)
+    const pushJob = doc.jobs['push-health']
+    expect(pushJob.needs).toBe('detect')
+    expect(pushJob.if).toMatch(/^always\(\) && /)
+    expect(JSON.stringify(pushJob)).not.toContain('needs.detect.outputs')
+    expect(doc.jobs.detect.outputs).toBeUndefined()
+
+    const find = pushJob.steps[0]
+    expect(find.id).toBe('find')
+    // This attempt's artifact only, exactly one of it, and downloaded by the
+    // id the listing gave.
+    expect(find.run).toContain('artifacts?name=health-commit-${attempt}')
+    expect(find.run).toMatch(/elif \[ "\$found" != "1" \]; then[\s\S]*exit 1/)
+    // After a re-run of failed jobs, the newest attempt in which detect ran.
+    expect(find.run).toContain('for n in $(seq "$GITHUB_RUN_ATTEMPT" -1 1); do')
+    expect(find.run).toContain('"$runs/attempts/$n/jobs?per_page=100"')
+    // Detect counts as having run in attempt n only when its job there has
+    // run_attempt n: re-running failed jobs can list a job carried over from
+    // an earlier attempt, and that job keeps the earlier number.
+    expect(find.run).toContain(
+      `q=".jobs | map(select(.name == \\"${doc.jobs.detect.name}\\" and .run_attempt == $n)) | length"`,
+    )
+    expect(find.run).toMatch(/if \[ "\$ran" != "0" \]; then\s*attempt="\$n"\s*break/)
+    // A job without a numeric run_attempt stops the step instead of reading
+    // as "detect did not run here".
+    expect(find.run).toContain(`numbered=$(gh api "$jobs" --jq '[.jobs[].run_attempt | numbers] | length')`)
+    expect(find.run).toMatch(/if \[ "\$all" != "\$numbered" \]; then\s*echo "::error[^\n]*\n\s*exit 1/)
+    expect(find.run).toMatch(/if \[ "\$DETECT_RESULT" != "success" \]; then\s*echo "::warning/)
+    expect(find.env.DETECT_RESULT).toBe('${{ needs.detect.result }}')
+    const download = pushJob.steps.find((s) => String(s.uses).startsWith('actions/download-artifact@'))
+    expect(download.with['artifact-ids']).toBe('${{ steps.find.outputs.id }}')
+    expect(download.with.name).toBeUndefined()
+    for (const step of pushJob.steps.slice(1)) {
+      expect(step.if, `${step.name ?? step.uses} runs whether or not there is a commit`).toBe(
+        "steps.find.outputs.found == '1'",
+      )
+    }
+    const upload = doc.jobs.detect.steps.find((s) => s.name === 'Upload the health commit')
+    expect(upload.if).toMatch(/^always\(\) && /)
+    expect(upload.with.path).toContain('/health/base')
+    expect(upload.with.name).toBe('health-commit-${{ github.run_attempt }}')
+    expect(at('git bundle create')).toBeGreaterThan(at('git commit'))
+    expect(at('git rev-parse origin/main > "$RUNNER_TEMP/health/base"')).toBeGreaterThan(at('git commit'))
   })
 })

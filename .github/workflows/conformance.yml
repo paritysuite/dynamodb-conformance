@@ -99,6 +99,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          persist-credentials: false
       # Which suite this run measures, decided once and read by every job below.
       # A schedule or a dispatch measures the latest release tag, so the board
       # reports figures a changelog entry describes; a push measures what was
@@ -170,6 +171,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.changes.outputs.ref }}
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -374,6 +376,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.changes.outputs.ref }}
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -459,6 +462,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.changes.outputs.ref }}
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -550,6 +554,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.changes.outputs.ref }}
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -620,23 +625,24 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       id-token: write
-      contents: write
+      contents: read # capture-push pushes the commit with the bot's token
     environment: conformance-testing
+    outputs:
+      # Set only when there is a capture commit to push, and read by
+      # capture-push.
+      committed: ${{ steps.commit.outputs.committed }}
+      base: ${{ steps.commit.outputs.base }}
+      # The uploaded bundle, which capture-push downloads by id.
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
 
     steps:
-      - name: Mint a token for the capture bot
-        id: app-token
-        uses: actions/create-github-app-token@v3
-        with:
-          client-id: ${{ vars.RESULTS_BOT_CLIENT_ID }}
-          private-key: ${{ secrets.RESULTS_BOT_PRIVATE_KEY }}
-          permission-contents: write
-
+      # This job runs `npm ci` and the capture, which execute dependency code,
+      # so it commits locally and capture-push, which runs none, pushes.
       - uses: actions/checkout@v7
         with:
           ref: main
           fetch-depth: 0
-          token: ${{ steps.app-token.outputs.token }}
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -657,6 +663,7 @@ jobs:
             > captures/cross-region-latest.json
 
       - name: Commit the capture
+        id: commit
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -665,16 +672,109 @@ jobs:
             echo "Cross-region capture unchanged."
           else
             git commit -m "chore: update cross-region capture"
-            pushed=0
-            for i in 1 2 3; do
-              if git pull --rebase && git push; then pushed=1; break; fi
-              echo "push attempt $i failed; retrying"
-              sleep 5
-            done
-            if [ "$pushed" -ne 1 ]; then
-              echo "::warning title=Cross-region capture::push failed after 3 attempts; this week's capture was not persisted"
-              exit 1
-            fi
+            mkdir -p "$RUNNER_TEMP/capture"
+            git bundle create "$RUNNER_TEMP/capture/capture.bundle" origin/main..main
+            echo "base=$(git rev-parse origin/main)" >> "$GITHUB_OUTPUT"
+            echo "committed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload the capture commit
+        id: upload
+        if: steps.commit.outputs.committed == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: capture-commit
+          path: ${{ runner.temp }}/capture/capture.bundle
+          if-no-files-found: error
+
+  capture-push:
+    name: Push the cross-region capture (non-gating)
+    needs: capture-cross-region
+    if: always() && needs.capture-cross-region.outputs.committed == 'true'
+    # Non-gating like the capture itself: a failed push loses this week's
+    # capture and says so, and touches nothing else.
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+
+    # Nothing in this job installs or runs the repository's dependencies: git
+    # applies the bundle and pushes it, and that is all. The token is minted
+    # here, after the capture, so the push never depends on one that has sat
+    # through the capture's run time.
+    steps:
+      - name: Mint a token for the capture bot
+        id: push-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RESULTS_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.RESULTS_BOT_PRIVATE_KEY }}
+          permission-contents: write
+
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          # The whole history, so the commit the bundle was built on is here
+          # even when main has moved on since.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Download the capture commit
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.capture-cross-region.outputs.artifact-id }}
+          path: ${{ runner.temp }}/capture
+
+      - name: Push the capture
+        env:
+          BOT_TOKEN: ${{ steps.push-token.outputs.token }}
+          BASE: ${{ needs.capture-cross-region.outputs.base }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          bundle="$RUNNER_TEMP/capture/capture.bundle"
+          git bundle verify "$bundle"
+          git fetch "$bundle" "refs/heads/main:refs/bundle/main"
+          # The capture was committed on BASE. Main may have moved on since,
+          # which the rebase below handles, but only forward: a BASE that is no
+          # longer in main's history means main was rewritten under it.
+          if ! git merge-base --is-ancestor "$BASE" refs/bundle/main; then
+            echo "::error title=Cross-region capture::the bundle does not build on $BASE"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$BASE" origin/main; then
+            echo "::error title=Cross-region capture::$BASE is no longer in main's history, so the capture was not pushed"
+            exit 1
+          fi
+          # The push job accepts one commit on BASE that touches only the
+          # paths its build job writes: captures/cross-region-latest.json.
+          if [ "$(git rev-list --count "$BASE..refs/bundle/main")" != "1" ] || [ "$(git rev-parse "refs/bundle/main^")" != "$BASE" ]; then
+            echo "::error title=Cross-region capture::the bundle is not a single commit on $BASE, so nothing was pushed"
+            exit 1
+          fi
+          outside=$(git diff --name-only "$BASE" refs/bundle/main -- . ':!captures/cross-region-latest.json')
+          if [ -n "$outside" ]; then
+            echo "::error title=Cross-region capture::the commit changes paths this job does not publish, so nothing was pushed: $outside"
+            exit 1
+          fi
+          git reset --hard refs/bundle/main
+          # The token is set on the remote here, in a job that runs nothing
+          # but git.
+          git remote set-url origin "https://x-access-token:${BOT_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          pushed=0
+          for i in 1 2 3; do
+            # A conflicted `git pull --rebase` leaves the rebase in progress and
+            # every later pull refuses while one is.
+            git rebase --abort 2>/dev/null || true
+            if git pull --rebase && git push; then pushed=1; break; fi
+            echo "push attempt $i failed; retrying"
+            sleep 5
+          done
+          if [ "$pushed" -ne 1 ]; then
+            echo "::warning title=Cross-region capture::push failed after 3 attempts; this week's capture was not persisted"
+            exit 1
           fi
 
   test-dynamodb-local:
@@ -692,6 +792,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.changes.outputs.ref }}
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -743,6 +844,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.changes.outputs.ref }}
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -783,6 +885,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.changes.outputs.ref }}
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -837,6 +940,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.changes.outputs.ref }}
+          persist-credentials: false
 
       - name: Resolve the engine's repository and ref
         id: ref
@@ -1062,6 +1166,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.changes.outputs.ref }}
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -1107,6 +1212,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.changes.outputs.ref }}
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -1152,6 +1258,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.changes.outputs.ref }}
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -1195,6 +1302,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.changes.outputs.ref }}
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -1262,6 +1370,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.changes.outputs.ref }}
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -1460,6 +1569,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.changes.outputs.ref }}
+          persist-credentials: false
 
       - name: Resolve ExtendDB ref (latest release unless overridden)
         id: ref

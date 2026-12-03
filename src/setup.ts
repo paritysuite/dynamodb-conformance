@@ -10,6 +10,7 @@ import {
   stampIndeterminateMarker,
 } from './indeterminate-sink.js'
 import { clearObservedMarker } from './observation-sink.js'
+import { PROVISIONING_HOOK_TIMEOUT_MS } from './client.js'
 
 // Provision the tables this test file declared.
 //
@@ -52,7 +53,7 @@ beforeAll(async () => {
     }
     throw e
   }
-}, 180_000)
+}, PROVISIONING_HOOK_TIMEOUT_MS)
 
 // Clear both task.meta markers at the start of every attempt. task.meta lives
 // on the task, not the attempt, and the real-AWS job runs with retry enabled: a
