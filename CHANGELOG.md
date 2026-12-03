@@ -348,7 +348,7 @@ statement is refused first for the statement's length, which is capped at
 8,192 characters, not bytes. Verified against real AWS in eu-west-2 and
 us-west-2.
 
-`vectorSearch/validation` has 16 more tests on the SearchVectors condition
+`vectorSearch/validation` has 18 more tests on the SearchVectors condition
 grammar. A filter attribute takes `<>`, `IN`, `BETWEEN`, `OR`, `NOT` and the
 two existence checks, and `<>`, `NOT` and `attribute_not_exists` match an item
 that lacks the attribute. Numbers on a filter attribute compare as doubles,

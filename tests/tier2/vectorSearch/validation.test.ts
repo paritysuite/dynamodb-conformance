@@ -14,6 +14,7 @@ import {
   waitForVectorSearchable,
 } from '../../../src/vector.js'
 import { isUnsupportedFault } from '../../../src/infra.js'
+import { indeterminateFrom } from '../../../src/indeterminate.js'
 
 // Request-model-layer rejections (the "N validation errors detected" family)
 // for the vector surface. The service-layer rejections with documented exact
@@ -414,23 +415,32 @@ describe('SearchVectors — filter operators and missing attributes', { tags: ['
   }
 
   let supported = true
-  /** What writing the t3 items threw, if it was anything but an unsupported fault. */
+  /** What setting up the t3 items threw, if it was anything but an unsupported fault. */
   let buildError: unknown
+  /** Each t3 item the table refused, with its error. */
+  const refused = new Map<string, unknown>()
 
   beforeAll(async () => {
     if (!(await supportsVectorSearch())) return
     try {
+      // Each item is written on its own, so a refused one fails only the tests
+      // whose answer includes it.
       for (const [pk, { category, price, embedding }] of Object.entries(T3_ITEMS)) {
         const item: Record<string, AttributeValue> = { pk: S(pk), tenant: S('t3'), embedding: { L: vec(...embedding) } }
         if (category !== undefined) item.category = S(category)
         if (price !== undefined) item.price = { N: price }
-        await ddb.send(new PutItemCommand({ TableName: tableName, Item: item }))
+        try {
+          await ddb.send(new PutItemCommand({ TableName: tableName, Item: item }))
+        } catch (e: unknown) {
+          if (isUnsupportedFault(e) || indeterminateFrom(e)) throw e
+          refused.set(pk, e)
+        }
       }
       await waitForVectorSearchable({
         tableName,
         indexName: 'filters',
         searchVector: QUERY,
-        expectedCount: 5,
+        expectedCount: Object.keys(T3_ITEMS).length - refused.size,
         searchConditionExpression: 'tenant = :t',
         expressionAttributeValues: { ':t': S('t3') },
       })
@@ -447,6 +457,11 @@ describe('SearchVectors — filter operators and missing attributes', { tags: ['
     if (buildError) throw buildError
   })
 
+  /** Fails the test with the error that kept any of these items out of the table. */
+  const need = (...pks: string[]) => {
+    for (const pk of pks) if (refused.has(pk)) throw refused.get(pk)
+  }
+
   /** The keys a condition on the `filters` index returns within tenant t3, sorted. */
   async function matchingT3(expression: string, values: Record<string, AttributeValue> = {}): Promise<string[]> {
     const res = await ddb.send(
@@ -456,33 +471,40 @@ describe('SearchVectors — filter operators and missing attributes', { tags: ['
   }
 
   it('matches an item that lacks the attribute with <> and with NOT', async () => {
+    need('q2', 'q3', 'q4', 'q5')
     expect(await matchingT3('category <> :c', { ':c': S('c1') })).toEqual(['q2', 'q3', 'q5'])
     expect(await matchingT3('NOT category = :c', { ':c': S('c1') })).toEqual(['q2', 'q3', 'q5'])
     expect(await matchingT3('price <> :p', { ':p': N(10) })).toEqual(['q2', 'q3', 'q4', 'q5'])
   })
 
   it('matches presence with attribute_exists and attribute_not_exists', async () => {
+    need('q1', 'q2', 'q3', 'q5')
     expect(await matchingT3('attribute_not_exists(category)')).toEqual(['q3'])
     expect(await matchingT3('attribute_exists(price)')).toEqual(['q1', 'q2', 'q3', 'q5'])
   })
 
   it('applies IN with one value and with several', async () => {
-    expect(await matchingT3('category IN (:c)', { ':c': S('c1') })).toEqual(['q1', 'q4'])
-    expect(await matchingT3('price IN (:a, :b)', { ':a': N(10), ':b': N(30) })).toEqual(['q1', 'q3'])
+    need('q1', 'q2', 'q5')
+    expect(await matchingT3('category IN (:c)', { ':c': S('c2') })).toEqual(['q2'])
+    expect(await matchingT3('category IN (:a, :b)', { ':a': S('c2'), ':b': S('c3') })).toEqual(['q2', 'q5'])
+    expect(await matchingT3('price IN (:a, :b)', { ':a': N(10), ':b': N(99) })).toEqual(['q1'])
   })
 
   it('applies OR between filter conditions, and NOT around a group', async () => {
+    need('q1', 'q2', 'q3', 'q4', 'q5')
     expect(await matchingT3('(category = :c OR price < :p)', { ':c': S('c2'), ':p': N(15) })).toEqual(['q1', 'q2'])
     // q4 has no price, so the group is false for it and NOT makes it true.
     expect(await matchingT3('NOT (category = :c AND price > :p)', { ':c': S('c1'), ':p': N(5) })).toEqual(['q2', 'q3', 'q4', 'q5'])
   })
 
   it('applies BETWEEN inclusive of both bounds, which may be equal', async () => {
+    need('q1', 'q2', 'q5')
     expect(await matchingT3('price BETWEEN :lo AND :hi', { ':lo': N(10), ':hi': N(20) })).toEqual(['q1', 'q2', 'q5'])
     expect(await matchingT3('price BETWEEN :lo AND :hi', { ':lo': N(20), ':hi': N(20) })).toEqual(['q2', 'q5'])
   })
 
   it('compares Number filter values as doubles', async () => {
+    need('q2', 'q3', 'q5')
     expect(await matchingT3('price = :p', { ':p': N(20) })).toEqual(['q2', 'q5'])
     expect(await matchingT3('price = :p', { ':p': { N: '20.000000000000001' } })).toEqual(['q2', 'q5'])
     expect(await matchingT3('price > :p', { ':p': N(20) })).toEqual(['q3'])
@@ -588,6 +610,47 @@ describe('SearchVectors — Number HASH attribute', { tags: ['search-vectors', '
   })
 })
 
+/**
+ * `count` conditions joined by AND: the HASH condition on tenant t1, then
+ * `price <> :cN` for prices no t1 item has, so every t1 item matches.
+ */
+function conditions(count: number): Condition {
+  const values: Record<string, AttributeValue> = { ':t': S('t1') }
+  const parts = ['tenant = :t']
+  for (let i = 0; i < count - 1; i++) {
+    parts.push(`price <> :c${i}`)
+    values[`:c${i}`] = N(1000 + i)
+  }
+  return [parts.join(' AND '), values]
+}
+
+/** An IN list of `count` values on price, 0 to count - 1, within tenant t1. */
+function priceIn(count: number): Condition {
+  const values: Record<string, AttributeValue> = Object.fromEntries(Array.from({ length: count }, (_, i) => [`:i${i}`, N(i)]))
+  return [`tenant = :t AND price IN (${Object.keys(values).join(', ')})`, { ':t': S('t1'), ...values }]
+}
+
+// The limits of a SearchConditionExpression, met exactly (eu-west-2 and
+// us-west-2, 2026-12-02). The cases one past each limit are in the next block.
+describe('SearchVectors — search condition limits, met exactly', { tags: ['search-vectors', 'data-plane', 'vector'] }, () => {
+  skipUnlessVectorSearch()
+
+  /** The keys a condition on the `filters` index returns, sorted. */
+  async function matching(condition: Condition): Promise<string[]> {
+    const res = await ddb.send(new SearchVectorsCommand(filtered(condition)))
+    return (res.SearchResults ?? []).map((r) => r.Item!.pk!.S!).sort()
+  }
+
+  it('accepts 50 conditions, counting the HASH condition', async () => {
+    expect(await matching(conditions(50))).toEqual(['p1', 'p2', 'p3', 'p4'])
+  })
+
+  it('accepts an IN list of 100 values', async () => {
+    // Prices 0 to 99 take in every t1 item: 10, 20, 30 and 40.
+    expect(await matching(priceIn(100))).toEqual(['p1', 'p2', 'p3', 'p4'])
+  })
+})
+
 // Limits and operand rules of a SearchConditionExpression (eu-west-2 and
 // us-west-2, 2026-12-02, identical in both and on repeats). As above, every
 // refusal is a ValidationException, so the message is what tells them apart.
@@ -614,30 +677,14 @@ describe('SearchVectors — search condition limits and operand rules', { tags: 
     }
   })
 
-  it('accepts 50 conditions, counting the HASH condition, and refuses 51', async () => {
-    const conditions = (count: number) => {
-      const values: Record<string, AttributeValue> = {}
-      const parts = ['tenant = :t']
-      for (let i = 0; i < count - 1; i++) {
-        parts.push(`price <> :c${i}`)
-        values[`:c${i}`] = N(1000 + i)
-      }
-      return [parts.join(' AND '), values] as const
-    }
-    const [fifty, fiftyValues] = conditions(50)
-    const res = await ddb.send(new SearchVectorsCommand(filtered([fifty, { ':t': S('t1'), ...fiftyValues }])))
-    expect((res.SearchResults ?? []).map((r) => r.Item!.pk!.S!).sort()).toEqual(['p1', 'p2', 'p3', 'p4'])
+  it('refuses 51 conditions, counting the HASH condition', async () => {
     const [fiftyOne, fiftyOneValues] = conditions(51)
     await refuses(fiftyOne, fiftyOneValues, invalid('The expression contains too many conditions; number of conditions: 51, maximum: 50'))
   })
 
   it('refuses an IN list of 101 values', async () => {
-    const values = Object.fromEntries(Array.from({ length: 101 }, (_, i) => [`:i${i}`, N(i)]))
-    await refuses(
-      `tenant = :t AND price IN (${Object.keys(values).join(', ')})`,
-      values,
-      invalid('The IN operator is provided with too many operands; number of operands: 101'),
-    )
+    const [expression, values] = priceIn(101)
+    await refuses(expression, values, invalid('The IN operator is provided with too many operands; number of operands: 101'))
   })
 
   it('refuses BETWEEN bounds in the wrong order, comparing them exactly rather than as doubles', async () => {

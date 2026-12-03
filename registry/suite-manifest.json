@@ -1,7 +1,7 @@
 {
   "generated": "2026-12-02",
-  "commit": "b0c8b1525a8d12e7ae5d790871360c594863a96b",
-  "count": 2747,
+  "commit": "347de8879a3ad3deca0680a4fc67a17488c61fa6",
+  "count": 2749,
   "tests": [
     "tests/tier1/batchGetItem/basic.test.ts::BatchGetItem — ProjectionExpression returns only projected attributes",
     "tests/tier1/batchGetItem/basic.test.ts::BatchGetItem — basic handles a mix of existing and non-existing keys",
@@ -1722,7 +1722,7 @@
     "tests/tier2/vectorSearch/validation.test.ts::SearchVectors — search condition comparators refuses a range comparison on the HASH attribute written value-first",
     "tests/tier2/vectorSearch/validation.test.ts::SearchVectors — search condition comparators refuses a range operator on a String filter attribute that also has an equality, in either order",
     "tests/tier2/vectorSearch/validation.test.ts::SearchVectors — search condition comparators reports a range on the HASH attribute before one on a String filter attribute, in either order",
-    "tests/tier2/vectorSearch/validation.test.ts::SearchVectors — search condition limits and operand rules accepts 50 conditions, counting the HASH condition, and refuses 51",
+    "tests/tier2/vectorSearch/validation.test.ts::SearchVectors — search condition limits and operand rules refuses 51 conditions, counting the HASH condition",
     "tests/tier2/vectorSearch/validation.test.ts::SearchVectors — search condition limits and operand rules refuses BETWEEN bounds in the wrong order, comparing them exactly rather than as doubles",
     "tests/tier2/vectorSearch/validation.test.ts::SearchVectors — search condition limits and operand rules refuses BETWEEN bounds of two types",
     "tests/tier2/vectorSearch/validation.test.ts::SearchVectors — search condition limits and operand rules refuses an IN list of 101 values",
@@ -1731,6 +1731,8 @@
     "tests/tier2/vectorSearch/validation.test.ts::SearchVectors — search condition limits and operand rules refuses redundant parentheses",
     "tests/tier2/vectorSearch/validation.test.ts::SearchVectors — search condition limits and operand rules refuses the compared attribute itself as an IN value or a BETWEEN bound",
     "tests/tier2/vectorSearch/validation.test.ts::SearchVectors — search condition limits and operand rules refuses the condition functions other than the two existence checks",
+    "tests/tier2/vectorSearch/validation.test.ts::SearchVectors — search condition limits, met exactly accepts 50 conditions, counting the HASH condition",
+    "tests/tier2/vectorSearch/validation.test.ts::SearchVectors — search condition limits, met exactly accepts an IN list of 100 values",
     "tests/tier2/vectorSearch/writeValidation.test.ts::PutItem — vector index write validation accepts a write missing the HASH attribute but leaves it unreachable through that index",
     "tests/tier2/vectorSearch/writeValidation.test.ts::PutItem — vector index write validation removes an item from the index when its vector attribute is removed",
     "tests/tier3/error-messages/batchGetItem.test.ts::BatchGetItem — ProjectionExpression rejection messages a bad projection on one table entry rejects the whole batch despite a clean entry on another",

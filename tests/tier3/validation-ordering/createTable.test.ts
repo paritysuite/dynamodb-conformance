@@ -171,10 +171,16 @@ describe('CreateTable — validation ordering', { tags: ['create-table', 'contro
 // to the order it lists the values in.
 const THROUGHPUT = 'ReadCapacityUnits and WriteCapacityUnits must both be specified when BillingMode is PROVISIONED'
 
-/** One test per fault, with BillingMode sent as PROVISIONED and with it left out. */
-function throughputOrderTests(faults: [string, Record<string, unknown>, string[]][]): void {
+/**
+ * One test per fault, with BillingMode sent as PROVISIONED and with it left
+ * out. Each fault gives the request members it adds, the fragments the message
+ * must hold and, where the answer is the missing throughput, words that would
+ * show the other fault reported beside it. Real DynamoDB's answer is the
+ * throughput message alone.
+ */
+function throughputOrderTests(faults: [string, Record<string, unknown>, string[], string[]?][]): void {
   for (const [mode, billing] of [['sent as PROVISIONED', { BillingMode: 'PROVISIONED' }], ['left out', {}]] as const) {
-    for (const [fault, extra, fragments] of faults) {
+    for (const [fault, extra, fragments, absent = []] of faults) {
       it(`reports ${fragments[0] === THROUGHPUT ? 'the missing throughput' : fault} when BillingMode is ${mode} and the request has ${fault}`, async () => {
         const TableName = uniqueTableName('prov_fault_order')
         let thrown: unknown
@@ -197,6 +203,7 @@ function throughputOrderTests(faults: [string, Record<string, unknown>, string[]
         expect(err.name).toBe('ValidationException')
         for (const fragment of fragments) expect(err.message).toContain(fragment)
         if (fragments[0] !== THROUGHPUT) expect(err.message).not.toContain(THROUGHPUT)
+        for (const word of absent) expect(err.message).not.toContain(word)
       })
     }
   }
@@ -207,17 +214,17 @@ describe('CreateTable — missing ProvisionedThroughput beside another fault', {
     ['an unknown StreamViewType', { StreamSpecification: { StreamEnabled: true, StreamViewType: 'BOGUS' } }, ["Value 'BOGUS' at 'streamSpecification.streamViewType' failed to satisfy constraint: Member must satisfy enum value set"]],
     ['an unknown SSEType', { SSESpecification: { Enabled: true, SSEType: 'BOGUS' } }, ["Value 'BOGUS' at 'sSESpecification.sSEType' failed to satisfy constraint: Member must satisfy enum value set"]],
     ['51 tags', { Tags: Array.from({ length: 51 }, (_, i) => ({ Key: `k${i}`, Value: 'v' })) }, ['Number of Tags exceed the current limit for the provided ResourceArn']],
-    ['OnDemandThroughput', { OnDemandThroughput: { MaxReadRequestUnits: 5 } }, [THROUGHPUT]],
-    ['an attribute definition no key uses', { AttributeDefinitions: [{ AttributeName: 'pk', AttributeType: 'S' }, { AttributeName: 'unused', AttributeType: 'S' }] }, [THROUGHPUT]],
-    ['a disabled stream with a view type', { StreamSpecification: { StreamEnabled: false, StreamViewType: 'NEW_IMAGE' } }, [THROUGHPUT]],
+    ['OnDemandThroughput', { OnDemandThroughput: { MaxReadRequestUnits: 5 } }, [THROUGHPUT], ['OnDemandThroughput', 'MaxReadRequestUnits']],
+    ['an attribute definition no key uses', { AttributeDefinitions: [{ AttributeName: 'pk', AttributeType: 'S' }, { AttributeName: 'unused', AttributeType: 'S' }] }, [THROUGHPUT], ['AttributeDefinitions', 'unused']],
+    ['a disabled stream with a view type', { StreamSpecification: { StreamEnabled: false, StreamViewType: 'NEW_IMAGE' } }, [THROUGHPUT], ['StreamViewType', 'StreamSpecification', 'StreamEnabled']],
   ])
 })
 
 // The same with an empty index list, which carries the secondary-index tags.
 describe('CreateTable — missing ProvisionedThroughput beside an empty index list', { tags: ['create-table', 'gsi', 'lsi', 'control-plane', 'negative-path'] }, () => {
   throughputOrderTests([
-    ['an empty GlobalSecondaryIndexes', { GlobalSecondaryIndexes: [] }, [THROUGHPUT]],
-    ['an empty LocalSecondaryIndexes', { LocalSecondaryIndexes: [] }, [THROUGHPUT]],
+    ['an empty GlobalSecondaryIndexes', { GlobalSecondaryIndexes: [] }, [THROUGHPUT], ['GlobalSecondaryIndexes', 'empty']],
+    ['an empty LocalSecondaryIndexes', { LocalSecondaryIndexes: [] }, [THROUGHPUT], ['LocalSecondaryIndexes', 'empty']],
   ])
 })
 

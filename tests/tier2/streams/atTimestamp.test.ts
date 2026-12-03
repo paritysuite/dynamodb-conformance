@@ -1,9 +1,10 @@
 import { ddb, ddbStreams } from '../../../src/client.js'
 import { CreateTableCommand, DescribeTableCommand, PutItemCommand } from '@aws-sdk/client-dynamodb'
-import { DescribeStreamCommand, GetRecordsCommand, GetShardIteratorCommand, type _Record } from '@aws-sdk/client-dynamodb-streams'
+import { GetRecordsCommand, GetShardIteratorCommand, type StreamRecord, type _Record } from '@aws-sdk/client-dynamodb-streams'
 import { uniqueTableName, waitUntilActive, deleteTable, withBody } from '../../../src/helpers.js'
 import { isUnsupportedFault } from '../../../src/infra.js'
-import { indeterminateFrom } from '../../../src/indeterminate.js'
+import { IndeterminateError, indeterminateFrom } from '../../../src/indeterminate.js'
+import { describeStream } from '../../../src/streams.js'
 
 // GetShardIterator with ShardIteratorType AT_TIMESTAMP. Answers captured in
 // eu-west-2 and us-west-2 on 2 December 2026, identical in both regions and on
@@ -24,21 +25,31 @@ import { indeterminateFrom } from '../../../src/indeterminate.js'
 const WRITE_GAP_MS = 4000
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
+/** Waits for the stream to report ENABLED. Not hearing it within the limit is no answer, so it is indeterminate. */
 async function waitForStreamEnabled(streamArn: string, timeoutMs = 30_000): Promise<void> {
   const start = Date.now()
   while (Date.now() - start < timeoutMs) {
-    const res = await ddbStreams.send(new DescribeStreamCommand({ StreamArn: streamArn }))
-    if (res.StreamDescription!.StreamStatus === 'ENABLED') return
+    if ((await describeStream(streamArn)).StreamStatus === 'ENABLED') return
     await sleep(1000)
   }
+  throw new IndeterminateError('stream-timeout', `Stream ${streamArn} did not report ENABLED within ${timeoutMs / 1000} s`)
+}
+
+/** A record's ApproximateCreationDateTime in epoch seconds. A record without one is a wrong answer. */
+function createdAt(record: StreamRecord, which: string): number {
+  if (!(record.ApproximateCreationDateTime instanceof Date)) throw new Error(`the ${which} record has no ApproximateCreationDateTime`)
+  return record.ApproximateCreationDateTime.getTime() / 1000
 }
 
 describe('DynamoDB Streams — GetShardIterator AT_TIMESTAMP', { tags: ['streams', 'control-plane'] }, () => {
   let supported = true
   /** What creating the table and its stream threw, if it was anything but an unsupported fault. */
   let buildError: unknown
-  /** What writing or finding the two records threw. Only the tests that read them fail on it. */
-  let recordsError: unknown
+  /**
+   * The values from the two records that could not be had, each with the
+   * error that stopped it. A test fails on this only for the values it uses.
+   */
+  const unavailable = new Map<string, unknown>()
   let tableName: string
   let streamArn: string
   /** A shard of the stream, for the refusals, which don't read records. */
@@ -69,7 +80,7 @@ describe('DynamoDB Streams — GetShardIterator AT_TIMESTAMP', { tags: ['streams
       // The first Streams call, so a target that accepts the table but has no
       // streams answers here and skips.
       await waitForStreamEnabled(streamArn)
-      const shards = (await ddbStreams.send(new DescribeStreamCommand({ StreamArn: streamArn }))).StreamDescription?.Shards ?? []
+      const shards = (await describeStream(streamArn)).Shards
       if (!shards[0]?.ShardId) throw new Error('the enabled stream lists no shards')
       anyShardId = shards[0].ShardId
     } catch (e: unknown) {
@@ -84,6 +95,7 @@ describe('DynamoDB Streams — GetShardIterator AT_TIMESTAMP', { tags: ['streams
       }
       return
     }
+    let records: _Record[] = []
     try {
       await ddb.send(new PutItemCommand({ TableName: tableName, Item: { pk: { S: 'r' }, v: { S: 'first' } } }))
       await sleep(WRITE_GAP_MS)
@@ -91,10 +103,8 @@ describe('DynamoDB Streams — GetShardIterator AT_TIMESTAMP', { tags: ['streams
       secondWrittenLocal = Date.now()
       // A new table's stream can have several shards. Both records share a key,
       // so find the shard that holds them.
-      let records: _Record[] = []
       for (let attempt = 0; attempt < 30 && !recordShardId; attempt++) {
-        const shards = (await ddbStreams.send(new DescribeStreamCommand({ StreamArn: streamArn }))).StreamDescription?.Shards ?? []
-        for (const shard of shards) {
+        for (const shard of (await describeStream(streamArn)).Shards) {
           const it = await ddbStreams.send(new GetShardIteratorCommand({ StreamArn: streamArn, ShardId: shard.ShardId!, ShardIteratorType: 'TRIM_HORIZON' }))
           const res = await ddbStreams.send(new GetRecordsCommand({ ShardIterator: it.ShardIterator! }))
           if ((res.Records ?? []).length >= 2) {
@@ -104,18 +114,31 @@ describe('DynamoDB Streams — GetShardIterator AT_TIMESTAMP', { tags: ['streams
         }
         if (!recordShardId) await sleep(1000)
       }
-      if (!recordShardId) throw new Error('the two stream records never appeared in one shard')
-      const record = (v: string) => {
-        const found = records.find((r) => r.dynamodb?.NewImage?.v?.S === v)
-        if (!found) throw new Error(`no stream record for the ${v} write`)
-        return found.dynamodb!
-      }
-      firstCreated = record('first').ApproximateCreationDateTime!.getTime() / 1000
-      secondCreated = record('second').ApproximateCreationDateTime!.getTime() / 1000
-      firstSequence = record('first').SequenceNumber!
+      if (!recordShardId) throw new IndeterminateError('stream-timeout', 'the two stream records did not appear in one shard within the limit')
     } catch (e: unknown) {
-      recordsError = e
+      for (const name of ['recordShard', 'firstCreated', 'secondCreated', 'firstSequence']) unavailable.set(name, e)
+      return
     }
+    // Each value is taken on its own, so a record that lacks one fails only
+    // the tests that use it.
+    const record = (v: string): StreamRecord => {
+      const found = records.find((r) => r.dynamodb?.NewImage?.v?.S === v)
+      if (!found) throw new Error(`no stream record with the NewImage of the ${v} write`)
+      return found.dynamodb!
+    }
+    const take = (name: string, read: () => void) => {
+      try {
+        read()
+      } catch (e: unknown) {
+        unavailable.set(name, e)
+      }
+    }
+    take('firstCreated', () => { firstCreated = createdAt(record('first'), 'first') })
+    take('secondCreated', () => { secondCreated = createdAt(record('second'), 'second') })
+    take('firstSequence', () => {
+      firstSequence = record('first').SequenceNumber ?? ''
+      if (!firstSequence) throw new Error('the first record has no SequenceNumber')
+    })
   }, 180_000)
 
   afterAll(async () => {
@@ -127,9 +150,9 @@ describe('DynamoDB Streams — GetShardIterator AT_TIMESTAMP', { tags: ['streams
     if (buildError) throw buildError
   })
 
-  /** For the tests that read the two records: fails the test if they were never found. */
-  const needRecords = () => {
-    if (recordsError) throw recordsError
+  /** Fails the test with the error that kept any of these values from the records. */
+  const need = (...names: string[]) => {
+    for (const name of names) if (unavailable.has(name)) throw unavailable.get(name)
   }
 
   // A time well before any stream here, for the refusals that only need a number.
@@ -165,17 +188,17 @@ describe('DynamoDB Streams — GetShardIterator AT_TIMESTAMP', { tags: ['streams
   }
 
   it('starts at the oldest record for a time before the stream existed', async () => {
-    needRecords()
+    need('recordShard')
     expect(await readAt(1)).toEqual({ values: ['first', 'second'], next: true })
   })
 
   it('starts at the first record written at or after the time', async () => {
-    needRecords()
+    need('recordShard', 'firstCreated')
     expect((await readAt(firstCreated + 1)).values).toEqual(['second'])
   })
 
   it('returns no records, and a next iterator, for a past time after the last record', async () => {
-    needRecords()
+    need('recordShard', 'secondCreated')
     // Only a guard against sending a time the service still sees as the
     // future: it waits on the local clock alone, about 3.5 s after the second
     // write returned, and never longer than 5 s.
@@ -207,8 +230,8 @@ describe('DynamoDB Streams — GetShardIterator AT_TIMESTAMP', { tags: ['streams
   })
 
   it('refuses a SequenceNumber with AT_TIMESTAMP', async () => {
-    needRecords()
-    expect(await refusal({ ShardIteratorType: 'AT_TIMESTAMP', Timestamp: firstCreated, SequenceNumber: firstSequence }, recordShardId)).toEqual({
+    need('firstSequence')
+    expect(await refusal({ ShardIteratorType: 'AT_TIMESTAMP', Timestamp: PAST, SequenceNumber: firstSequence }, recordShardId)).toEqual({
       name: 'ValidationException',
       message: 'One or more parameter values were invalid: SequenceNumber should not be passed for this iterator type',
     })

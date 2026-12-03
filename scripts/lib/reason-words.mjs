@@ -11,6 +11,7 @@ export const REASON_WORDS = Object.freeze({
   'read-settle-timeout': 'a read that never settled',
   'vector-index-timeout': 'a vector index that never became active',
   'vector-consistency-timeout': 'a vector index that never caught up',
+  'stream-timeout': 'a stream that never became enabled or caught up',
   'import-timeout': 'an import that never finished',
   'throttle-exhausted': 'throttling that outlasted the retries',
   transport: 'a transport failure or 5xx',

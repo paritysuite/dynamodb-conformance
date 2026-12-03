@@ -1571,6 +1571,11 @@
         "data-plane",
         "vector"
       ],
+      "SearchVectors — search condition limits, met exactly": [
+        "search-vectors",
+        "data-plane",
+        "vector"
+      ],
       "SearchVectors — search condition limits and operand rules": [
         "search-vectors",
         "data-plane",

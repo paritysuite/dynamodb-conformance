@@ -27,6 +27,8 @@ export const INDETERMINATE_REASONS = [
   'vector-index-timeout',
   /** A vector index never reflected the expected items within its ceiling. */
   'vector-consistency-timeout',
+  /** A stream never reported ENABLED, or never showed the records just written, within its ceiling. */
+  'stream-timeout',
   /** An S3 import never left IN_PROGRESS within its ceiling. */
   'import-timeout',
   /** A throttle survived the SDK's configured retry (see src/client.ts). */
