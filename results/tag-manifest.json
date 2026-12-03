@@ -1178,6 +1178,12 @@
         "negative-path"
       ]
     },
+    "tests/tier2/streams/atTimestamp.test.ts": {
+      "DynamoDB Streams — GetShardIterator AT_TIMESTAMP": [
+        "streams",
+        "control-plane"
+      ]
+    },
     "tests/tier2/streams/basic.test.ts": {
       "DynamoDB Streams — basic": [
         "streams",
@@ -1554,6 +1560,27 @@
         "search-vectors",
         "data-plane",
         "vector"
+      ],
+      "SearchVectors — filter operators and missing attributes": [
+        "search-vectors",
+        "data-plane",
+        "vector"
+      ],
+      "SearchVectors — Number HASH attribute": [
+        "search-vectors",
+        "data-plane",
+        "vector"
+      ],
+      "SearchVectors — search condition limits, met exactly": [
+        "search-vectors",
+        "data-plane",
+        "vector"
+      ],
+      "SearchVectors — search condition limits and operand rules": [
+        "search-vectors",
+        "data-plane",
+        "vector",
+        "negative-path"
       ]
     },
     "tests/tier2/vectorSearch/writeValidation.test.ts": {
@@ -2185,6 +2212,18 @@
     "tests/tier3/validation-ordering/createTable.test.ts": {
       "CreateTable — validation ordering": [
         "create-table",
+        "control-plane",
+        "negative-path"
+      ],
+      "CreateTable — missing ProvisionedThroughput beside another fault": [
+        "create-table",
+        "control-plane",
+        "negative-path"
+      ],
+      "CreateTable — missing ProvisionedThroughput beside an empty index list": [
+        "create-table",
+        "gsi",
+        "lsi",
         "control-plane",
         "negative-path"
       ],

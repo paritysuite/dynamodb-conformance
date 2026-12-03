@@ -42,6 +42,14 @@ export const DIRECT_PROBE_ALLOW_LIST = {
     calls: 1,
     reason: 'the probe is the whole stream-history setup, which writes and toggles streams',
   },
+  'tests/tier2/streams/atTimestamp.test.ts': {
+    calls: 1,
+    reason: 'the first Streams call comes after provisioning a table with a stream, inside the same hook',
+  },
+  'tests/tier2/vectorSearch/validation.test.ts': {
+    calls: 3,
+    reason: 'setup after the vector-search probe has answered: two hooks that write items or build a table, and a catch around each item write',
+  },
   'tests/tier2/vectorSearch/updateLifecycle.test.ts': {
     calls: 3,
     reason: 'catches inside tests after the block already ran, not a probe before it',

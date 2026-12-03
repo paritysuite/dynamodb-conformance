@@ -705,7 +705,7 @@ tests/
                             # readCapacity, setFunctions, whereFunctions,
                             # whereOverlap, writeResponses
     resourcePolicy/         # basic
-    streams/                # basic, history
+    streams/                # atTimestamp, basic, history
     tableArn/               # batchItemCollectionMetrics, controlPlane,
                             # dataPlane
     tags/                   # basic

@@ -494,6 +494,32 @@ page lists them. The `?` mark on an operation or feature is now kept for a run
 that got no answer at all. One where none of the tests got an answer, in a run
 answered elsewhere, reads ✗ "no answer" and counts as all wrong.
 
+`vectorSearch/validation` has 18 more tests on the SearchVectors condition
+grammar. A filter attribute takes `<>`, `IN`, `BETWEEN`, `OR`, `NOT` and the
+two existence checks, and `<>`, `NOT` and `attribute_not_exists` match an item
+that lacks the attribute. Numbers on a filter attribute compare as doubles,
+while the HASH attribute matches the exact number. A condition is refused past
+50 comparisons, an `IN` past 100 values, 300 operators or 4,096 bytes, and for
+redundant parentheses, reversed or mixed-type `BETWEEN` bounds, the compared
+attribute as its own operand, or `contains`, `size` and `attribute_type`. Two
+equalities on one attribute now join the conditions that a missing table or
+index answers first.
+
+`streams/atTimestamp` has 8 tests on GetShardIterator with `AT_TIMESTAMP`. The
+iterator starts at the first record written at or after the time, at the oldest
+record for a time before the stream, and past the end for a time after the
+last record. A missing or zero `Timestamp` is refused with one message. A
+future one, a `Timestamp` with another iterator type, a `SequenceNumber` beside
+it and a string in its place are each refused with their own.
+
+`validation-ordering/createTable` has 16 tests on a provisioned table, with
+`BillingMode` sent or left out, that has no throughput and one other fault. An
+unknown `StreamViewType` or `SSEType` and the 51st tag are reported ahead of the
+missing throughput. `OnDemandThroughput`, an empty index list, an unused
+attribute definition and a disabled stream with a view type are reported as the
+missing throughput. All three verified against real AWS in eu-west-2 and
+us-west-2.
+
 ## 2026-11-22 (3.11.0)
 
 UpdateItem now caps the finished item at exactly 409,600 bytes, key included,

@@ -10,9 +10,7 @@ import {
   GetRecordsCommand,
   GetShardIteratorCommand,
   ListStreamsCommand,
-  type Shard,
   type _Stream,
-  type StreamDescription,
   type StreamStatus,
   type _Record,
 } from '@aws-sdk/client-dynamodb-streams'
@@ -20,6 +18,7 @@ import { ddb, ddbStreams } from '../../../src/client.js'
 import { indeterminateFrom } from '../../../src/indeterminate.js'
 import { isUnsupportedFault } from '../../../src/infra.js'
 import { deleteTable, uniqueTableName, waitUntilActive } from '../../../src/helpers.js'
+import { describeStream } from '../../../src/streams.js'
 
 // UpdateTable can disable a table's stream and enable one again. Each enable
 // makes a new stream under a new ARN, which differs from the last in the label
@@ -54,20 +53,6 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 /** A record as `<eventName>:<pk>`, which is enough to tell this file's writes apart. */
 function summarise(record: _Record): string {
   return `${record.eventName}:${record.dynamodb?.Keys?.pk?.S}`
-}
-
-/** DescribeStream with the whole shard list, following LastEvaluatedShardId. */
-async function describeStream(StreamArn: string): Promise<StreamDescription & { Shards: Shard[] }> {
-  const shards: Shard[] = []
-  let description: StreamDescription | undefined
-  let ExclusiveStartShardId: string | undefined
-  do {
-    const page = await ddbStreams.send(new DescribeStreamCommand({ StreamArn, ExclusiveStartShardId }))
-    description = page.StreamDescription
-    shards.push(...(description?.Shards ?? []))
-    ExclusiveStartShardId = description?.LastEvaluatedShardId
-  } while (ExclusiveStartShardId)
-  return { ...description, Shards: shards }
 }
 
 async function shardIdsOf(StreamArn: string): Promise<string[]> {
