@@ -267,12 +267,16 @@ If the region's answer really has changed:
    head.
 4. Cut the next version.
 
-Update Results Table also refuses a board when the tooling tests fail on it, and
-says so on the `scheduled-red` issue, opening one if none is open, with a link
-to the run. The draft release stays a draft until a board is published. Fix the
-failure on `main`, then dispatch Update Results Table with `run_id` set to the
-conformance run the issue names. That publishes the board and completes the
-release.
+Update Results Table also refuses a board when the tooling tests fail on it, or
+when `main` moved after the tests ran, and says so on the `scheduled-red` issue,
+opening one if none is open, with a link to the run. The draft release stays a
+draft until a board is published. Fix the failure on `main`, then dispatch
+Update Results Table with `run_id` set to the conformance run the issue names.
+That publishes the board and completes the release. A board refused because
+`main` moved needs no fix: dispatch it again as it is. A board measured from an
+older tag after grading criteria version 2 took effect is refused by the
+tooling tests by design, since it was measured the earlier way; measure a tag
+that carries version 2 instead.
 
 ## The site workspace (`site/`)
 
