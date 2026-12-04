@@ -27,7 +27,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 
-import { GRADE_BANDS, gradeOf, gradingCriteriaEffectiveLabel, rowConfigurationOf } from "../lib/scoring.mjs";
+import { GRADE_BANDS, gradeOf, gradingCriteriaEffectiveLabel, gradingVersionEffectiveLabel, rowConfigurationOf } from "../lib/scoring.mjs";
 import { checkAPlusPremise } from "../lib/premise.mjs";
 import { checkRegionalNotes, expectedRegionalNotes } from "../lib/regional-note.mjs";
 import { checkProseLiterals } from "../lib/prose-literals.mjs";
@@ -37,7 +37,11 @@ import { OPERATION_MARKS } from "../lib/matrix.mjs";
 import { directoryEntriesIn, licenceGaps } from "../lib/licence-links.mjs";
 import { FEATURE_LABELS } from "../lib/capabilities.mjs";
 import { NO_ANSWER_HREF } from "../lib/unanswered.mjs";
-import { divergingTotal, kindOf, parseStatement, plainText, shortStates, statedIn, statementProblems, tierProblems } from "../lib/not-scored-check.mjs";
+import { plainText } from "../lib/not-scored-check.mjs";
+import unansweredFixture from "../fixtures/board/_data/unanswered.js";
+import probeFaultFixture from "../fixtures/board/_data/probeFault.js";
+import { probeFaultFixtureCheck, probeFaultSweep } from "../lib/probe-faults.mjs";
+import { failCountSweep, methodChangeSweep, noAnswerListSweep, notScoredSweep, runLevelSweep, unansweredFixtureChecks } from "../lib/no-answer-check.mjs";
 import { figureDashIn } from "../lib/figure-dash.mjs";
 
 const failures = [];
@@ -45,6 +49,11 @@ const check = (ok, label, detail = "") => {
   if (ok) return console.log(`  ok    ${label}`);
   failures.push(`${label}${detail ? `: ${detail}` : ""}`);
   console.log(`  FAIL  ${label}${detail ? ` - ${detail}` : ""}`);
+};
+// A check whose result a lib module worked out, with the count line under it.
+const report = ({ ok, label, detail, note }) => {
+  check(ok, label, detail);
+  if (note) console.log(`        ${note}`);
 };
 
 // The two artefacts the A+ premise is checked from, read out of the build
@@ -92,6 +101,7 @@ try {
   for await (const f of glob("**/*.txt", { cwd: out })) pages.push(f);
   const read = async (f) => ({ path: `/${f}`, html: await readFile(join(out, f), "utf8") });
   const docs = await Promise.all(pages.map(read));
+  const pageOf = (path) => docs.find((d) => d.path === path)?.html ?? null;
 
   console.log(
     builtAt
@@ -223,118 +233,23 @@ try {
   );
   console.log(`        ${licencePages.length} target pages, ${directoryEntries.length} directory entries`);
 
-  // A run that got no answer at all publishes nothing beneath its headline:
-  // every operation and feature reads not scored for that reason, with no
-  // counts, and the findings section says why it lists none. Only such a run
-  // says so, so a run with an answer to even one test keeps its figures.
-  const runLevelMismatch = [];
-  let runLevelPages = 0;
-  let runLevelExpected = 0;
-  for (const t of JSON.parse(await readFile(join(out, "data", "latest.json"), "utf8")).targets) {
-    const page = docs.find((d) => d.path === `/targets/${t.slug}/index.html`);
-    if (!page || t.baseline) continue;
-    runLevelPages++;
-    // Read from the answered counts, so the check does not lean on the field
-    // that counts the unanswered ones.
-    // A run that recorded no test at all is the same case, with a total of 0.
-    const expected = t.counts.passed + t.counts.failed + t.counts.skipped === 0;
-    if (expected) runLevelExpected++;
-    // The spoken line, once per operation and feature; the tooltip repeats it.
-    const says = (page.html.match(/sr-only">[^<]*: not scored, because the run got no answer</g) ?? []).length;
-    const findingsLine = /None to list, because[\s\S]{0,200}?latest run got no answer/.test(page.html);
-    const counted = /\d+ diverging|\d+ not attempted|\(\d[\d,]* (?:pass|fail|skip)/.test(page.html);
-    const ok = expected
-      ? says === t.areas.length + t.capabilities.length && findingsLine && !counted
-      : says === 0 && !findingsLine;
-    if (!ok) runLevelMismatch.push(`${t.slug} (expected ${expected}, ${says} lines, findings line ${findingsLine}, counted ${counted})`);
-  }
-  check(
-    runLevelPages > 0 && runLevelMismatch.length === 0,
-    "a run that got no answer publishes no operation, feature or finding beneath its headline, and only such a run",
-    `${runLevelPages} page(s) read; ${runLevelMismatch.join(", ")}`,
-  );
-  console.log(`        ${runLevelPages} pages, ${runLevelExpected} expected to have got no answer`);
+  // Skips whose capability probe the target crashed on are counted beside
+  // coverage. The fixture page below holds the nonzero case, since the
+  // committed data may hold none.
+  const runsDoc = JSON.parse(await readFile(join(out, "data", "runs.json"), "utf8"));
+  report(probeFaultSweep(pageOf, latestTargets, runsDoc.runs));
 
-  // A not-scored row says why, in figures the endpoint publishes, everywhere
-  // it is shown. Each statement carries `data-not-scored`, so the check reads
-  // the element the page means rather than any sentence that matches. The
-  // page's sentence is parsed back into its figures (how many got no answer,
-  // of how many, the reasons' counts, passed, failed, not attempted) and each
-  // is compared with the endpoint; the board's cell or build line and the
-  // directory's entry have to state the count as a whole number; and each
-  // tier bar has to state its own tier's count. The same holds on every
-  // per-run page and run board against runs.json.
-  const unansweredMismatch = [];
-  let unansweredRows = 0;
-  let unansweredRead = 0;
-  const pageOf = (path) => docs.find((d) => d.path === path)?.html ?? null;
-  const directoryHtml = emulatorDirectory?.html ?? "";
-  const onBoard = (html, slug) => html.includes(`data-standing-name="${slug}"`) || html.includes(`href="/targets/${slug}"`);
-  const checkRow = (t, { page, board, where }) => {
-    const kind = kindOf(t);
-    const problems = [];
-    if (page) problems.push(...statementProblems(statedIn(page, t.slug), t));
-    if (page && kind === "tests") problems.push(...tierProblems(page, t));
-    if (board != null && onBoard(board, t.slug)) {
-      const said = statedIn(board, t.slug);
-      if (!kind && said.length) problems.push("board states a not-scored count for a scored row");
-      if (kind && !shortStates(said, t)) problems.push(`board says ${JSON.stringify(said)}`);
-    }
-    if (problems.length) unansweredMismatch.push(`${where}: ${problems.join("; ")}`);
-    return kind;
-  };
-  const boardHtml = pageOf("/index.html") ?? "";
-  for (const t of latestTargets) {
-    const page = pageOf(`/targets/${t.slug}/index.html`);
-    if (!page || t.baseline) continue;
-    unansweredRead++;
-    const kind = checkRow(t, { page, board: boardHtml, where: `/targets/${t.slug}` });
-    if (kind) unansweredRows++;
-    if (directoryHtml.includes(`id="project-${t.slug}"`)) {
-      const said = statedIn(directoryHtml, t.slug);
-      if (kind ? !shortStates(said, t) : said.length) unansweredMismatch.push(`directory ${t.slug} says ${JSON.stringify(said)}`);
-    }
-  }
-  let runPagesRead = 0;
-  let runRowsExpected = 0;
-  for (const run of JSON.parse(await readFile(join(out, "data", "runs.json"), "utf8")).runs) {
-    const runBoard = pageOf(`/runs/${run.id}/index.html`);
-    for (const t of run.targets) {
-      if (t.baseline || t.carried) continue;
-      const page = pageOf(`/targets/${t.slug}/${run.id}/index.html`);
-      if (!page) continue;
-      runPagesRead++;
-      if (checkRow(t, { page, board: runBoard, where: `/targets/${t.slug}/${run.id}` })) runRowsExpected++;
-    }
-  }
-  check(
-    unansweredRead > 0 && runPagesRead > 0 && unansweredMismatch.length === 0,
-    "a not-scored row states why in the endpoint's own figures, on its page, its tier bars, its board row and its directory entry, for the latest run and every past one",
-    `${unansweredRead} target page(s) and ${runPagesRead} run page(s) read; ${unansweredMismatch.slice(0, 6).join(" | ")}`,
-  );
-  console.log(`        ${unansweredRead} pages, ${unansweredRows} expected to state why they are not scored; ${runPagesRead} run pages, ${runRowsExpected} expected`);
+  // A run that got no answer at all publishes nothing beneath its headline,
+  // and a not-scored row says why in the endpoint's own figures everywhere it
+  // is shown (lib/no-answer-check.mjs).
+  report(runLevelSweep(pageOf, latestTargets));
+  report(notScoredSweep(pageOf, latestTargets, runsDoc.runs, { boardHtml: pageOf("/index.html") ?? "", directoryHtml: emulatorDirectory?.html ?? "" }));
 
-  // The sentence's failed count is the list below it. A not-scored page
-  // states how many tests failed and lists them under "Where it falls short";
-  // if the two are read from different regions' runs, the page contradicts
-  // itself, saying 170 failed above 175 listed.
-  const listMismatch = [];
-  let listsRead = 0;
-  for (const t of latestTargets) {
-    if (kindOf(t) !== "tests") continue;
-    const page = pageOf(`/targets/${t.slug}/index.html`);
-    const said = page && parseStatement(statedIn(page, t.slug)[0] ?? "");
-    if (!said) continue;
-    listsRead++;
-    const listed = divergingTotal(page);
-    if (said.failed !== listed) listMismatch.push(`${t.slug}: says ${said.failed} failed, lists ${listed} diverging`);
-  }
-  check(
-    listMismatch.length === 0,
-    "a not-scored page's failed count is the number of divergences it lists",
-    `${listsRead} page(s) read; ${listMismatch.join(", ")}`,
-  );
-  console.log(`        ${listsRead} not-scored pages with a failed count read`);
+  // A lettered row holding tests that got no answer says how its fails divide
+  // and lists the tests its endpoint row publishes, and a run's board labels a change of method where runs.json does.
+  report(failCountSweep(pageOf, latestTargets, runsDoc.runs));
+  report(noAnswerListSweep(pageOf, latestTargets));
+  report(methodChangeSweep(pageOf, runsDoc.runs));
 
   // Each statement links "got no answer" to the rule, which has to exist.
   const methodologyHtml = pageOf("/methodology/index.html") ?? "";
@@ -731,16 +646,18 @@ try {
     leftoverComments.slice(0, 3).map((d) => d.path).join(", "),
   );
 
-  // The criteria date is a predicate as well as a caption: the feed reads it to
-  // decide which runs predate the criteria. A page stating a different one
-  // would caption history differently from the way the feed treats it. The
-  // methodology renders it, and nowhere else states a date of its own.
-  const criteriaLabel = gradingCriteriaEffectiveLabel();
+  // The date the current criteria version took effect is a predicate as well
+  // as a caption: the movement across it carries the method-change label. A
+  // page stating a different one would caption history differently from the
+  // way the board treats it. The methodology renders it, and nowhere else
+  // states a date of its own. The earlier date, from which runs carry a letter
+  // at all, is the feed's predicate and is held to the same rule below.
+  const criteriaLabels = [gradingVersionEffectiveLabel(), gradingCriteriaEffectiveLabel()];
   const methodology = docs.find((d) => d.path === "/methodology/index.html");
   check(
-    Boolean(methodology?.html.includes(criteriaLabel)),
-    "the methodology renders the criteria date from the constant",
-    `looking for "${criteriaLabel}"`,
+    Boolean(methodology?.html.includes(criteriaLabels[0])),
+    "the methodology renders the criteria version's date from the constant",
+    `looking for "${criteriaLabels[0]}"`,
   );
 
   // Any other long-form date on a page that also talks about the criteria is a
@@ -749,7 +666,7 @@ try {
   for (const d of docs) {
     if (!d.path.endsWith(".html") || d.path === "/methodology/index.html") continue;
     for (const m of d.html.matchAll(/\b\d{1,2} (?:January|February|March|April|May|June|July|August|September|October|November|December) 20\d\d\b/g)) {
-      if (m[0] !== criteriaLabel) continue;
+      if (!criteriaLabels.includes(m[0])) continue;
       // The date itself is fine to print; stating it as the criteria's effective
       // date somewhere other than the one page that owns it is not.
       const around = d.html.slice(Math.max(0, m.index - 200), m.index + 200);
@@ -972,6 +889,15 @@ try {
       "a target page's per-region intro says a run is not scored instead of naming a headline, and only then",
       `not scored: "${textOf(notScoredIntro).trim().slice(0, 80)}"; lettered: "${textOf(letteredIntro).trim().slice(0, 80)}"`,
     );
+
+    // ── A run with tests that got no answer ─────────────────────────────────
+    //
+    // The committed data may hold no lettered row with unanswered tests, or no
+    // probe that crashed, so fixture pages render both (lib/no-answer-check.mjs
+    // and lib/probe-faults.mjs say what each is held to).
+    const unaPage = await readFile(join(fixtureOut, "unanswered.html"), "utf8");
+    for (const c of unansweredFixtureChecks(await unansweredFixture(), unaPage)) report(c);
+    report(probeFaultFixtureCheck(await probeFaultFixture(), await readFile(join(fixtureOut, "probe-fault.html"), "utf8")));
   } catch (err) {
     // A fixture that cannot be built from the data is a failure of this gate,
     // named, not an abort that leaves the checks after it unreported.

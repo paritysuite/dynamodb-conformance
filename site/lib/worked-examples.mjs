@@ -184,12 +184,14 @@ export function regionalSpread(model) {
     // what the sentence claims - "beyond its headline". Not from the lowest
     // failure count on the board: those coincide today, because the headline is
     // the best-matching region, but only while every region with fewer failures
-    // is also eligible to be one. A region carrying indeterminates is not scored
-    // and so cannot be a headline, while its failure count is still real, and
-    // max-minus-min would then report a gap no row ever published.
+    // is also eligible to be one. A region the registry rules out cannot be a
+    // headline while its failure count is still real, and max-minus-min would
+    // then report a gap no row ever published. A test that got no answer counts
+    // as a fail, as it does in the divergence figure.
     const headline = regions.find((r) => r.region === t.suiteHeadlineRegion) ?? regions[0];
     if (!headline || headline.divergenceValue == null || t.divergenceWorst == null) continue;
-    const tests = Math.max(...regions.map((r) => r.failed)) - headline.failed;
+    const wrong = (r) => r.failed + (r.indeterminate ?? 0);
+    const tests = Math.max(...regions.map(wrong)) - wrong(headline);
     const better = !widest || tests > widest.tests || (tests === widest.tests && t.slug < widest.slug);
     if (!better) continue;
     widest = {

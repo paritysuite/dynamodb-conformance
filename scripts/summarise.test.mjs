@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { buildBadge, writeBadges } from './badges.mjs'
 import { testIdentities } from './lib/identity.mjs'
-import { GROUND_TRUTH_SLUG, axesOf, isTargetResultFile, loadScoringContext, scoreTarget, verdictsForRegion } from './lib/score.mjs'
+import { GROUND_TRUTH_SLUG, axesOf, isRunUnanswered, isTargetResultFile, loadScoringContext, scoreTarget, verdictsForRegion } from './lib/score.mjs'
 import { classifyResults } from './lib/classify.mjs'
 import { splitFor } from './lib/registry.mjs'
 import { committedGradingInputs } from './lib/measured.mjs'
@@ -38,6 +38,13 @@ import {
   tableRows,
   writeSummaryFile,
 } from './summarise.mjs'
+
+// Tests that read and score every committed results file take about 0.4 s
+// alone, and many times that when the machine is busy (several test runs at
+// once, or a CI runner shared with other jobs). Vitest's 5 s default then
+// times them out, which reads as a failure of the board rather than of the
+// clock, so they get a limit sized to the work.
+const WHOLE_BOARD_MS = 60_000
 
 const DAY = '2026-07-06'
 const health = (regions) => ({ regions })
@@ -156,6 +163,31 @@ describe('buildSummary', () => {
     expect(t.regions['eu-west-2'].rate).toBe(66.7)
     expect(t.headline).toEqual({ region: 'us-east-1', rate: 100 })
     expect(summary.schemaVersion).toBe(SUMMARY_SCHEMA_VERSION)
+  })
+
+  it('carries the skips whose probe got a server fault, per region and tier, only on a row that has any', () => {
+    const crashed = suiteDoc('passed')
+    crashed.testResults.push({
+      name: '/repo/tests/tier2/partiql.test.ts',
+      assertionResults: ['p1', 'p2'].map((fullName) => ({
+        title: fullName,
+        fullName,
+        status: 'skipped',
+        meta: { probeServerFault: { message: 'SyntaxError (HTTP 500): Unexpected token' } },
+      })),
+    })
+    const summary = buildSummary([target('alpha', crashed), target('beta', suiteDoc('passed'))], {
+      registry: REGISTRY,
+      health: HEALTHY,
+    })
+    for (const region of ['eu-west-2', 'us-east-1']) {
+      const alpha = summary.targets.alpha.regions[region]
+      expect(alpha).toMatchObject({ skipped: 2, skippedOnFault: 2 })
+      expect(alpha.tiers.tier2).toEqual({ p: 0, f: 0, s: 2, i: 0, sf: 2 })
+      const beta = summary.targets.beta.regions[region]
+      expect('skippedOnFault' in beta).toBe(false)
+      expect('sf' in beta.tiers.tier2).toBe(false)
+    }
   })
 
   it('carries the ground-truth run date and pins its rate at 100 (self-agreement)', () => {
@@ -312,7 +344,7 @@ describe('buildSummary', () => {
       // nothing to check. Vacuous is a real state now, not a bug: the per-row
       // assertions re-arm the moment any row returns to zero divergence.
       if (zeroDivergence === 0) return
-    })
+    }, WHOLE_BOARD_MS)
   })
 })
 
@@ -746,6 +778,36 @@ describe('tableRows tie-break', () => {
     expect(gt.divergence).toBe('0.0%')
   })
 
+  // Real AWS keeps the rule that any unanswered test leaves a figure out, on
+  // the headline and on every tier cell, even though an emulator row with the
+  // same counts is graded.
+  it('leaves the measured ground truth row unscored where a lane got no answer', () => {
+    const summary = {
+      groundTruth: {
+        slug: GROUND_TRUTH_SLUG,
+        runDate: '2026-07-29',
+        suiteSize: 10,
+        rate: 100,
+        counts: {
+          passed: 9,
+          failed: 0,
+          skipped: 0,
+          indeterminate: 1,
+          count: 10,
+          tiers: {
+            tier1: { p: 4, f: 0, s: 0, i: 1 },
+            tier2: { p: 3, f: 0, s: 0, i: 0 },
+            tier3: { p: 2, f: 0, s: 0, i: 0 },
+          },
+        },
+      },
+      targets: {},
+    }
+    const gt = tableRows(summary).find((r) => r.slug === GROUND_TRUTH_SLUG)
+    expect([gt.divergence, gt.coverage]).toEqual(['-', '-'])
+    expect([gt.tier1, gt.tier2, gt.tier3]).toEqual(['-', '0.0%', '0.0%'])
+  })
+
   it('orders by grade, so a better letter sits above a row diverging less but covering less', () => {
     const scored = (failed, skipped) => {
       const count = 1000
@@ -1042,43 +1104,55 @@ function badgeDrift(summary, readBadge) {
 }
 
 describe('badge and summary agree on a row that is not scored', () => {
-  // One indeterminate observation and the run is not scored.
-  const unscoredDoc = () => {
+  // A run that answered nothing is not scored: here a run-level sidecar, which
+  // classifies every test as unanswered.
+  const sidecar = { runLevel: [{ reason: 'table-active-timeout', phase: 'provisioning' }] }
+  // One test-level unanswered test in an otherwise answered run. It counts as
+  // a fail, so this row is graded.
+  const unansweredDoc = () => {
     const doc = suiteDoc('passed')
     doc.testResults[0].assertionResults[1].status = 'failed'
     doc.testResults[0].assertionResults[1].meta = { indeterminate: { reason: 'transport', at: 'test' } }
     return doc
   }
-  // Named to sort first by name, so the table placing it last is the grade
+  // Named to sort first by name, so the table placing them lower is the grade
   // order at work rather than the alphabet.
-  const docs = { lettered: suiteDoc('passed'), 'aa-unscored': unscoredDoc() }
+  const docs = { lettered: suiteDoc('passed'), 'aa-unscored': suiteDoc('passed'), 'ab-unanswered': unansweredDoc() }
+  const sidecars = { 'aa-unscored': sidecar }
   const context = { registry: REGISTRY, health: HEALTHY, observed: ['eu-west-2', 'us-east-1'] }
   const summary = buildSummary(
-    Object.entries(docs).map(([slug, doc]) => target(slug, doc)),
+    Object.entries(docs).map(([slug, doc]) => target(slug, doc, { sidecar: sidecars[slug] ?? null })),
     { registry: REGISTRY, health: HEALTHY, suiteTests: FIXTURE_SUITE },
   )
   const badge = (message) => ({ schemaVersion: 1, label: 'parity', message, color: 'lightgrey' })
-
-  it('the badge writer badges both rows the way the summary reads them', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'badges-'))
-    for (const [slug, doc] of Object.entries(docs)) {
-      writeFileSync(join(dir, `${slug}.json`), JSON.stringify(doc))
+  const writeDocs = (dir, slugs = Object.keys(docs)) => {
+    for (const slug of slugs) {
+      writeFileSync(join(dir, `${slug}.json`), JSON.stringify(docs[slug]))
+      if (sidecars[slug]) writeFileSync(join(dir, `${slug}.indeterminate.json`), JSON.stringify(sidecars[slug]))
     }
+  }
+
+  it('the badge writer badges every row the way the summary reads it', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'badges-'))
+    writeDocs(dir)
     const { written } = writeBadges(dir, context, FIXTURE_SUITE)
-    expect(written).toBe(2)
+    expect(written).toBe(3)
     const read = (slug) => {
       const path = join(dir, `${slug}.badge.json`)
       return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : undefined
     }
     expect(read('lettered')).toMatchObject({ message: 'A+' })
     expect(read('aa-unscored')).toEqual(badge('not scored'))
+    // One of three tests unanswered is a third of the suite wrong: a D, not
+    // `not scored`.
+    expect(read('ab-unanswered')).toEqual({ schemaVersion: 1, label: 'parity', message: 'D', color: 'red' })
     expect(badgeDrift(summary, read)).toEqual([])
   })
 
   it('a lettered badge is overwritten when its target\'s run is not scored', () => {
     // The URL may already sit in someone's README carrying the last letter.
     const dir = mkdtempSync(join(tmpdir(), 'badges-'))
-    writeFileSync(join(dir, 'aa-unscored.json'), JSON.stringify(docs['aa-unscored']))
+    writeDocs(dir, ['aa-unscored'])
     writeFileSync(
       join(dir, 'aa-unscored.badge.json'),
       JSON.stringify({ schemaVersion: 1, label: 'parity', message: 'A', color: 'green' }),
@@ -1088,12 +1162,14 @@ describe('badge and summary agree on a row that is not scored', () => {
   })
 
   it('accepts a not-scored badge only where the summary row is not scored', () => {
-    const agree = { lettered: badge('A+'), 'aa-unscored': badge('not scored') }
+    const agree = { lettered: badge('A+'), 'aa-unscored': badge('not scored'), 'ab-unanswered': badge('D') }
     expect(badgeDrift(summary, (slug) => agree[slug])).toEqual([])
     // A lettered row wearing a not-scored badge, and the reverse, both fail.
-    const swapped = { lettered: badge('not scored'), 'aa-unscored': badge('A+') }
+    // So does a graded row with unanswered tests wearing one.
+    const swapped = { lettered: badge('not scored'), 'aa-unscored': badge('A+'), 'ab-unanswered': badge('not scored') }
     expect(badgeDrift(summary, (slug) => swapped[slug])).toEqual([
       'aa-unscored: A+ (expected not scored)',
+      'ab-unanswered: not scored (expected D)',
       'lettered: not scored (expected A+)',
     ])
     // So does a missing badge.
@@ -1102,14 +1178,18 @@ describe('badge and summary agree on a row that is not scored', () => {
     ])
   })
 
-  it('the README table prints the row as not scored, below every lettered row', () => {
+  it('the README table prints the run that answered nothing as not scored, below every lettered row', () => {
     const lines = renderTable(summary).split('\n').filter((l) => l.startsWith('| '))
     const at = (name) => lines.findIndex((l) => l.startsWith(`| ${name} |`))
     expect(at('lettered')).toBeGreaterThan(-1)
     expect(at('aa unscored')).toBeGreaterThan(at('lettered'))
+    expect(at('aa unscored')).toBeGreaterThan(at('ab unanswered'))
     const cells = lines[at('aa unscored')].split('|').map((c) => c.trim())
     // Target, Grade, Version, Divergence, Coverage, Fail, Skip, Tier 1-3, Regions.
     expect(cells.slice(1, 6)).toEqual(['aa unscored', 'not scored', '1.0.0', '-', '-'])
+    // No unanswered count in its Fail cell, and no tier figures: nothing in
+    // the run was measured.
+    expect(cells.slice(6, 11)).toEqual(['0', '0', '-', '-', '-'])
     // No Regions count either: a cohort is the regions a scored headline
     // matched, and this row has no scored headline.
     expect(cells[11]).toBe('-')
@@ -1119,6 +1199,34 @@ describe('badge and summary agree on a row that is not scored', () => {
     const rows = tableRows(summary)
     expect(rows.find((r) => r.slug === 'aa-unscored')).toMatchObject({ cohort: '-', cohortLabel: '-' })
     expect(rows.find((r) => r.slug === 'lettered').cohortLabel).not.toBe('-')
+  })
+
+  it('the README table grades a run with an unanswered test, and its Fail cell counts it', () => {
+    const lines = renderTable(summary).split('\n').filter((l) => l.startsWith('| '))
+    const row = lines.find((l) => l.startsWith('| ab unanswered |'))
+    const cells = row.split('|').map((c) => c.trim())
+    // One of three tests unanswered: a third of the suite wrong, all of it
+    // attempted. Fail over the suite size is the divergence. The footnote is
+    // the split test, which this target fails in eu-west-2.
+    expect(cells.slice(1, 8)).toEqual([
+      'ab unanswered',
+      'D[^regions-ab-unanswered]',
+      '1.0.0',
+      '33.3%',
+      '100.0%',
+      '1 (1 no answer)',
+      '0',
+    ])
+    // Tier 1 holds the unanswered test and one pass; tier 3 the split test.
+    expect(cells.slice(8, 11)).toEqual(['50.0%', '-', '0.0%'])
+    expect(cells[11]).not.toBe('-')
+    // The summary keeps the two counts apart, and its rate counts the
+    // unanswered test against the target.
+    const best = summary.targets['ab-unanswered'].regions[summary.targets['ab-unanswered'].headline.region]
+    expect(best).toMatchObject({ failed: 0, indeterminate: 1, count: 3 })
+    expect(summary.targets['ab-unanswered'].headline.rate).toBeCloseTo(66.7, 10)
+    // A run that answered nothing has no rate at all, rather than 0%.
+    for (const r of Object.values(summary.targets['aa-unscored'].regions)) expect(r.rate).toBeNull()
   })
 })
 
@@ -1157,6 +1265,14 @@ describe('committed results pipeline', () => {
     }
     expect(Object.keys(fresh.targets).length).toBeGreaterThan(0)
     expect(badgeDrift(fresh, read), 'badges disagree with the summary headline').toEqual([])
+    // Only a run that answered nothing goes without a letter. Some unanswered
+    // tests count as fails, so a run holding them is graded like any other.
+    for (const [slug, t] of Object.entries(fresh.targets)) {
+      const best = t.regions[t.headline.region]
+      if (best.indeterminate > 0 && !isRunUnanswered(best)) {
+        expect(expectedBadgeMessage(t), slug).not.toBe('not scored')
+      }
+    }
     // And the table's Total column is rendered from the same headline.
     // Variants nest, so flatten before asserting: the invariant covers every
     // scored target, including the ones that are not their own row.
@@ -1165,6 +1281,20 @@ describe('committed results pipeline', () => {
       const row = rows.find((r) => r.slug === slug)
       expect(row.total).toBe(t.headline.rate === null ? '-' : `${t.headline.rate.toFixed(1)}%`)
     }
+  })
+
+  it('every graded row\'s Fail cell over the suite size is its divergence', () => {
+    // The README defines Divergence as Fail / Total, so the Fail cell has to
+    // carry every test the divergence counts, unanswered ones included.
+    const rows = tableRows(fresh).flatMap((r) => [r, ...(r.variants ?? [])])
+    let checked = 0
+    for (const row of rows) {
+      if (row.divergenceValue == null) continue
+      const fails = Number(row.fail.split(' ')[0])
+      expect((fails / row.count) * 100, row.slug).toBeCloseTo(row.divergenceValue, 10)
+      checked++
+    }
+    expect(checked).toBeGreaterThan(1)
   })
 
   it('every published results file covers the full suite - one denominator under every figure', () => {
@@ -1340,7 +1470,7 @@ describe('committed results pipeline', () => {
     for (const f of files) {
       expect(hash(f), `${f} was modified by the results pipeline`).toBe(before[f])
     }
-  })
+  }, WHOLE_BOARD_MS)
 })
 
 describe('readTargets', () => {

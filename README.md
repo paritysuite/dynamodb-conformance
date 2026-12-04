@@ -73,10 +73,10 @@ _Suite v3.11.0, measured against real DynamoDB on 2026-11-29. Region health as o
 | [AWS Emulator](https://github.com/aws/aws-emulator) | C | 1.0.823 | 15.7% | 97.5% | 300 | 47 | 1.8% | 12.9% | 25.6% | 32 of 32 |
 | [LocalStack](https://www.localstack.cloud) | D | 2026.11.1 | 27.5% | 96.9% | 525 | 60 | 1.0% | 23.8% | 45.3% | 32 of 32 |
 | [Dynalite](https://github.com/architect/dynalite) | D | 4.0.0 | 15.2% | 57.0% | 290 | 820 | 11.2% | 5.3% | 23.6% | 32 of 32 |
+| [DynamoDB Local](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBLocal.html) | D | 6ada631ec7aa | 30.5% | 95.9% | 581 (3 no answer) | 79 | 8.3% | 22.9% | 48.0% | 32 of 32 |
+| [Alternator](https://github.com/scylladb/scylladb) | F | 2026.4.0 | 28.8% | 59.9% | 549 (4 no answer) | 766 | 19.3% | 6.0% | 48.3% | 32 of 32 |
 | [Kumo](https://github.com/sivchari/kumo) | F | 7b15ae8b6e4b | 44.3% | 67.4% | 845 | 622 | 47.1% | 10.7% | 63.2% | 32 of 32 |
-| [Alternator](https://github.com/scylladb/scylladb) | not scored | 2026.4.0 | - | - | 545 | 766 | 19.3% | - | 48.3% | - |
-| [DynamoDB Local](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBLocal.html) | not scored | 6ada631ec7aa | - | - | 578 | 79 | 8.3% | - | 48.0% | - |
-| [Phoenix-Adapters](https://github.com/apache/phoenix-adapters) | not scored | 04d5cbd9d541 | - | - | 730 | 125 | - | - | - | - |
+| [Phoenix-Adapters](https://github.com/apache/phoenix-adapters) | F | 04d5cbd9d541 | 69.9% | 93.4% | 1333 (603 no answer) | 125 | 36.9% | 76.2% | 85.3% | 32 of 32 |
 <!-- results:end -->
 
 **Divergence** is `Fail / Total` and **Coverage** is `(Pass + Fail) / Total`,
@@ -124,12 +124,15 @@ outright.
 
 A skipped test is deliberate: each test file probes for feature support in
 `beforeAll` and skips itself when the target doesn't implement that operation,
-so a skip records scope rather than a gap in correctness. An indeterminate test
-is a failed observation - a timeout, an exhausted throttle, a transport fault -
-and counts neither for nor against a target, because nobody knows what the
-answer was. A run with any indeterminate test is not scored: its row reads
-`not scored`, with no divergence, coverage or region count, and so does its
-badge, until a run gets an answer to every test.
+so a skip records scope rather than a gap in correctness. A test that gets no
+answer - a timeout, an exhausted throttle, a transport fault - counts as a fail
+on an emulator, so not answering can never score better than a wrong answer.
+The Fail column includes these tests and says in brackets how many got no
+answer. Each emulator job re-runs those tests once, and only a second no-answer
+stands. A run that got no answer to any of its tests is not scored: its row
+reads `not scored`, with no divergence, coverage or region count, and so does
+its badge. Real DynamoDB keeps the earlier rule, under which a test with no
+answer counts neither for nor against it.
 
 DynamoDB is the ground truth, recorded per region. Real DynamoDB disagrees with
 itself in a handful of places (the admitted cases are in `registry/splits.json`),
@@ -214,8 +217,9 @@ behaviour has value - and they all carry the `cloud-only` tag, so
 - Resource-based policies
 - Account reads (DescribeLimits, DescribeEndpoints)
 
-Import/Export and Kinesis lean on slow async control-plane calls that make poor
-gate material, so they run in a separate non-gating job via
+Import/Export, Kinesis and the two backups files lean on slow async
+control-plane calls that make poor gate material (a restore of a three-item
+table has taken 14 minutes), so they run in a separate non-gating job via
 `npm run test:integrations` rather than on the gating run. They still run
 against real AWS every scheduled run, and the ground-truth coverage check
 fails if they don't.
@@ -616,7 +620,7 @@ npm test
 
 The full suite includes slow online-index lifecycle tests: the UpdateTable GSI tests that add and remove Global Secondary Indexes from existing tables, plus the UpdateTable vector index tests, which backfill on the same machinery. Among those, the test asserting that the table cannot be deleted while an index is still being created cancels the index rather than waiting the backfill out, so it costs about a minute. On real DynamoDB, each index creation triggers a backfill that usually takes 5-15 minutes even on small tables, and has been observed taking 25+ on a slow night (a 25-item vector index took ~17). These tests are important for conformance but they dominate runtime against real AWS.
 
-`test:quick` excludes the online-index lifecycle tests (GSI and vector) for faster local iteration. CI's gating real-DynamoDB job runs `test:gating`, which drops those *and* the S3 and Kinesis integration suites (see "Operations every emulator skips" above), so a slow async import can't redden the build. Emulator targets run the full `npm test` since index creation is instant locally.
+`test:quick` excludes the online-index lifecycle tests (GSI and vector) for faster local iteration. CI's gating real-DynamoDB job runs `test:gating`, which drops those *and* the S3, Kinesis and backups suites (see "Operations every emulator skips" above), so a slow async import can't redden the build. Emulator targets run the full `npm test` since index creation is instant locally.
 
 Nothing is dropped from real AWS by being off the gate, only moved. Real-AWS
 coverage runs in three lanes, split by runtime rather than by importance:
@@ -624,7 +628,7 @@ coverage runs in three lanes, split by runtime rather than by importance:
 | Lane | Scope | Gates the build |
 |------|-------|-----------------|
 | `test:gating` | the suite minus the two below | yes |
-| `test:integrations` | S3 export/import, Kinesis | no |
+| `test:integrations` | S3 export/import, Kinesis, backups and restores | no |
 | `test:gsi` | the UpdateTable online-index lifecycle tests (GSI and vector) | no |
 
 The GSI lane exists because a full green run of that file was measured at
@@ -653,16 +657,20 @@ one thing here that is never allowed to be quiet.
 ```text
 tests/
   tier1/
-    batchGetItem/           # basic, projection, validation
-    batchWriteItem/         # basic, indexKeyValidation, validation
-    createTable/            # basic, config, gsi, lsi, specValidation
-    deleteItem/             # basic, conditionExpressionParens, validation
+    batchGetItem/           # basic, consumedCapacity, projection, validation
+    batchWriteItem/         # basic, consumedCapacity, indexKeyValidation,
+                            # itemCollectionMetrics, validation
+    createTable/            # basic, concurrency, config, gsi, lsi,
+                            # specValidation, states
+    deleteItem/             # basic, concurrency, conditionExpressionParens,
+                            # consumedCapacity, validation
     deleteTable/            # basic
     describeTable/          # basic, indexes
     getItem/                # basic, consumedCapacity, projection, validation
     listTables/             # basic
-    putItem/                # basic, binaryKeys, conditionExpressionParens,
-                            # conditions, consumedCapacity, dataTypes,
+    putItem/                # basic, binaryKeys, concurrency,
+                            # conditionExpressionParens, conditions,
+                            # consumedCapacity, dataTypes,
                             # expressions, indexConsumedCapacity,
                             # indexKeyValidation, itemCollectionMetrics,
                             # numberFormat, numericKeys, validation
@@ -671,12 +679,16 @@ tests/
                             # gsiHashOnlyPagination, indexConsumedCapacity,
                             # indexTieOrder, keyConditionParens,
                             # keyConditionSemantics, lsi, numericKeys,
-                            # projection, select, selectOnIndexes, validation
+                            # pagination, projection, select, selectOnIndexes,
+                            # validation
     scan/                   # basic, consumedCapacity, filterExpressionParens,
                             # filterOperandOrder, filterOperators, gsi,
-                            # gsiPagination, lsi, lsiPagination, parallel,
-                            # projection, select, validation
-    updateItem/             # basic, conditions, expressionHygiene, paths,
+                            # gsiPagination, indexTieOrder, lsi, lsiPagination,
+                            # pagination, parallel, projection, select,
+                            # validation
+    updateItem/             # basic, concurrency, conditions, consumedCapacity,
+                            # expressionHygiene, listIndexes, missingItem,
+                            # missingItemIndexed, pathValidation, paths,
                             # validation
     updateTable/            # basic, config
   tier2/
@@ -686,16 +698,20 @@ tests/
     export/                 # exportImport
     kinesis/                # streamingDestination
     multiAttributeKeys/     # query
-    partiql/                # batchExecuteStatement, comparison,
+    partiql/                # batchExecuteStatement, comparison, concurrency,
                             # executeStatement, executeTransaction,
                             # fromFirstUpdate, grammar, indexQualifier,
                             # indexTieOrder, multiAttributeIndex, orReads,
                             # readCapacity, setFunctions, whereFunctions,
                             # whereOverlap, writeResponses
     resourcePolicy/         # basic
-    streams/                # basic
+    streams/                # atTimestamp, basic, history
+    tableArn/               # batchItemCollectionMetrics, controlPlane,
+                            # dataPlane
     tags/                   # basic
-    transactions/           # transactGet, transactWrite, transactWriteIndexKeys
+    transactions/           # clientRequestToken, concurrency, consumedCapacity,
+                            # transactGet, transactWrite,
+                            # transactWriteIndexKeys, updateMissingItem
     ttl/                    # basic
     updateTable/            # gsi
     vectorSearch/           # consumedCapacity, lifecycle, partiql, search,
@@ -718,8 +734,8 @@ tests/
     limits/                 # batchLimits, emptyValues, expressionSize,
                             # itemSize, itemSizeBySurface, keyLength,
                             # leadingUnderscore, nestingDepth, numberByteSize,
-                            # numberExponent, numberPrecision, reservedWords,
-                            # responseSize, transactionLimits
+                            # numberExponent, numberPrecision, pageBoundary,
+                            # reservedWords, responseSize, transactionLimits
     validation-ordering/    # batchOperations, createTable, deepRequests,
                             # deleteItem, index, partiql, putItem, query,
                             # queryKeyCondition, scan, transactions, updateItem
@@ -729,6 +745,7 @@ tests/
 
 - `src/client.ts` - DynamoDB and Streams client, configured from the `DYNAMODB_ENDPOINT` env var
 - `src/helpers.ts` - table lifecycle, assertion helpers (`expectDynamoError`, `cleanupItems`, `waitForGsiConsistency`)
+- `src/probe.ts` - capability probes (`probeSupport`, `skipIfDeclined`): every block-level probe goes through it, and `scripts/lib/probe-sites.mjs` names the few that keep a single attempt
 - `src/vector.ts` - vector search feature probes (`skipUnlessSearchVectors`, `skipUnlessVectorIndexes`) and index-aware waiters (`waitForVectorIndexActive`, `waitForVectorSearchable`)
 - `src/setup.ts` - per-file beforeAll that creates the shared tables the running file declared
 - `src/types.ts` - `TestTableDef` and `KeyDef` types
@@ -820,7 +837,11 @@ shared tables in `beforeAll` and never resets the target. And for any operation
 the engine doesn't implement it must return `UnknownOperationException`, a
 message matching `unknown operation` / `not implemented` / `unsupported
 operation` / `is not supported`, or HTTP 501. That's what `isUnsupportedFault`
-in `src/infra.ts` looks for; anything else arrives as an ordinary error and the
+in `src/unsupported.ts` looks for. A capability probe that gets a server fault
+(a 5xx other than 501, or a body the SDK can't parse) on two attempts in a row
+also skips the feature, so a shim that crashes on an operation it lacks has
+that feature skipped rather than failed. Those skips are counted and published
+apart from the declared ones. Anything else arrives as an ordinary error and the
 operation is scored as a failure instead of a skip.
 
 ### Test data

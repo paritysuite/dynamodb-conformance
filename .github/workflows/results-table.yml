@@ -3,6 +3,11 @@ name: Update Results Table
 # Regenerate the README results table from a conformance run's artifacts and
 # commit it back. Runs automatically when a Conformance Tests run finishes on
 # main, and on demand from the Actions tab.
+#
+# Two jobs. `update` installs dependencies, regenerates and tests the board, and
+# commits it locally; it never holds the results bot's key. `publish` runs no
+# dependency code and is the only job given that key: it applies the commit and
+# pushes it.
 on:
   workflow_run:
     workflows: ["Conformance Tests"]
@@ -14,8 +19,10 @@ on:
         required: false
         default: ""
 
+# GITHUB_TOKEN only reads. The push uses the results bot's token, minted in
+# the publish job.
 permissions:
-  contents: write
+  contents: read
   actions: read
 
 # Serialise table commits so a manual run and an auto run can't race the push.
@@ -47,31 +54,37 @@ jobs:
        github.event.workflow_run.head_branch == 'main' &&
        github.event.workflow_run.head_repository.full_name == github.repository)
 
-    steps:
-      - name: Mint a token for the results bot
-        id: app-token
-        uses: actions/create-github-app-token@v3
-        with:
-          client-id: ${{ vars.RESULTS_BOT_CLIENT_ID }}
-          private-key: ${{ secrets.RESULTS_BOT_PRIVATE_KEY }}
-          permission-contents: write
+    outputs:
+      # Set only when there is a commit to push, and read by the publish job.
+      committed: ${{ steps.commit.outputs.committed }}
+      # The main commit the board was built on, which the publish job applies
+      # the bundle to before rebasing it onto wherever main is by then.
+      base: ${{ steps.commit.outputs.base }}
+      # The uploaded bundle, which the publish job downloads by id.
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      # The conformance run the board was built from, which report-refused
+      # names in its recovery when the dispatch left run_id blank.
+      run-id: ${{ steps.run.outputs.id }}
 
+    steps:
       - uses: actions/checkout@v7
         with:
           ref: main
           fetch-depth: 0
-          token: ${{ steps.app-token.outputs.token }}
+          persist-credentials: false
 
       - uses: actions/setup-node@v7
         with:
           node-version: 24
 
+      - run: npm ci
+
       - name: Resolve conformance run
         id: run
         env:
           GH_TOKEN: ${{ github.token }}
-          # Through the environment: this job holds a contents-write token, and
-          # a dispatch input spliced into the script would run in it.
+          # Through the environment: a dispatch input spliced into the script
+          # would run as code in it.
           REQUESTED_RUN_ID: ${{ github.event.inputs.run_id }}
           AUTO_RUN_ID: ${{ github.event.workflow_run.id }}
         run: |
@@ -230,7 +243,18 @@ jobs:
         if: steps.gate.outputs.publish == 'true'
         run: node scripts/badges.mjs
 
+      # The tooling tests, on the tree about to be committed: the scoring and
+      # summary code that just ran, and the table, summary and badges it wrote.
+      # Without this a broken scoring change publishes, and ci.yml only goes red
+      # on the commit that has already reached main and the site.
+      - name: Tooling tests on the regenerated board
+        if: steps.gate.outputs.publish == 'true'
+        run: npm run test:tooling
+
+      # Committed here and pushed by the publish job, which receives the commit
+      # as a git bundle.
       - name: Commit if changed
+        id: commit
         if: steps.gate.outputs.publish == 'true'
         run: |
           git config user.name "github-actions[bot]"
@@ -240,6 +264,172 @@ jobs:
             echo "Results table already up to date."
           else
             git commit -m "chore: update results table"
-            git pull --rebase
-            git push
+            mkdir -p "$RUNNER_TEMP/board"
+            git bundle create "$RUNNER_TEMP/board/board.bundle" origin/main..main
+            echo "base=$(git rev-parse origin/main)" >> "$GITHUB_OUTPUT"
+            echo "committed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload the commit
+        id: upload
+        if: steps.commit.outputs.committed == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: board-commit
+          path: ${{ runner.temp }}/board/board.bundle
+          if-no-files-found: error
+
+  publish:
+    name: Push the results table
+    needs: update
+    if: needs.update.outputs.committed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    # Its own group, so no other workflow's queued job can displace a pending
+    # push. A push that lands between this job's pull and push is handled by
+    # the rebase loop, and a conflicting one fails the job.
+    concurrency:
+      group: results-table-push
+      cancel-in-progress: false
+
+    # Nothing in this job installs or runs the repository's dependencies: git
+    # applies the bundle and pushes it, and that is all.
+    steps:
+      - name: Mint a token for the results bot
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RESULTS_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.RESULTS_BOT_PRIVATE_KEY }}
+          permission-contents: write
+
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          # The whole history, so the commit the bundle was built on is here
+          # even when main has moved on since.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Download the commit
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.update.outputs.artifact-id }}
+          path: ${{ runner.temp }}/board
+
+      - name: Apply and push
+        env:
+          BOT_TOKEN: ${{ steps.app-token.outputs.token }}
+          BASE: ${{ needs.update.outputs.base }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          bundle="$RUNNER_TEMP/board/board.bundle"
+          git bundle verify "$bundle"
+          git fetch "$bundle" "refs/heads/main:refs/bundle/main"
+          # The board was built on BASE and has to sit on it. A BASE that is no
+          # longer in main's history means main was rewritten under the board,
+          # and that needs a person.
+          if ! git merge-base --is-ancestor "$BASE" refs/bundle/main; then
+            echo "::error title=Results table::the bundle does not build on $BASE"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$BASE" origin/main; then
+            echo "::error title=Results table::$BASE is no longer in main's history, so the board was not pushed"
+            exit 1
+          fi
+          # The push job accepts one commit on BASE that touches only the
+          # paths its build job writes: the table and summary under results/,
+          # and README.md.
+          if [ "$(git rev-list --count "$BASE..refs/bundle/main")" != "1" ] || [ "$(git rev-parse "refs/bundle/main^")" != "$BASE" ]; then
+            echo "::error title=Results table::the bundle is not a single commit on $BASE, so nothing was pushed"
+            exit 1
+          fi
+          outside=$(git diff --name-only "$BASE" refs/bundle/main -- . ':!results/' ':!README.md')
+          if [ -n "$outside" ]; then
+            echo "::error title=Results table::the commit changes paths this job does not publish, so nothing was pushed: $outside"
+            exit 1
+          fi
+          git reset --hard refs/bundle/main
+          # The token is set on the remote here, in a job that runs nothing
+          # but git.
+          git remote set-url origin "https://x-access-token:${BOT_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          # The tooling tests ran on the board as built on BASE, so the board
+          # goes onto BASE or not at all. Any commit on main since then, even
+          # one to README.md or results/, would combine with it into a tree
+          # they never ran on, so a moved main is refused rather than rebased
+          # onto. Board runs are serialised by the workflow's concurrency
+          # group, so the moves that reach here come from elsewhere.
+          pushed=0
+          for i in 1 2 3; do
+            git fetch origin main
+            if [ "$(git rev-parse origin/main)" != "$BASE" ]; then
+              echo "::error title=Results table::main moved after the board was built and tested, so it was not pushed. Dispatch Update Results Table again to rebuild it on the current main."
+              git diff --name-only "$BASE" origin/main
+              exit 1
+            fi
+            if git push; then pushed=1; break; fi
+            echo "push attempt $i failed; retrying"
+            sleep 5
+          done
+          if [ "$pushed" -ne 1 ]; then
+            echo "::error title=Results table::push failed after 3 attempts; the regenerated board was not published"
+            exit 1
+          fi
+
+  # A board the tooling tests fail is not published, and nor is one the
+  # publish job refuses (main moved after the build, say, which a sweep's
+  # health push can cause). Either way a draft release waiting on it stays a
+  # draft and the next Sunday's cut refuses while it is open.
+  # This puts that on the scheduled-red issue, the same place a red weekly run
+  # or a refused cut goes, so it is seen the day it happens rather than at the
+  # next cut. It reads the update job's step results from the API and runs no
+  # repository code, and its token can write issues and nothing else.
+  report-refused:
+    name: Report a board that was not published
+    needs: [update, publish]
+    if: failure() && (needs.update.result == 'failure' || needs.publish.result == 'failure')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      issues: write
+    steps:
+      - name: Report the refused board
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          REQUESTED_RUN_ID: ${{ github.event.inputs.run_id }}
+          AUTO_RUN_ID: ${{ github.event.workflow_run.id }}
+          RESOLVED_RUN_ID: ${{ needs.update.outputs.run-id }}
+          PUBLISH_RESULT: ${{ needs.publish.result }}
+        run: |
+          set -euo pipefail
+          rid="$REQUESTED_RUN_ID"
+          [ -z "$rid" ] && rid="$AUTO_RUN_ID"
+          [ -z "$rid" ] && rid="$RESOLVED_RUN_ID"
+          [ -z "$rid" ] && rid="the one named in the run's Resolve conformance run step"
+          jobs="repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}/jobs?per_page=100"
+          q='[.jobs[].steps[]? | select(.name == "Tooling tests on the regenerated board" and .conclusion == "failure")] | length'
+          if [ "$PUBLISH_RESULT" = "failure" ]; then
+            title="Results table not published ($(date -u +%Y-%m-%d))"
+            body="The board built from conformance run $rid passed the tooling tests but the publish job refused it or could not push it, most often because main moved after the board was built. A draft release waiting on this board stays a draft until it is published, and the weekly cut refuses while a draft is open. See the failed run: $RUN_URL. To recover, dispatch **Update Results Table** again with run_id set to $rid."
+          else
+            failed=$(gh api "$jobs" --jq "$q")
+            if [ "$failed" = "0" ]; then
+              echo "The update job failed before or after the tooling tests, so there is nothing to report here."
+              exit 0
+            fi
+            title="Results table refused by the tooling tests ($(date -u +%Y-%m-%d))"
+            body="The tooling tests failed on the board regenerated from conformance run $rid, so the board was not published. A draft release waiting on this board stays a draft until it is, and the weekly cut refuses while a draft is open. See the failed run: $RUN_URL. To recover, fix the failure on main, then dispatch **Update Results Table** with run_id set to $rid."
+          fi
+          gh label create scheduled-red -R "$GITHUB_REPOSITORY" --color B60205 --description "Scheduled conformance run went red" 2>/dev/null || true
+          existing=$(gh issue list -R "$GITHUB_REPOSITORY" --label scheduled-red --state open --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" -R "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create -R "$GITHUB_REPOSITORY" --label scheduled-red --title "$title" --body "$body"
           fi

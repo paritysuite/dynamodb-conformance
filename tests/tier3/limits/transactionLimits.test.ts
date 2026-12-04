@@ -4,7 +4,7 @@ import {
   BatchWriteItemCommand,
 } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
-import { skipUnlessSupported } from '../../../src/infra.js'
+import { skipUnlessSupported, probeTransactGet, probeTransactWrite } from '../../../src/infra.js'
 import {
   uniqueTableName,
   createTable,
@@ -29,9 +29,8 @@ afterAll(async () => {
 
 // no negative-path: acceptance-mixed (asserts accepted and rejected cases)
 describe('TransactWriteItems limits', { tags: ['transactions', 'data-plane'] }, () => {
-  // An empty TransactItems is rejected by any target that implements the
-  // operation, so this separates "not implemented" from "implemented".
-  skipUnlessSupported(() => ddb.send(new TransactWriteItemsCommand({ TransactItems: [] })))
+  // Probe: a well-formed request on an absent table (transact*ProbeInput, src/infra.ts).
+  skipUnlessSupported(probeTransactWrite)
 
   it('TransactWriteItems with exactly 100 Put actions succeeds', async () => {
     const items = Array.from({ length: 100 }, (_, i) => ({
@@ -107,8 +106,8 @@ describe('TransactWriteItems limits', { tags: ['transactions', 'data-plane'] }, 
 
 // no negative-path: acceptance-mixed (asserts accepted and rejected cases)
 describe('TransactGetItems limits', { tags: ['transactions', 'data-plane'] }, () => {
-  // As above: an empty TransactItems is a rejection on an implementing target.
-  skipUnlessSupported(() => ddb.send(new TransactGetItemsCommand({ TransactItems: [] })))
+  // Probe: a well-formed request on an absent table (transact*ProbeInput, src/infra.ts).
+  skipUnlessSupported(probeTransactGet)
 
   // Seed 101 items for TransactGetItems tests
   beforeAll(async () => {

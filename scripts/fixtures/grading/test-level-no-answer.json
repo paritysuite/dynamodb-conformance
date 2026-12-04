@@ -1,0 +1,219 @@
+{
+  "numTotalTestSuites": 4,
+  "numPassedTestSuites": 1,
+  "numFailedTestSuites": 3,
+  "numPendingTestSuites": 0,
+  "numTotalTests": 10,
+  "numPassedTests": 6,
+  "numFailedTests": 3,
+  "numPendingTests": 1,
+  "numTodoTests": 0,
+  "startTime": 1795956350101,
+  "success": false,
+  "testResults": [
+    {
+      "assertionResults": [
+        {
+          "ancestorTitles": [
+            "GetItem — basic"
+          ],
+          "fullName": "GetItem — basic returns the item it was given",
+          "status": "passed",
+          "title": "returns the item it was given",
+          "duration": 1.25,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "data-plane"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "GetItem — basic"
+          ],
+          "fullName": "GetItem — basic returns nothing for a missing key",
+          "status": "passed",
+          "title": "returns nothing for a missing key",
+          "duration": 1.25,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "data-plane"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "GetItem — basic"
+          ],
+          "fullName": "GetItem — basic projects the named attributes",
+          "status": "passed",
+          "title": "projects the named attributes",
+          "duration": 1.25,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "data-plane"
+          ],
+          "benchmarks": []
+        }
+      ],
+      "startTime": 1795956350200,
+      "endTime": 1795956350240,
+      "status": "passed",
+      "message": "",
+      "name": "tests/tier1/getItem/basic.test.ts"
+    },
+    {
+      "assertionResults": [
+        {
+          "ancestorTitles": [
+            "PutItem — basic"
+          ],
+          "fullName": "PutItem — basic stores a new item",
+          "status": "passed",
+          "title": "stores a new item",
+          "duration": 1.25,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "data-plane"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "PutItem — basic"
+          ],
+          "fullName": "PutItem — basic replaces an existing item",
+          "status": "passed",
+          "title": "replaces an existing item",
+          "duration": 1.25,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "data-plane"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "PutItem — basic"
+          ],
+          "fullName": "PutItem — basic rejects a non-scalar key value",
+          "status": "failed",
+          "title": "rejects a non-scalar key value",
+          "duration": 1.25,
+          "failureMessages": [
+            "AssertionError: expected 'Invalid attribute value type' to match /Type mismatch/"
+          ],
+          "meta": {},
+          "tags": [
+            "data-plane",
+            "negative-path"
+          ],
+          "benchmarks": []
+        }
+      ],
+      "startTime": 1795956350300,
+      "endTime": 1795956350340,
+      "status": "failed",
+      "message": "",
+      "name": "tests/tier1/putItem/basic.test.ts"
+    },
+    {
+      "assertionResults": [
+        {
+          "ancestorTitles": [
+            "Query — limits"
+          ],
+          "fullName": "Query — limits a Limit of one returns one item",
+          "status": "passed",
+          "title": "a Limit of one returns one item",
+          "duration": 1.25,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "data-plane"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Query — limits"
+          ],
+          "fullName": "Query — limits a Limit past the 32-bit range returns the whole partition",
+          "status": "failed",
+          "title": "a Limit past the 32-bit range returns the whole partition",
+          "duration": 1.25,
+          "failureMessages": [
+            "InternalFailure: The request processing has failed because of an unknown error, exception or failure.\n    at AwsJson1_0Protocol.handleError (node_modules/@aws-sdk/core/dist-cjs/submodules/protocols/index.js:259:65)"
+          ],
+          "meta": {
+            "indeterminate": {
+              "reason": "transport",
+              "at": "test"
+            }
+          },
+          "tags": [
+            "data-plane"
+          ],
+          "benchmarks": []
+        }
+      ],
+      "startTime": 1795956350400,
+      "endTime": 1795956350440,
+      "status": "failed",
+      "message": "",
+      "name": "tests/tier2/query/limits.test.ts"
+    },
+    {
+      "assertionResults": [
+        {
+          "ancestorTitles": [
+            "Index — lifecycle"
+          ],
+          "fullName": "Index — lifecycle an index becomes ACTIVE and answers a query",
+          "status": "failed",
+          "title": "an index becomes ACTIVE and answers a query",
+          "duration": 1.25,
+          "failureMessages": [
+            "Error: table did not become ACTIVE within 120000ms"
+          ],
+          "meta": {
+            "indeterminate": {
+              "reason": "table-active-timeout",
+              "at": "test"
+            }
+          },
+          "tags": [
+            "data-plane"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Index — lifecycle"
+          ],
+          "fullName": "Index — lifecycle describes the index while it backfills",
+          "status": "skipped",
+          "title": "describes the index while it backfills",
+          "duration": 0.05,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "control-plane",
+            "cloud-only"
+          ],
+          "benchmarks": []
+        }
+      ],
+      "startTime": 1795956350500,
+      "endTime": 1795956350540,
+      "status": "failed",
+      "message": "",
+      "name": "tests/tier3/index/lifecycle.test.ts"
+    }
+  ]
+}

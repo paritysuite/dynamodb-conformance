@@ -21,21 +21,23 @@ const STATE = {
   unsupported: { glyph: "–", cls: "text-zinc-500 dark:text-zinc-400", label: "not supported" },
 };
 const FALLBACK = { glyph: "·", cls: "text-zinc-300 dark:text-zinc-700", label: "not tested" };
-// A capability holding a test that got no answer, whether the whole run went
-// unanswered or only some of its tests did. Its state is read from the
-// answered tests alone, so a tick or a dash there would say "supported" or
-// "not supported" beside tests nobody observed. The same mark, and the same
-// sentence, the operations list uses.
+// A capability in a run that got no answer at all. Its state can be read from
+// nothing, so a tick or a dash would say "supported" or "not supported" about
+// tests nobody observed. The same mark, and the same sentence, the operations
+// list uses. A capability with some unanswered tests in a run answered
+// elsewhere takes the state its tests give, those tests counting as fails.
 const NOT_SCORED = { glyph: "?", cls: "text-zinc-500 dark:text-zinc-400", label: "not scored" };
+// A capability where nothing was answered, in a run answered elsewhere.
+const UNANSWERED = { glyph: "✗", cls: "text-fail-700 dark:text-fail-400", label: "no answer" };
 // Every reading the directory's feature list can print, so its legend can be
 // held to naming each one.
-export const FEATURE_LABELS = [...Object.values(STATE), FALLBACK, NOT_SCORED].map((s) => s.label);
+export const FEATURE_LABELS = [...Object.values(STATE), FALLBACK, UNANSWERED, NOT_SCORED].map((s) => s.label);
 
 const stateOf = (c) => {
   if (c?.runUnanswered) return { ...NOT_SCORED, why: "the run got no answer" };
   const unanswered = c?.indeterminate ?? 0;
-  if (unanswered > 0) {
-    return { ...NOT_SCORED, why: `${formatNumber(unanswered)} ${unanswered === 1 ? "test" : "tests"} got no answer` };
+  if (c?.state === "unanswered") {
+    return { ...UNANSWERED, why: `${formatNumber(unanswered)} ${unanswered === 1 ? "test" : "tests"} got no answer, counted as ${unanswered === 1 ? "a fail" : "fails"}` };
   }
   return STATE[c?.state] || FALLBACK;
 };
@@ -49,6 +51,7 @@ function counts(c) {
   if (c.passed) parts.push(formatNumber(c.passed) + " pass");
   if (c.failed) parts.push(formatNumber(c.failed) + " fail");
   if (c.skipped) parts.push(formatNumber(c.skipped) + " skip");
+  if (c.indeterminate && !c.runUnanswered) parts.push(formatNumber(c.indeterminate) + " no answer");
   return parts.join(", ");
 }
 

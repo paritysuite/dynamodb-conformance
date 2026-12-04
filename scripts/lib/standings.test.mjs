@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { figuresDiffer } from './standings.mjs'
 import { gradeOf } from './grade.mjs'
+import { axesOf } from './score.mjs'
 
 // ── The rule as a starting-state hint ────────────────────────────────────────
 //
@@ -66,7 +67,7 @@ describe('whether two builds print different figures', () => {
   })
 
   it('treats two unscored rows as differing, not as agreeing', () => {
-    // A run that recorded an indeterminate publishes neither figure, so the
+    // A run that answered nothing publishes neither figure, so the
     // row prints "-" for both. Two of those match cell for cell while nobody
     // knows what either target would have answered. The row is re-tested and
     // not carried, so the carried guard in sortRows does not reach it.
@@ -76,6 +77,25 @@ describe('whether two builds print different figures', () => {
     // that only ever passes the unscored one first pins half of it.
     expect(figuresDiffer(unscored('extenddb-sqlite'), printed({ slug: 'extenddb' }))).toBe(true)
     expect(figuresDiffer(printed({ slug: 'extenddb' }), unscored('extenddb-sqlite'))).toBe(true)
+  })
+
+  it('compares a graded row holding unanswered tests on its figures, like any other', () => {
+    // An unanswered test counts as a fail, so a build that got no answer to
+    // one test and a build that answered it wrongly print the same figures.
+    // Only a run that answered nothing has no figures to compare.
+    const row = (counts) => {
+      const { divergence, coverage } = axesOf(counts)
+      const pct = (v) => (v == null ? '-' : `${v.toFixed(1)}%`)
+      return { slug: 'x', divergence: pct(divergence), coverage: pct(coverage), divergenceValue: divergence, coverageValue: coverage }
+    }
+    const answered = row({ passed: 90, failed: 2, skipped: 8, indeterminate: 0, count: 100 })
+    const oneUnanswered = row({ passed: 90, failed: 1, skipped: 8, indeterminate: 1, count: 100 })
+    expect(figuresDiffer(answered, oneUnanswered)).toBe(false)
+    expect(figuresDiffer(oneUnanswered, answered)).toBe(false)
+    const moreUnanswered = row({ passed: 80, failed: 1, skipped: 8, indeterminate: 11, count: 100 })
+    expect(figuresDiffer(answered, moreUnanswered)).toBe(true)
+    const silent = row({ passed: 0, failed: 0, skipped: 0, indeterminate: 100, count: 100 })
+    expect(figuresDiffer(silent, row({ passed: 0, failed: 0, skipped: 0, indeterminate: 100, count: 100 }))).toBe(true)
   })
 
   it('treats a row with no figures at all as differing', () => {

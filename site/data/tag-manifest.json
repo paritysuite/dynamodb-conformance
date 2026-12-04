@@ -19,6 +19,12 @@
         "data-plane"
       ]
     },
+    "tests/tier1/batchGetItem/consumedCapacity.test.ts": {
+      "BatchGetItem — ConsumedCapacity": [
+        "batch",
+        "data-plane"
+      ]
+    },
     "tests/tier1/batchGetItem/projection.test.ts": {
       "BatchGetItem — legal shared-prefix projections": [
         "batch",
@@ -27,6 +33,11 @@
     },
     "tests/tier1/batchGetItem/validation.test.ts": {
       "BatchGetItem — validation": [
+        "batch",
+        "data-plane",
+        "negative-path"
+      ],
+      "BatchGetItem — more than 100 keys across two tables": [
         "batch",
         "data-plane",
         "negative-path"
@@ -42,6 +53,12 @@
         "data-plane"
       ]
     },
+    "tests/tier1/batchWriteItem/consumedCapacity.test.ts": {
+      "BatchWriteItem — ConsumedCapacity": [
+        "batch",
+        "data-plane"
+      ]
+    },
     "tests/tier1/batchWriteItem/indexKeyValidation.test.ts": {
       "BatchWriteItem — index key validation": [
         "batch",
@@ -51,8 +68,21 @@
         "lsi"
       ]
     },
+    "tests/tier1/batchWriteItem/itemCollectionMetrics.test.ts": {
+      "BatchWriteItem — ItemCollectionMetrics": [
+        "batch",
+        "data-plane",
+        "gsi",
+        "lsi"
+      ]
+    },
     "tests/tier1/batchWriteItem/validation.test.ts": {
       "BatchWriteItem — validation": [
+        "batch",
+        "data-plane",
+        "negative-path"
+      ],
+      "BatchWriteItem — more than 25 writes across two tables": [
         "batch",
         "data-plane",
         "negative-path"
@@ -71,6 +101,12 @@
         "create-table",
         "control-plane",
         "negative-path"
+      ]
+    },
+    "tests/tier1/createTable/concurrency.test.ts": {
+      "CreateTable — concurrent creates of one name": [
+        "create-table",
+        "control-plane"
       ]
     },
     "tests/tier1/createTable/config.test.ts": {
@@ -101,6 +137,39 @@
         "gsi"
       ]
     },
+    "tests/tier1/createTable/states.test.ts": {
+      "Table states — changes to a table that is being created or deleted": [
+        "create-table",
+        "delete-table",
+        "update-table",
+        "control-plane",
+        "negative-path"
+      ],
+      "Table states — deleting a table whose throughput is being updated": [
+        "update-table",
+        "delete-table",
+        "control-plane",
+        "negative-path"
+      ],
+      "Table states — item requests to a table that is being created": [
+        "put-item",
+        "get-item",
+        "query",
+        "data-plane",
+        "negative-path"
+      ],
+      "Table states — item writes to a table that is being deleted": [
+        "put-item",
+        "describe-table",
+        "delete-table",
+        "data-plane"
+      ],
+      "Table states — the stream of a table that is being created": [
+        "streams",
+        "create-table",
+        "control-plane"
+      ]
+    },
     "tests/tier1/deleteItem/basic.test.ts": {
       "DeleteItem — basic": [
         "delete-item",
@@ -115,8 +184,20 @@
         "data-plane"
       ]
     },
+    "tests/tier1/deleteItem/concurrency.test.ts": {
+      "DeleteItem — concurrent deletes of one item": [
+        "delete-item",
+        "data-plane"
+      ]
+    },
     "tests/tier1/deleteItem/conditionExpressionParens.test.ts": {
       "DeleteItem — ConditionExpression parens": [
+        "delete-item",
+        "data-plane"
+      ]
+    },
+    "tests/tier1/deleteItem/consumedCapacity.test.ts": {
+      "DeleteItem — ConsumedCapacity is billed on the item removed": [
         "delete-item",
         "data-plane"
       ]
@@ -130,6 +211,10 @@
     },
     "tests/tier1/deleteTable/basic.test.ts": {
       "DeleteTable — basic": [
+        "delete-table",
+        "control-plane"
+      ],
+      "DeleteTable — the table description it answers with": [
         "delete-table",
         "control-plane"
       ],
@@ -184,6 +269,10 @@
       "ConsumedCapacity — single-item ops report only the aggregate, no read/write split": [
         "get-item",
         "data-plane"
+      ],
+      "ConsumedCapacity — GetItem is billed in 4 KB steps": [
+        "get-item",
+        "data-plane"
       ]
     },
     "tests/tier1/getItem/projection.test.ts": {
@@ -233,6 +322,12 @@
         "data-plane"
       ]
     },
+    "tests/tier1/putItem/concurrency.test.ts": {
+      "PutItem — concurrent writers on one key": [
+        "put-item",
+        "data-plane"
+      ]
+    },
     "tests/tier1/putItem/conditionExpressionParens.test.ts": {
       "PutItem — ConditionExpression parens": [
         "put-item",
@@ -251,6 +346,10 @@
         "data-plane"
       ],
       "ReturnConsumedCapacity — PutItem reports only the aggregate, no write-capacity split": [
+        "put-item",
+        "data-plane"
+      ],
+      "ReturnConsumedCapacity — PutItem is billed in 1 KB steps on the larger image": [
         "put-item",
         "data-plane"
       ]
@@ -365,6 +464,10 @@
       "ConsumedCapacity — a Query is sized before the filter and the projection": [
         "query",
         "data-plane"
+      ],
+      "ConsumedCapacity — a Query rounds the bytes it read to 4 KB once": [
+        "query",
+        "data-plane"
       ]
     },
     "tests/tier1/query/expressions.test.ts": {
@@ -417,6 +520,12 @@
         "data-plane",
         "gsi",
         "lsi"
+      ],
+      "ConsumedCapacity — an index read is billed on what the index holds": [
+        "query",
+        "data-plane",
+        "gsi",
+        "lsi"
       ]
     },
     "tests/tier1/query/indexTieOrder.test.ts": {
@@ -425,6 +534,27 @@
         "data-plane",
         "gsi",
         "lsi"
+      ],
+      "Query - index ties broken by one table key attribute": [
+        "query",
+        "data-plane",
+        "gsi",
+        "lsi"
+      ],
+      "Query - index ties broken by both table key attributes": [
+        "query",
+        "data-plane",
+        "gsi"
+      ],
+      "Query - index ties on a table with no sort key": [
+        "query",
+        "data-plane",
+        "gsi"
+      ],
+      "Query - index ties broken by a Number or Binary table key": [
+        "query",
+        "data-plane",
+        "gsi"
       ]
     },
     "tests/tier1/query/keyConditionParens.test.ts": {
@@ -461,6 +591,21 @@
       "Query — numeric sort key with negatives and zero": [
         "query",
         "data-plane"
+      ]
+    },
+    "tests/tier1/query/pagination.test.ts": {
+      "Query — pagination": [
+        "query",
+        "data-plane"
+      ],
+      "Query — pagination over a numeric sort key": [
+        "query",
+        "data-plane"
+      ],
+      "Query — ExclusiveStartKey validation": [
+        "query",
+        "data-plane",
+        "negative-path"
       ]
     },
     "tests/tier1/query/projection.test.ts": {
@@ -525,6 +670,10 @@
       "ConsumedCapacity — a Scan is sized before the filter and the projection": [
         "scan",
         "data-plane"
+      ],
+      "ConsumedCapacity — a strongly consistent Scan costs twice an eventually consistent one": [
+        "scan",
+        "data-plane"
       ]
     },
     "tests/tier1/scan/filterExpressionParens.test.ts": {
@@ -585,8 +734,22 @@
         "gsi"
       ]
     },
+    "tests/tier1/scan/indexTieOrder.test.ts": {
+      "Scan - order of rows tied on an index key": [
+        "scan",
+        "data-plane",
+        "gsi",
+        "lsi"
+      ]
+    },
     "tests/tier1/scan/lsi.test.ts": {
       "Scan — LSI": [
+        "scan",
+        "data-plane",
+        "gsi",
+        "lsi"
+      ],
+      "Scan — LSI: attributes fetched from the base table": [
         "scan",
         "data-plane",
         "gsi",
@@ -598,6 +761,17 @@
         "scan",
         "data-plane",
         "lsi"
+      ]
+    },
+    "tests/tier1/scan/pagination.test.ts": {
+      "Scan — pagination": [
+        "scan",
+        "data-plane"
+      ],
+      "Scan — ExclusiveStartKey validation": [
+        "scan",
+        "data-plane",
+        "negative-path"
       ]
     },
     "tests/tier1/scan/parallel.test.ts": {
@@ -664,6 +838,12 @@
         "data-plane"
       ]
     },
+    "tests/tier1/updateItem/concurrency.test.ts": {
+      "UpdateItem — concurrent writers on one item": [
+        "update-item",
+        "data-plane"
+      ]
+    },
     "tests/tier1/updateItem/conditions.test.ts": {
       "UpdateItem — ConditionExpression": [
         "update-item",
@@ -674,8 +854,75 @@
         "data-plane"
       ]
     },
+    "tests/tier1/updateItem/consumedCapacity.test.ts": {
+      "UpdateItem — ConsumedCapacity is billed in 1 KB steps on the larger image": [
+        "update-item",
+        "data-plane"
+      ]
+    },
     "tests/tier1/updateItem/expressionHygiene.test.ts": {
       "UpdateItem — expression attribute hygiene": [
+        "update-item",
+        "data-plane",
+        "negative-path"
+      ]
+    },
+    "tests/tier1/updateItem/listIndexes.test.ts": {
+      "UpdateItem — SET on a list index": [
+        "update-item",
+        "data-plane"
+      ],
+      "UpdateItem — REMOVE on a list index": [
+        "update-item",
+        "data-plane"
+      ],
+      "UpdateItem — list-index clauses read the pre-image": [
+        "update-item",
+        "data-plane"
+      ],
+      "UpdateItem — ReturnValues for a list index": [
+        "update-item",
+        "data-plane"
+      ],
+      "UpdateItem — ADD and DELETE through a list index or nested path": [
+        "update-item",
+        "data-plane"
+      ]
+    },
+    "tests/tier1/updateItem/missingItem.test.ts": {
+      "UpdateItem — on a key that holds no item": [
+        "update-item",
+        "data-plane"
+      ]
+    },
+    "tests/tier1/updateItem/missingItemIndexed.test.ts": {
+      "UpdateItem — an update that stores nothing, on a table with secondary indexes": [
+        "update-item",
+        "data-plane",
+        "gsi",
+        "lsi"
+      ]
+    },
+    "tests/tier1/updateItem/pathValidation.test.ts": {
+      "UpdateItem — overlapping document paths": [
+        "update-item",
+        "data-plane",
+        "negative-path"
+      ],
+      "UpdateItem — document paths that do not overlap": [
+        "update-item",
+        "data-plane"
+      ],
+      "UpdateItem — paths through a non-container": [
+        "update-item",
+        "data-plane",
+        "negative-path"
+      ],
+      "UpdateItem — nested paths on a missing item": [
+        "update-item",
+        "data-plane"
+      ],
+      "UpdateItem — list index syntax": [
         "update-item",
         "data-plane",
         "negative-path"
@@ -703,6 +950,11 @@
         "update-table",
         "control-plane",
         "negative-path"
+      ],
+      "UpdateTable — table class validation": [
+        "update-table",
+        "control-plane",
+        "negative-path"
       ]
     },
     "tests/tier1/updateTable/config.test.ts": {
@@ -727,13 +979,32 @@
         "backups",
         "control-plane",
         "cloud-only"
+      ],
+      "Continuous backups — validation": [
+        "backups",
+        "control-plane",
+        "cloud-only",
+        "negative-path"
+      ],
+      "Continuous backups — point-in-time restore": [
+        "backups",
+        "control-plane",
+        "cloud-only",
+        "slow"
+      ],
+      "Continuous backups — restore to a past time": [
+        "backups",
+        "control-plane",
+        "cloud-only",
+        "slow"
       ]
     },
     "tests/tier2/backups/onDemand.test.ts": {
       "On-demand backups — lifecycle and restore": [
         "backups",
         "control-plane",
-        "cloud-only"
+        "cloud-only",
+        "slow"
       ]
     },
     "tests/tier2/contributorInsights/basic.test.ts": {
@@ -741,6 +1012,12 @@
         "contributor-insights",
         "control-plane",
         "cloud-only"
+      ],
+      "Contributor insights — validation": [
+        "contributor-insights",
+        "control-plane",
+        "cloud-only",
+        "negative-path"
       ]
     },
     "tests/tier2/export/exportImport.test.ts": {
@@ -757,6 +1034,12 @@
         "control-plane",
         "cloud-only",
         "slow"
+      ],
+      "Kinesis streaming destination — validation": [
+        "kinesis",
+        "control-plane",
+        "cloud-only",
+        "negative-path"
       ]
     },
     "tests/tier2/multiAttributeKeys/query.test.ts": {
@@ -776,6 +1059,12 @@
     },
     "tests/tier2/partiql/comparison.test.ts": {
       "ExecuteStatement — comparison on non-scalar types": [
+        "partiql",
+        "data-plane"
+      ]
+    },
+    "tests/tier2/partiql/concurrency.test.ts": {
+      "PartiQL - concurrent conditional writes to one item": [
         "partiql",
         "data-plane"
       ]
@@ -832,6 +1121,10 @@
       "PartiQL - OR reads in one partition: paging": [
         "partiql",
         "data-plane"
+      ],
+      "PartiQL - OR branches that each name a whole key": [
+        "partiql",
+        "data-plane"
       ]
     },
     "tests/tier2/partiql/readCapacity.test.ts": {
@@ -840,6 +1133,10 @@
         "data-plane"
       ],
       "PartiQL - read capacity of a partition key that cannot be a key": [
+        "partiql",
+        "data-plane"
+      ],
+      "PartiQL - read capacity of OR pairs that each name the sort key": [
         "partiql",
         "data-plane"
       ]
@@ -873,12 +1170,127 @@
         "resource-policy",
         "control-plane",
         "cloud-only"
+      ],
+      "Resource policies — validation": [
+        "resource-policy",
+        "control-plane",
+        "cloud-only",
+        "negative-path"
+      ]
+    },
+    "tests/tier2/streams/atTimestamp.test.ts": {
+      "DynamoDB Streams — GetShardIterator AT_TIMESTAMP": [
+        "streams",
+        "control-plane"
       ]
     },
     "tests/tier2/streams/basic.test.ts": {
       "DynamoDB Streams — basic": [
         "streams",
         "control-plane"
+      ]
+    },
+    "tests/tier2/streams/history.test.ts": {
+      "DynamoDB Streams - a stream disabled and enabled again": [
+        "streams",
+        "control-plane"
+      ]
+    },
+    "tests/tier2/tableArn/batchItemCollectionMetrics.test.ts": {
+      "Table ARN as TableName - batch ItemCollectionMetrics": [
+        "batch",
+        "data-plane",
+        "gsi",
+        "lsi"
+      ]
+    },
+    "tests/tier2/tableArn/controlPlane.test.ts": {
+      "Table ARN as TableName - DescribeTable": [
+        "describe-table",
+        "control-plane"
+      ],
+      "Table ARN as TableName - CreateTable and DeleteTable": [
+        "create-table",
+        "delete-table",
+        "control-plane"
+      ],
+      "Table ARN as TableName - UpdateTable": [
+        "update-table",
+        "control-plane"
+      ],
+      "Table ARN as TableName - time to live": [
+        "ttl",
+        "control-plane"
+      ],
+      "Table ARN as TableName - another account": [
+        "describe-table",
+        "create-table",
+        "update-table",
+        "delete-table",
+        "control-plane",
+        "negative-path"
+      ],
+      "Table ARN as TableName - another account, time to live": [
+        "ttl",
+        "control-plane",
+        "negative-path"
+      ],
+      "Table ARN as TableName - ListStreams": [
+        "streams",
+        "control-plane"
+      ]
+    },
+    "tests/tier2/tableArn/dataPlane.test.ts": {
+      "Table ARN as TableName - item operations": [
+        "put-item",
+        "get-item",
+        "update-item",
+        "delete-item",
+        "query",
+        "scan",
+        "data-plane"
+      ],
+      "Table ARN as TableName - batch operations": [
+        "batch",
+        "data-plane"
+      ],
+      "Table ARN as TableName - transactions": [
+        "transactions",
+        "data-plane"
+      ],
+      "Table ARN in a PartiQL statement": [
+        "partiql",
+        "data-plane",
+        "negative-path"
+      ],
+      "Table ARN as TableName - refusals": [
+        "put-item",
+        "get-item",
+        "update-item",
+        "query",
+        "scan",
+        "data-plane",
+        "negative-path"
+      ],
+      "Table ARN as TableName - another account": [
+        "put-item",
+        "get-item",
+        "update-item",
+        "delete-item",
+        "query",
+        "scan",
+        "data-plane",
+        "negative-path"
+      ],
+      "Table ARN as TableName - another account, batch operations": [
+        "batch",
+        "data-plane",
+        "negative-path"
+      ],
+      "Table ARN as TableName - another account, transactions": [
+        "transactions",
+        "data-plane",
+        "negative-path"
       ]
     },
     "tests/tier2/tags/basic.test.ts": {
@@ -890,6 +1302,40 @@
         "resource-tags",
         "control-plane",
         "negative-path"
+      ],
+      "Tags — CreateTable validation": [
+        "resource-tags",
+        "create-table",
+        "control-plane",
+        "negative-path"
+      ],
+      "Tags — the 50-tag limit and reserved keys": [
+        "resource-tags",
+        "control-plane"
+      ]
+    },
+    "tests/tier2/transactions/clientRequestToken.test.ts": {
+      "TransactWriteItems - ClientRequestToken replays on a table with indexes": [
+        "transactions",
+        "data-plane",
+        "gsi",
+        "lsi"
+      ]
+    },
+    "tests/tier2/transactions/concurrency.test.ts": {
+      "Transactions - racing other requests on the same items": [
+        "transactions",
+        "data-plane"
+      ]
+    },
+    "tests/tier2/transactions/consumedCapacity.test.ts": {
+      "TransactWriteItems - ConsumedCapacity arithmetic": [
+        "transactions",
+        "data-plane"
+      ],
+      "TransactGetItems - ConsumedCapacity arithmetic": [
+        "transactions",
+        "data-plane"
       ]
     },
     "tests/tier2/transactions/transactGet.test.ts": {
@@ -935,6 +1381,10 @@
       "TransactWriteItems — ConsumedCapacity: conditional, check, replay, cancel": [
         "transactions",
         "data-plane"
+      ],
+      "TransactWriteItems - ClientRequestToken sent again with a changed request": [
+        "transactions",
+        "data-plane"
       ]
     },
     "tests/tier2/transactions/transactWriteIndexKeys.test.ts": {
@@ -946,12 +1396,33 @@
         "lsi"
       ]
     },
+    "tests/tier2/transactions/updateMissingItem.test.ts": {
+      "TransactWriteItems — Update on a key that holds no item": [
+        "transactions",
+        "data-plane"
+      ],
+      "TransactWriteItems — Update with a DELETE operand that is not a set": [
+        "transactions",
+        "data-plane",
+        "negative-path"
+      ]
+    },
     "tests/tier2/ttl/basic.test.ts": {
       "TTL — basic": [
         "ttl",
         "control-plane"
       ],
       "TTL — validation": [
+        "ttl",
+        "control-plane",
+        "negative-path"
+      ],
+      "TTL — changes to a table with TTL enabled": [
+        "ttl",
+        "control-plane",
+        "negative-path"
+      ],
+      "TTL — refused changes to a table with TTL disabled": [
         "ttl",
         "control-plane",
         "negative-path"
@@ -976,10 +1447,28 @@
         "slow",
         "gsi",
         "negative-path"
+      ],
+      "UpdateTable — GSI request validation": [
+        "update-table",
+        "control-plane",
+        "slow",
+        "gsi",
+        "negative-path"
+      ],
+      "UpdateTable — GSI built on a populated table": [
+        "update-table",
+        "control-plane",
+        "slow",
+        "gsi"
       ]
     },
     "tests/tier2/vectorSearch/consumedCapacity.test.ts": {
       "SearchVectors — ConsumedCapacity shape": [
+        "search-vectors",
+        "data-plane",
+        "vector"
+      ],
+      "SearchVectors — VectorSearchRequestBytes": [
         "search-vectors",
         "data-plane",
         "vector"
@@ -1056,6 +1545,38 @@
         "negative-path"
       ],
       "SearchVectors — request validation": [
+        "search-vectors",
+        "data-plane",
+        "vector",
+        "negative-path"
+      ],
+      "SearchVectors — search condition comparators": [
+        "search-vectors",
+        "data-plane",
+        "vector",
+        "negative-path"
+      ],
+      "SearchVectors — comparisons on Number filter attributes": [
+        "search-vectors",
+        "data-plane",
+        "vector"
+      ],
+      "SearchVectors — filter operators and missing attributes": [
+        "search-vectors",
+        "data-plane",
+        "vector"
+      ],
+      "SearchVectors — Number HASH attribute": [
+        "search-vectors",
+        "data-plane",
+        "vector"
+      ],
+      "SearchVectors — search condition limits, met exactly": [
+        "search-vectors",
+        "data-plane",
+        "vector"
+      ],
+      "SearchVectors — search condition limits and operand rules": [
         "search-vectors",
         "data-plane",
         "vector",
@@ -1404,6 +1925,11 @@
         "update-item",
         "legacy",
         "data-plane"
+      ],
+      "Legacy API — AttributeUpdates on a key that holds no item": [
+        "update-item",
+        "legacy",
+        "data-plane"
       ]
     },
     "tests/tier3/legacy-api/attributesToGet.test.ts": {
@@ -1418,6 +1944,13 @@
     "tests/tier3/legacy-api/expected.test.ts": {
       "Legacy API — Expected (legacy ConditionExpression)": [
         "put-item",
+        "delete-item",
+        "legacy",
+        "data-plane"
+      ],
+      "Legacy API — Expected against a missing attribute": [
+        "put-item",
+        "update-item",
         "delete-item",
         "legacy",
         "data-plane"
@@ -1515,7 +2048,31 @@
         "update-item",
         "data-plane"
       ],
+      "Item size limit by surface — UpdateItem sizes the finished item for every statement shape": [
+        "update-item",
+        "data-plane"
+      ],
       "Item size limit by surface — UpdateItem sizes what its SET clauses write": [
+        "update-item",
+        "data-plane"
+      ],
+      "Item size limit by surface — UpdateItem sizes a SET target by the names in its path": [
+        "update-item",
+        "data-plane"
+      ],
+      "Item size limit by surface — UpdateItem sizes a SET value as it is given": [
+        "update-item",
+        "data-plane"
+      ],
+      "Item size limit by surface — UpdateItem sizes its ADD clauses, and not REMOVE or DELETE": [
+        "update-item",
+        "data-plane"
+      ],
+      "Item size limit by surface — TransactWriteItems sizes an Update statement as UpdateItem does": [
+        "transactions",
+        "data-plane"
+      ],
+      "Item size limit by surface — UpdateItem on an item already at the cap": [
         "update-item",
         "data-plane"
       ],
@@ -1526,6 +2083,10 @@
       ],
       "Item size limit by surface — UpdateItem checks the charge before the condition": [
         "update-item",
+        "data-plane"
+      ],
+      "Item size limit by surface — PartiQL UPDATE sizes the finished item, not the statement": [
+        "partiql",
         "data-plane"
       ]
     },
@@ -1593,6 +2154,22 @@
         "data-plane"
       ]
     },
+    "tests/tier3/limits/pageBoundary.test.ts": {
+      "Page size limit (1MB) — Query": [
+        "query",
+        "data-plane"
+      ],
+      "Page size limit (1MB) — Scan": [
+        "scan",
+        "data-plane"
+      ],
+      "Page size limit (1MB) — index reads": [
+        "query",
+        "scan",
+        "data-plane",
+        "gsi"
+      ]
+    },
     "tests/tier3/limits/reservedWords.test.ts": {
       "Reserved words — ExpressionAttributeNames handling": [
         "put-item",
@@ -1635,6 +2212,18 @@
     "tests/tier3/validation-ordering/createTable.test.ts": {
       "CreateTable — validation ordering": [
         "create-table",
+        "control-plane",
+        "negative-path"
+      ],
+      "CreateTable — missing ProvisionedThroughput beside another fault": [
+        "create-table",
+        "control-plane",
+        "negative-path"
+      ],
+      "CreateTable — missing ProvisionedThroughput beside an empty index list": [
+        "create-table",
+        "gsi",
+        "lsi",
         "control-plane",
         "negative-path"
       ],
@@ -1768,6 +2357,11 @@
         "update-item",
         "data-plane",
         "negative-path"
+      ],
+      "UpdateItem — malformed placeholder keys": [
+        "update-item",
+        "data-plane",
+        "negative-path"
       ]
     }
   },
@@ -1775,6 +2369,16 @@
     "tests/tier1/createTable/basic.test.ts": {
       "CreateTable — validation": {
         "rejects a GSI INCLUDE projection without NonKeyAttributes": [
+          "gsi"
+        ]
+      }
+    },
+    "tests/tier1/deleteTable/basic.test.ts": {
+      "DeleteTable — the table description it answers with": {
+        "leaves out the local secondary indexes of a table that has one": [
+          "lsi"
+        ],
+        "leaves out the global secondary indexes, and the table then goes": [
           "gsi"
         ]
       }
@@ -1789,6 +2393,13 @@
     "tests/tier1/putItem/validation.test.ts": {
       "PutItem — validation": {
         "rejects mixing expression and non-expression parameters": [
+          "legacy"
+        ]
+      }
+    },
+    "tests/tier2/updateTable/gsi.test.ts": {
+      "UpdateTable — GSI built on a populated table": {
+        "refuses an AttributesToGet naming an attribute the index does not project": [
           "legacy"
         ]
       }
@@ -1892,6 +2503,16 @@
           "legacy"
         ],
         "Query refuses a duplicate in a key value, a filter value, ExclusiveStartKey and QueryFilter bare, with no wrapper": [
+          "legacy"
+        ]
+      }
+    },
+    "tests/tier3/limits/nestingDepth.test.ts": {
+      "Nesting depth — 32-level document limit": {
+        "accepts an AttributeUpdates PUT of a value nested 31 levels": [
+          "legacy"
+        ],
+        "rejects an AttributeUpdates PUT of a value nested 32 levels": [
           "legacy"
         ]
       }

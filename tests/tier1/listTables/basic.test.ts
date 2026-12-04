@@ -47,4 +47,37 @@ describe('ListTables — basic', { tags: ['list-tables', 'control-plane'] }, () 
     const sorted = [...names].sort()
     expect(names).toEqual(sorted)
   })
+
+  // ported from aws-emulator-evaluation-suite: dynamodb/list-tables-limit-two-walk-matches-the-default-page-walk
+  it('lists the same names on a Limit 2 walk as at the default page size', async () => {
+    /** Every page of a listing, following LastEvaluatedTableName until there is none. */
+    async function listPages(limit?: number): Promise<string[][]> {
+      const pages: string[][] = []
+      let start: string | undefined
+      do {
+        const page = await ddb.send(
+          new ListTablesCommand({ Limit: limit, ExclusiveStartTableName: start }),
+        )
+        pages.push(page.TableNames ?? [])
+        start = page.LastEvaluatedTableName
+      } while (start && pages.length < 1000)
+      return pages
+    }
+
+    const unpaged = (await listPages()).flat()
+    const pages = await listPages(2)
+    const paged = pages.flat()
+
+    // Every page before the last is full, and no name is listed twice.
+    expect(pages.slice(0, -1).map((page) => page.length)).toEqual(pages.slice(0, -1).map(() => 2))
+    expect(pages[pages.length - 1].length).toBeLessThanOrEqual(2)
+    expect(new Set(paged).size).toBe(paged.length)
+
+    // Compared over the two tables this file declares. An account can hold
+    // tables that other work creates and deletes between the two walks.
+    const declared = [hashTableDef.name, compositeTableDef.name]
+    const own = unpaged.filter((name) => declared.includes(name))
+    expect(own).toEqual([...declared].sort())
+    expect(paged.filter((name) => declared.includes(name))).toEqual(own)
+  })
 })

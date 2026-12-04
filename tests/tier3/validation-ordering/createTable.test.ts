@@ -3,7 +3,8 @@ import {
   DynamoDBServiceException,
 } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
-import { absentTableName } from '../../../src/helpers.js'
+import { absentTableName, deleteTable, uniqueTableName } from '../../../src/helpers.js'
+import { indeterminateFrom } from '../../../src/indeterminate.js'
 
 describe('CreateTable — validation ordering', { tags: ['create-table', 'control-plane', 'negative-path'] }, () => {
   it('empty TableName reports only tableName constraint', async () => {
@@ -155,6 +156,76 @@ describe('CreateTable — validation ordering', { tags: ['create-table', 'contro
       expect(err.message).toContain('[PROVISIONED, PAY_PER_REQUEST]')
     }
   })
+})
+
+// A PROVISIONED table (BillingMode sent, or left out and so defaulted) with no
+// ProvisionedThroughput, beside one other fault. Captured in eu-west-2 and
+// us-west-2 on 2 December 2026, the same in both and on repeats: an enum fault
+// and the tag limit are reported ahead of the missing throughput, while
+// OnDemandThroughput, an empty index list, an unused attribute definition or a
+// disabled stream with a view type is reported as the missing throughput.
+//
+// The enum messages are matched on the echoed value, the member path and the
+// constraint. The "1 validation error detected: " envelope and the list of
+// allowed values after "enum value set" are left out, so a target is not held
+// to the order it lists the values in.
+const THROUGHPUT = 'ReadCapacityUnits and WriteCapacityUnits must both be specified when BillingMode is PROVISIONED'
+
+/**
+ * One test per fault, with BillingMode sent as PROVISIONED and with it left
+ * out. Each fault gives the request members it adds, the fragments the message
+ * must hold and, where the answer is the missing throughput, words that would
+ * show the other fault reported beside it. Real DynamoDB's answer is the
+ * throughput message alone.
+ */
+function throughputOrderTests(faults: [string, Record<string, unknown>, string[], string[]?][]): void {
+  for (const [mode, billing] of [['sent as PROVISIONED', { BillingMode: 'PROVISIONED' }], ['left out', {}]] as const) {
+    for (const [fault, extra, fragments, absent = []] of faults) {
+      it(`reports ${fragments[0] === THROUGHPUT ? 'the missing throughput' : fault} when BillingMode is ${mode} and the request has ${fault}`, async () => {
+        const TableName = uniqueTableName('prov_fault_order')
+        let thrown: unknown
+        try {
+          await ddb.send(new CreateTableCommand({
+            TableName,
+            AttributeDefinitions: [{ AttributeName: 'pk', AttributeType: 'S' }],
+            KeySchema: [{ AttributeName: 'pk', KeyType: 'HASH' }],
+            ...billing,
+            ...extra,
+          } as any))
+          // A lenient target may create it: don't leave the table behind.
+          await deleteTable(TableName)
+        } catch (e: unknown) {
+          thrown = e
+        }
+        if ((thrown as { name?: string } | undefined)?.name !== 'ValidationException' && indeterminateFrom(thrown)) throw thrown
+        expect(thrown).toBeInstanceOf(DynamoDBServiceException)
+        const err = thrown as DynamoDBServiceException
+        expect(err.name).toBe('ValidationException')
+        for (const fragment of fragments) expect(err.message).toContain(fragment)
+        if (fragments[0] !== THROUGHPUT) expect(err.message).not.toContain(THROUGHPUT)
+        for (const word of absent) expect(err.message).not.toContain(word)
+      })
+    }
+  }
+}
+
+describe('CreateTable — missing ProvisionedThroughput beside another fault', { tags: ['create-table', 'control-plane', 'negative-path'] }, () => {
+  throughputOrderTests([
+    ['an unknown StreamViewType', { StreamSpecification: { StreamEnabled: true, StreamViewType: 'BOGUS' } }, ["Value 'BOGUS' at 'streamSpecification.streamViewType' failed to satisfy constraint: Member must satisfy enum value set"]],
+    ['an unknown SSEType', { SSESpecification: { Enabled: true, SSEType: 'BOGUS' } }, ["Value 'BOGUS' at 'sSESpecification.sSEType' failed to satisfy constraint: Member must satisfy enum value set"]],
+    ['51 tags', { Tags: Array.from({ length: 51 }, (_, i) => ({ Key: `k${i}`, Value: 'v' })) }, ['Number of Tags exceed the current limit for the provided ResourceArn']],
+    ['OnDemandThroughput', { OnDemandThroughput: { MaxReadRequestUnits: 5 } }, [THROUGHPUT], ['OnDemandThroughput', 'MaxReadRequestUnits']],
+    ['an attribute definition no key uses', { AttributeDefinitions: [{ AttributeName: 'pk', AttributeType: 'S' }, { AttributeName: 'unused', AttributeType: 'S' }] }, [THROUGHPUT], ['AttributeDefinitions', 'unused']],
+    ['a disabled stream with a view type', { StreamSpecification: { StreamEnabled: false, StreamViewType: 'NEW_IMAGE' } }, [THROUGHPUT], ['StreamViewType', 'StreamSpecification', 'StreamEnabled']],
+  ])
+})
+
+// The same with an empty index list, which carries the secondary-index tags.
+describe('CreateTable — missing ProvisionedThroughput beside an empty index list', { tags: ['create-table', 'gsi', 'lsi', 'control-plane', 'negative-path'] }, () => {
+  throughputOrderTests([
+    ['an empty GlobalSecondaryIndexes', { GlobalSecondaryIndexes: [] }, [THROUGHPUT], ['GlobalSecondaryIndexes', 'empty']],
+    ['an empty LocalSecondaryIndexes', { LocalSecondaryIndexes: [] }, [THROUGHPUT], ['LocalSecondaryIndexes', 'empty']],
+  ])
 })
 
 describe('CreateTable — index name errors across index kinds', { tags: ['create-table', 'gsi', 'lsi', 'control-plane', 'negative-path'] }, () => {

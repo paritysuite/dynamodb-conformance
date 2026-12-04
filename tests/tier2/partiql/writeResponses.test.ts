@@ -4,7 +4,7 @@ import {
   PutItemCommand,
 } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
-import { isUnsupportedFault } from '../../../src/infra.js'
+import { declinesPartiql, probeSupport, skipIfDeclined, SUPPORTED, type ProbeOutcome } from '../../../src/probe.js'
 import { declareTables, hashTableDef, cleanupItems } from '../../../src/helpers.js'
 
 declareTables(hashTableDef)
@@ -18,28 +18,26 @@ declareTables(hashTableDef)
 // us-west-2 gave the same answers).
 describe('PartiQL - responses to writes', { tags: ['partiql', 'data-plane'] }, () => {
   let supported = true
+  let probe: ProbeOutcome = SUPPORTED
   const T = hashTableDef.name
   const keys = ['pq-wr-insert', 'pq-wr-update', 'pq-wr-delete', 'pq-wr-tx-a', 'pq-wr-tx-b', 'pq-wr-tx-new', 'pq-wr-tx-c']
 
   beforeAll(async () => {
-    try {
+    // The same canary the other PartiQL files run: a target signalling the
+    // operation is unimplemented skips rather than failing every case.
+    probe = await probeSupport(async () => {
       await ddb.send(new ExecuteStatementCommand({
         Statement: `SELECT * FROM "${T}" WHERE pk = 'partiql-write-responses-canary'`,
       }))
-    } catch (e: unknown) {
-      // The same canary the other PartiQL files run: a target signalling the
-      // operation is unimplemented skips rather than failing every case.
-      if (isUnsupportedFault(e) || (e instanceof Error && e.name === 'UnrecognizedClientException')) {
-        supported = false
-        return
-      }
-    }
+    }, { declines: declinesPartiql })
+    supported = probe.kind === 'supported'
+    if (!supported) return
     for (const pk of ['pq-wr-update', 'pq-wr-delete', 'pq-wr-tx-a', 'pq-wr-tx-b', 'pq-wr-tx-c']) {
       await ddb.send(new PutItemCommand({ TableName: T, Item: { pk: { S: pk }, a: { N: '1' } } }))
     }
   })
 
-  beforeEach(({ skip }) => { if (!supported) skip() })
+  beforeEach((ctx) => skipIfDeclined(ctx, probe))
 
   afterAll(async () => {
     await cleanupItems(T, keys.map((pk) => ({ pk: { S: pk } })))

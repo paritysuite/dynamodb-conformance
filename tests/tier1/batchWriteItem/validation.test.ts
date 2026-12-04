@@ -1,13 +1,21 @@
-import { BatchWriteItemCommand } from '@aws-sdk/client-dynamodb'
+import {
+  BatchGetItemCommand,
+  BatchWriteItemCommand,
+  type AttributeValue,
+  type BatchWriteItemCommandInput,
+  type WriteRequest,
+} from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
 import {
   hashTableDef,
+  hashNTableDef,
   expectDynamoError,
   declareTables,
-  absentTableName
+  absentTableName,
+  cleanupItems,
 } from '../../../src/helpers.js'
 
-declareTables(hashTableDef)
+declareTables(hashTableDef, hashNTableDef)
 
 describe('BatchWriteItem — validation', { tags: ['batch', 'data-plane', 'negative-path'] }, () => {
   it('rejects more than 25 items', async () => {
@@ -140,6 +148,109 @@ describe('BatchWriteItem — validation', { tags: ['batch', 'data-plane', 'negat
       ),
       'ValidationException',
       /empty string value/i,
+    )
+  })
+})
+
+// The 25-write limit counts every write in the request. A table's list that is
+// over 25 on its own breaks a constraint on that list, and is reported in the
+// `validation error detected` form. 26 writes shared between two tables break
+// no constraint on either list, and the request is refused later with a
+// sentence of its own. Only a member constraint is reported ahead of that
+// count. Everything else gives way to it, a key written twice included, which
+// is where BatchWriteItem parts from BatchGetItem: there a duplicate key is
+// reported ahead of the count.
+// Captured in eu-west-2 and us-west-2, 2026-11-30.
+describe('BatchWriteItem — more than 25 writes across two tables', { tags: ['batch', 'data-plane', 'negative-path'] }, () => {
+  type Item = Record<string, AttributeValue>
+
+  const HASH = hashTableDef.name
+  const HASH_N = hashNTableDef.name
+  const TOO_MANY = /^Too many items requested for the BatchWriteItem call$/
+
+  const put = (Item: Item): WriteRequest => ({ PutRequest: { Item } })
+  const stringKeys = (n: number): Item[] => Array.from({ length: n }, (_, i) => ({ pk: { S: `bw-spread-${i}` } }))
+  const numberKeys = (n: number): Item[] => Array.from({ length: n }, (_, i) => ({ pk: { N: String(7200000 + i) } }))
+  const stringPuts = (n: number): WriteRequest[] => stringKeys(n).map(put)
+  const numberPuts = (n: number): WriteRequest[] => numberKeys(n).map(put)
+
+  const send = (RequestItems: BatchWriteItemCommandInput['RequestItems'], extra: Partial<BatchWriteItemCommandInput> = {}) =>
+    () => ddb.send(new BatchWriteItemCommand({ RequestItems, ...extra }))
+
+  afterAll(async () => {
+    await cleanupItems(HASH, stringKeys(26))
+    await cleanupItems(HASH_N, numberKeys(13))
+  })
+
+  // ported from aws-emulator-evaluation-suite: dynamodb/batch-write-item-aggregate-25-item-limit-spans-every-table-in-the-call
+  it('refuses 13 writes for one table beside 13 for another, and writes neither', async () => {
+    await expectDynamoError(
+      send({ [HASH]: stringPuts(13), [HASH_N]: numberPuts(13) }),
+      'ValidationException',
+      TOO_MANY,
+    )
+
+    const stored = await ddb.send(
+      new BatchGetItemCommand({
+        RequestItems: {
+          [HASH]: { Keys: stringKeys(13), ConsistentRead: true },
+          [HASH_N]: { Keys: numberKeys(13), ConsistentRead: true },
+        },
+      }),
+    )
+    expect(stored.Responses).toEqual({ [HASH]: [], [HASH_N]: [] })
+  })
+
+  it('reports a list that is over 25 on its own, not the count across tables', async () => {
+    // How the request is echoed in front of the constraint is not the same on
+    // every host, so only the constraint is matched.
+    await expectDynamoError(
+      send({ [HASH]: stringPuts(26), [HASH_N]: numberPuts(1) }),
+      'ValidationException',
+      /^1 validation error detected: Value .*Member must have length less than or equal to 25/s,
+    )
+  })
+
+  it('reports an unknown ReturnConsumedCapacity or ReturnItemCollectionMetrics ahead of the count', async () => {
+    const RequestItems = { [HASH]: stringPuts(13), [HASH_N]: numberPuts(13) }
+
+    await expectDynamoError(
+      send(RequestItems, { ReturnConsumedCapacity: 'BOGUS' as any }),
+      'ValidationException',
+      /^1 validation error detected: Value 'BOGUS' at 'returnConsumedCapacity' failed to satisfy constraint: Member must satisfy enum value set: \[INDEXES, TOTAL, NONE\]$/,
+    )
+    await expectDynamoError(
+      send(RequestItems, { ReturnItemCollectionMetrics: 'BOGUS2' as any }),
+      'ValidationException',
+      /^1 validation error detected: Value 'BOGUS2' at 'returnItemCollectionMetrics' failed to satisfy constraint: Member must satisfy enum value set: \[SIZE, NONE\]$/,
+    )
+  })
+
+  it('reports the count ahead of a key written twice', async () => {
+    // At 25 writes or fewer this request is refused for the duplicate.
+    await expectDynamoError(
+      send({ [HASH]: [...stringPuts(12), stringPuts(1)[0]], [HASH_N]: numberPuts(13) }),
+      'ValidationException',
+      TOO_MANY,
+    )
+  })
+
+  it('reports the count ahead of an item that does not fit its table', async () => {
+    for (const misfit of [{ pk: { N: '1' } }, { other: { S: 'x' } }] as Item[]) {
+      await expectDynamoError(
+        send({ [HASH]: [...stringPuts(12), put(misfit)], [HASH_N]: numberPuts(13) }),
+        'ValidationException',
+        TOO_MANY,
+      )
+    }
+  })
+
+  it('reports the count ahead of a table that does not exist', async () => {
+    // At 25 writes or fewer this request is a ResourceNotFoundException.
+    await expectDynamoError(
+      send({ [HASH]: stringPuts(13), [absentTableName('bw_spread_missing')]: stringPuts(13) }),
+      'ValidationException',
+      TOO_MANY,
     )
   })
 })

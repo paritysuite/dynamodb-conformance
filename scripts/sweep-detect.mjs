@@ -63,9 +63,7 @@
  *     [--run-url <url>]           provenance link for issue bodies
  */
 
-import { spawn as spawnChild, spawnSync } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
-import { StringDecoder } from 'node:string_decoder'
+import { spawnSync } from 'node:child_process'
 import {
   existsSync,
   mkdirSync,
@@ -87,7 +85,38 @@ import {
   verdictAgainstPin,
 } from './lib/registry.mjs'
 import { loadRegionHealth, recordSweep, validateRegionHealth } from './lib/observed.mjs'
-import { DEAD_ENDPOINT } from './suite-manifest.mjs'
+import {
+  VITEST_NAME_SEPARATOR,
+  checkNames,
+  killedBy,
+  listSelected,
+  oneLine,
+  printOutputTail,
+  readSuiteTimeouts,
+  relativeTestFile,
+  rerunError,
+  rerunTimeoutMs,
+  spawnGroup,
+  stoppedError,
+  testNamesPattern,
+  timedOut,
+  vitestBin,
+  wholeMs,
+} from './lib/vitest-subset.mjs'
+
+// Moved to scripts/lib/vitest-subset.mjs, which the emulator re-run shares;
+// still exported from here for the sweep's own callers and tests.
+export {
+  listSelected,
+  outputTail,
+  printOutputTail,
+  readSuiteTimeouts,
+  relativeTestFile,
+  rerunTimeoutMs,
+  spawnGroup,
+  testNamePattern,
+  testNamesPattern,
+} from './lib/vitest-subset.mjs'
 
 // The one file this script must never write, whatever it was asked to read.
 const SPLIT_REGISTRY = 'registry/splits.json'
@@ -114,13 +143,6 @@ export function readSweepDir(dir) {
     docs[region] = { results, sidecar }
   }
   return docs
-}
-
-// Vitest records the runner's absolute file paths; regions ran in separate CI
-// jobs, so cross-region joins (and registry rows) use the repo-relative path.
-export function relativeTestFile(file) {
-  const ix = file.lastIndexOf('/tests/')
-  return ix === -1 ? file : file.slice(ix + 1)
 }
 
 // ── Detection ────────────────────────────────────────────────────────────────
@@ -317,11 +339,7 @@ const testKey = (test) => `${test.file}\n${test.fullName}`
 // An error that says which way confirmation broke, so the issue it lands on can
 // say what to do about it. Kinds: not-found, selection, not-run, timeout,
 // budget, runner.
-function confirmationError(kind, message) {
-  const e = new Error(message)
-  e.kind = kind
-  return e
-}
+const confirmationError = rerunError
 
 /**
  * Re-run each candidate - only that test, in only the regions on the
@@ -510,52 +528,6 @@ export async function confirmCandidates(
   return { ...snapshot(), attempts }
 }
 
-// Vitest joins a test's describe names and its own name with this when it
-// matches --testNamePattern (`fullTestName` in its runner). The JSON
-// reporter's `fullName` joins the same parts with a single space instead, so
-// a pattern built from `fullName` matches nothing once a test sits in a
-// describe block.
-const VITEST_NAME_SEPARATOR = ' > '
-
-function escapeRegExp(s) {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-}
-
-function checkNames(names) {
-  if (
-    !Array.isArray(names) ||
-    names.length === 0 ||
-    names.some((n) => typeof n !== 'string' || n === '')
-  ) {
-    throw new Error(`cannot build a test name pattern from ${JSON.stringify(names)}`)
-  }
-  return names
-}
-
-/**
- * The --testNamePattern that selects one test and nothing else: its name
- * parts (describe names, outermost first, then its own) joined the way vitest
- * joins them, every character literal, anchored at both ends so a test whose
- * name merely starts or ends the same way is not selected too.
- */
-export function testNamePattern(names) {
-  return testNamesPattern([names])
-}
-
-/**
- * The pattern selecting several tests at once: each one's full name as an
- * anchored alternative, so the selection is exactly their union.
- */
-export function testNamesPattern(namesList) {
-  if (!Array.isArray(namesList) || namesList.length === 0) {
-    throw new Error('cannot build a test name pattern from no tests')
-  }
-  const alternatives = namesList.map((names) =>
-    escapeRegExp(checkNames(names).join(VITEST_NAME_SEPARATOR)),
-  )
-  return `^(?:${alternatives.join('|')})$`
-}
-
 /**
  * A test's name parts as the sweep's own results recorded them:
  * `[...ancestorTitles, title]`. Taken from the results rather than recovered
@@ -588,179 +560,6 @@ export function testNamesFor(docs, test) {
   return [...found.values()][0]
 }
 
-// vitest's own entry point, run with this node rather than through npx.
-const vitestBin = (cwd) => join(cwd, 'node_modules', 'vitest', 'vitest.mjs')
-
-// Spawn time limits are whole milliseconds, and at least one.
-const wholeMs = (ms) => Math.max(1, Math.floor(ms))
-
-// How much of a command's output is kept, per stream: the end of it, which is
-// where a hang or a crash shows.
-const OUTPUT_TAIL_CHARS = 64 * 1024
-
-/**
- * The last `limit` characters of a stream, decoded as UTF-8 across chunk
- * boundaries so a character split between two chunks is not garbled. Memory
- * stays within twice the limit however much is written.
- */
-export function outputTail(limit = OUTPUT_TAIL_CHARS) {
-  const decoder = new StringDecoder('utf8')
-  let text = ''
-  const trim = () => {
-    if (text.length > limit) text = text.slice(-limit)
-  }
-  return {
-    push(chunk) {
-      text += decoder.write(chunk)
-      if (text.length > 2 * limit) trim()
-    },
-    end() {
-      text += decoder.end()
-      trim()
-      return text
-    },
-    get size() {
-      return text.length
-    },
-  }
-}
-
-// Process groups started here and still running. A signal to this script
-// (Ctrl-C on a local run, or a runner stopping it) does not reach them, since
-// each is a group of its own, so it is passed on as a kill.
-const liveGroups = new Set()
-const FORWARDED_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP']
-function onForwardedSignal(signal) {
-  for (const pid of liveGroups) {
-    try {
-      process.kill(-pid, 'SIGKILL')
-    } catch {
-      // Already gone.
-    }
-  }
-  liveGroups.clear()
-  for (const s of FORWARDED_SIGNALS) process.removeListener(s, onForwardedSignal)
-  // With the handler gone the signal's default applies again: raised once
-  // more, it ends this process the conventional way.
-  process.kill(process.pid, signal)
-}
-// Handlers are installed only while a group is running, so importing this
-// module changes nothing about how the process handles signals.
-function trackGroup(pid) {
-  if (liveGroups.size === 0) for (const s of FORWARDED_SIGNALS) process.on(s, onForwardedSignal)
-  liveGroups.add(pid)
-}
-function untrackGroup(pid) {
-  if (!liveGroups.delete(pid)) return
-  if (liveGroups.size === 0) for (const s of FORWARDED_SIGNALS) process.removeListener(s, onForwardedSignal)
-}
-
-/**
- * Run a command in its own process group and wait for it, killing the whole
- * group when `timeout` passes. spawnSync's timeout signals only the process
- * it started; vitest's forks pool leaves its worker behind as an orphan,
- * still running tests against the region's tables, and the suite's global
- * teardown never runs. Tables a killed re-run leaves are removed by the next
- * re-run's prefix sweep in that region, or by the daily orphan cleanup.
- *
- * The result is settled by the command's exit, not by its output closing: on
- * exit the timer stops and the group is killed, so nothing it started
- * outlives it, and the result resolves once the output closes or `graceMs`
- * after the exit, whichever is first. A process outside the group still
- * holding the output cannot hold the result up. Only the tail of each
- * stream is kept (outputTail).
- */
-export function spawnGroup(cmd, args, { cwd, env, timeout, graceMs = 1000 } = {}) {
-  return new Promise((resolvePromise) => {
-    const child = spawnChild(cmd, args, { cwd, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
-    const out = outputTail()
-    const err = outputTail()
-    child.stdout.on('data', (d) => out.push(d))
-    child.stderr.on('data', (d) => err.push(d))
-    let timedOutFlag = false
-    let exited = null
-    let settled = false
-    let grace = null
-    const killGroup = () => {
-      try {
-        process.kill(-child.pid, 'SIGKILL')
-      } catch {
-        // Already gone.
-      }
-    }
-    const timer =
-      timeout === undefined
-        ? null
-        : setTimeout(() => {
-            timedOutFlag = true
-            killGroup()
-          }, timeout)
-    const settle = (extra = {}) => {
-      if (settled) return
-      settled = true
-      clearTimeout(timer)
-      clearTimeout(grace)
-      untrackGroup(child.pid)
-      child.stdout.destroy()
-      child.stderr.destroy()
-      resolvePromise({
-        status: exited?.status ?? null,
-        signal: exited?.signal ?? null,
-        stdout: out.end(),
-        stderr: err.end(),
-        timedOut: timedOutFlag,
-        ...extra,
-      })
-    }
-    child.on('error', (error) => settle({ error }))
-    child.on('exit', (status, signal) => {
-      exited = { status, signal }
-      clearTimeout(timer)
-      killGroup()
-      grace = setTimeout(settle, graceMs)
-    })
-    child.on('close', (status, signal) => {
-      exited ??= { status, signal }
-      settle()
-    })
-    if (child.pid !== undefined) trackGroup(child.pid)
-  })
-}
-
-// A spawn result that ended because its time ran out: it did not finish, and
-// nothing it wrote can be read as complete.
-function timedOut(res) {
-  return Boolean(res?.timedOut || res?.error?.code === 'ETIMEDOUT')
-}
-
-// A spawn result ended by a signal this script did not send: not a timeout,
-// and not a finished run either.
-function killedBy(res) {
-  return res?.signal != null && res?.status == null && !timedOut(res) ? res.signal : null
-}
-
-/**
- * Print the end of a command's output to the run log, folded into a group,
- * so a re-run that timed out or produced nothing can be looked into. The
- * output is the command's own, so workflow commands in it are switched off
- * while it prints.
- */
-export function printOutputTail(label, res, { lines = 40, log = console.log } = {}) {
-  const token = randomBytes(8).toString('hex')
-  log(`::group::${oneLine(label)}`)
-  log(`::stop-commands::${token}`)
-  for (const [name, text] of [
-    ['stdout', res?.stdout],
-    ['stderr', res?.stderr],
-  ]) {
-    const tail = String(text ?? '').trimEnd().split('\n').slice(-lines)
-    log(`--- last ${tail.length} line(s) of ${name} ---`)
-    for (const line of tail) log(line)
-  }
-  log(`::${token}::`)
-  log('::endgroup::')
-}
-
 // The time limit for one spawn: its own limit, or what is left of the budget
 // if that is shorter. `binding` says which, so running out is reported as the
 // budget's doing when it was.
@@ -774,106 +573,8 @@ function spawnLimit(ownMs, deadline, now) {
     : { timeoutMs: wholeMs(ownMs), binding: 'timeout' }
 }
 
-function ranOut(binding, what, timeoutMs) {
-  return binding === 'budget'
-    ? confirmationError('budget', `${what} was stopped when the confirmation step's budget ran out`)
-    : confirmationError('timeout', `${what} ran past its ${Math.round(timeoutMs / 1000)}s limit and was stopped`)
-}
-
-/**
- * The tests a re-run would select, asked of vitest itself without running
- * any: `vitest list` with the same file filter and name pattern the re-run
- * passes (no pattern lists the whole file). Collection happens at runtime
- * (--staticParse=false) because the static parser leaves `it.each` names
- * unexpanded, so its answer can differ from what a run selects. Resolves to
- * [{ name, file }] with `file` relative to `cwd` (the repo root).
- *
- * Runtime collection also runs the suite's global teardown, which sweeps the
- * table namespace. A listing must never reach AWS for that, so it runs
- * against a dead endpoint with dummy credentials whatever `env` says. The
- * teardown then fails and vitest exits non-zero, but only after the listing
- * is written: the file is the signal, not the exit status.
- */
-export async function listSelected({
-  cwd = process.cwd(),
-  env = process.env,
-  file,
-  pattern = null,
-  vitestArgs = [],
-  spawn = spawnGroup,
-  tmpRoot = tmpdir(),
-  timeoutMs = 60_000,
-  binding = 'timeout',
-  region = null,
-}) {
-  const dir = mkdtempSync(join(tmpRoot, 'sweep-select-'))
-  try {
-    const listFile = join(dir, 'selected.json')
-    const listEnv = {
-      ...env,
-      DYNAMODB_ENDPOINT: DEAD_ENDPOINT,
-      AWS_ACCESS_KEY_ID: 'listing-only',
-      AWS_SECRET_ACCESS_KEY: 'listing-only',
-    }
-    delete listEnv.AWS_SESSION_TOKEN
-    delete listEnv.AWS_PROFILE
-    const limit = wholeMs(timeoutMs)
-    const res = await spawn(
-      process.execPath,
-      [
-        vitestBin(cwd),
-        'list',
-        file,
-        ...vitestArgs,
-        '--staticParse=false',
-        ...(pattern === null ? [] : [`--testNamePattern=${pattern}`]),
-        `--json=${listFile}`,
-      ],
-      { cwd, env: listEnv, timeout: limit },
-    )
-    const failed = (error) => {
-      printOutputTail(`vitest list ${file}${region ? ` in ${region}` : ''}`, res)
-      return error
-    }
-    if (timedOut(res)) throw failed(ranOut(binding, 'vitest list', limit))
-    const signal = killedBy(res)
-    if (signal) throw failed(confirmationError('runner', `vitest list was ended by ${signal}`))
-    if (!existsSync(listFile)) {
-      const tail = `${res?.stderr ?? ''}\n${res?.stdout ?? ''}`.trim().split('\n').slice(-5).join(' | ')
-      throw failed(confirmationError('runner', `vitest list produced no listing (exit ${res?.status}): ${tail}`))
-    }
-    return JSON.parse(readFileSync(listFile, 'utf8')).map((t) => ({
-      name: t.name,
-      file: relative(cwd, t.file),
-    }))
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
-}
-
-/**
- * The suite's own test and hook timeouts, read from its vitest config so a
- * re-run's time limit follows the config rather than a copy of it. Throws if
- * either cannot be found: a guessed limit could kill a healthy re-run.
- */
-export function readSuiteTimeouts(path = 'vitest.config.ts') {
-  const text = readFileSync(path, 'utf8')
-  const read = (name) => {
-    const m = text.match(new RegExp(`${name}:\\s*([\\d_]+)`))
-    if (!m) throw new Error(`${path} sets no ${name}; cannot bound a confirmation re-run`)
-    return Number(m[1].replace(/_/g, ''))
-  }
-  return { testTimeout: read('testTimeout'), hookTimeout: read('hookTimeout') }
-}
-
-/**
- * How long one re-run process may take: start-up, the file's beforeAll and
- * the teardown at the suite's hook timeout each, and every selected test at
- * the test timeout for each of its attempts, capped by `ceilingMs`.
- */
-export function rerunTimeoutMs(testCount, { testTimeout, hookTimeout, retry = 0, ceilingMs = 20 * 60_000 }) {
-  return wholeMs(Math.min(ceilingMs, 60_000 + 2 * hookTimeout + testCount * testTimeout * (retry + 1)))
-}
+const BUDGET_NAME = "the confirmation step's budget"
+const ranOut = (binding, what, timeoutMs) => stoppedError(binding, what, timeoutMs, BUDGET_NAME)
 
 /**
  * The real confirmation runner: one fresh suite process per attempt against
@@ -934,7 +635,7 @@ export function makeVitestRunner({
     const results = new Map()
     const list = (pattern) => {
       const { timeoutMs, binding } = spawnLimit(listTimeoutMs, deadline, now)
-      return listSelected({ cwd, env, file, pattern, vitestArgs, spawn, tmpRoot, timeoutMs, binding, region })
+      return listSelected({ cwd, env, file, pattern, vitestArgs, spawn, tmpRoot, timeoutMs, binding, region, budgetName: BUDGET_NAME })
     }
 
     const fresh = tests.filter((t) => !checked.has(testKey(t)))
@@ -996,7 +697,7 @@ export function makeVitestRunner({
     try {
       const slug = `confirm-${region}`
       const outputFile = join(dir, `${slug}.json`)
-      const limits = timeouts ?? readSuiteTimeouts(join(cwd, 'vitest.config.ts'))
+      const limits = timeouts ?? readSuiteTimeouts(cwd)
       const own = rerunTimeoutMs(toRun.length, {
         ...limits,
         retry: Number(env.CONFORMANCE_RETRY ?? 0),
@@ -1172,8 +873,6 @@ export const errorKindOf = (c) => (Object.hasOwn(ERROR_KINDS, c.errorKind ?? '')
 // GitHub refuses an issue or comment body over 65,536 characters.
 const ISSUE_BODY_LIMIT = 65_536
 
-// A workflow command is one line; anything after a newline would be lost.
-const oneLine = (s) => String(s).replace(/\s*\n\s*/g, ' ')
 
 /**
  * The run log's error annotations for candidates that could not be re-run:

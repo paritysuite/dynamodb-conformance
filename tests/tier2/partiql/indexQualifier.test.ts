@@ -7,7 +7,8 @@ import {
 } from '@aws-sdk/client-dynamodb'
 import type { AttributeValue } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
-import { isUnsupportedFault } from '../../../src/infra.js'
+import { declinesPartiql, probeSupport, skipIfDeclined, SUPPORTED, type ProbeOutcome } from '../../../src/probe.js'
+import { indeterminateFrom } from '../../../src/indeterminate.js'
 import {
   declareTables,
   partiqlIndexTableDef,
@@ -110,21 +111,19 @@ const attrsOf = (item: Record<string, AttributeValue>) => Object.keys(item).sort
 
 describe('ExecuteStatement — index qualifier', { tags: ['partiql', 'data-plane', 'gsi', 'lsi'] }, () => {
   let supported = true
+  let probe: ProbeOutcome = SUPPORTED
   let lsiSetSettled: Promise<void> = Promise.resolve()
 
   beforeAll(async () => {
-    try {
+    // The suite's definition of "not implemented", so a target declining
+    // PartiQL skips rather than failing every case here.
+    probe = await probeSupport(async () => {
       await ddb.send(new ExecuteStatementCommand({
         Statement: `SELECT * FROM "${TABLE}" WHERE pk = 'partiql-canary'`,
       }))
-    } catch (e: unknown) {
-      // The suite's definition of "not implemented", so a target declining
-      // PartiQL skips rather than failing every case here.
-      if (isUnsupportedFault(e) || (e instanceof Error && e.name === 'UnrecognizedClientException')) {
-        supported = false
-        return
-      }
-    }
+    }, { declines: declinesPartiql })
+    supported = probe.kind === 'supported'
+    if (!supported) return
 
     for (const Item of [...ITEMS, ...LSI_SET_ITEMS]) {
       await ddb.send(new PutItemCommand({ TableName: TABLE, Item }))
@@ -178,7 +177,7 @@ describe('ExecuteStatement — index qualifier', { tags: ['partiql', 'data-plane
     })
   })
 
-  beforeEach(({ skip }) => { if (!supported) skip() })
+  beforeEach((ctx) => skipIfDeclined(ctx, probe))
 
   afterAll(async () => {
     if (!supported) return
@@ -413,8 +412,8 @@ describe('ExecuteStatement — index qualifier', { tags: ['partiql', 'data-plane
       const r = await select(
         `SELECT pk, sk FROM "${TABLE}"."gsi-inc" WHERE (gsiPk2 = 'y' AND ${PARTIQL_UNPROJECTED_ATTR} = 'np1') OR (gsiPk2 = 'y2')`,
       )
-      // The first branch matches nothing: the index does not carry the
-      // attribute. The second returns its row, so the statement ran.
+      // This is the first page only, and it holds the second branch's row. The
+      // describe below follows the token it comes with.
       expect(r.items.map((i) => i.sk.S)).toEqual(['s5'])
     })
 
@@ -437,6 +436,137 @@ describe('ExecuteStatement — index qualifier', { tags: ['partiql', 'data-plane
       await expectRejected(
         `SELECT pk FROM "${TABLE}"."lsi-keys" WHERE pk = 'p' AND lsiSk2 BETWEEN 'k1' AND 'k4' AND ${PARTIQL_UNPROJECTED_ATTR} = 'np1'`,
       )
+    })
+  })
+
+  // Captured in eu-west-2 and us-west-2, 2026-11-30, with the same answers on
+  // every read.
+  //
+  // An OR whose branches each name an index key is read a branch at a time, and
+  // the branches that ask for nothing the index lacks are read first, whichever
+  // way round the statement is written. Their rows come back with a NextToken.
+  // The read reaches a branch that filters on an unprojected attribute only
+  // when that token is used, and refuses it there, so the statement is accepted
+  // and then fails part-way through. When no branch can be read first the
+  // refusal comes at once.
+  describe('an unprojected filter inside an OR branch of a KEYS_ONLY index read', () => {
+    const NP = PARTIQL_UNPROJECTED_ATTR
+    const notProjected = (attr: string) =>
+      `One or more parameter values were invalid: Secondary index gsi-keys does not project one or more filter attributes: [${attr}]`
+
+    /**
+     * Follow a read to its end. Hands back the rows every page held and, when
+     * the read stopped on a rejection rather than on a page with no token, the
+     * error. Capped so a token that never ends fails instead of hanging.
+     */
+    async function follow(where: string) {
+      const Statement = `SELECT pk, sk FROM "${TABLE}"."gsi-keys" WHERE ${where}`
+      const rows: (string | undefined)[] = []
+      let NextToken: string | undefined
+      for (let i = 0; i < 6; i++) {
+        let page: Awaited<ReturnType<typeof select>>
+        try {
+          page = await select(Statement, { NextToken })
+        } catch (err) {
+          // Anything but an answer from the service, a throttle included, is
+          // not this read's outcome.
+          if (!(err instanceof DynamoDBServiceException) || indeterminateFrom(err)) throw err
+          return { rows: rows.sort(), pages: i, refusal: { name: err.name, message: err.message } }
+        }
+        rows.push(...page.items.map((it) => it.sk.S))
+        NextToken = page.nextToken
+        if (!NextToken) return { rows: rows.sort(), pages: i + 1, refusal: undefined }
+      }
+      throw new Error(`the read was still returning a NextToken after six pages: ${Statement}`)
+    }
+
+    const refused = (attr: string) => ({ name: 'ValidationException', message: notProjected(attr) })
+
+    it.each([
+      ['an equality', `${NP} = 'np1'`],
+      ['a negated equality', `NOT ${NP} = 'np1'`],
+      ['IS MISSING', `${NP} IS MISSING`],
+      ['IS NOT MISSING', `${NP} IS NOT MISSING`],
+      ['an OR of two equalities', `(${NP} = 'np1' OR ${NP} = 'np2')`],
+    ])('returns the other branch, then refuses the branch filtered by %s', async (_label, filter) => {
+      const read = await follow(`(gsiPk2 = 'y' AND ${filter}) OR (gsiPk2 = 'y2')`)
+      expect(read.rows).toEqual(['s5'])
+      // At least one page came back before the refusal, and the read never
+      // ended cleanly.
+      expect(read.pages).toBeGreaterThanOrEqual(1)
+      expect(read.refusal).toEqual(refused(NP))
+    })
+
+    it('reads the unfiltered branch first when it is written second', async () => {
+      const read = await follow(`(gsiPk2 = 'y2') OR (gsiPk2 = 'y' AND ${NP} = 'np1')`)
+      expect(read.rows).toEqual(['s5'])
+      expect(read.refusal).toEqual(refused(NP))
+    })
+
+    it('returns all three rows of the unfiltered key before refusing the other', async () => {
+      const read = await follow(`(gsiPk2 = 'y') OR (gsiPk2 = 'y2' AND ${NP} = 'np5')`)
+      expect(read.rows).toEqual(['s1', 's2', 's4'])
+      expect(read.refusal).toEqual(refused(NP))
+    })
+
+    // `projattr` is in the INCLUDE index and not in this one, so it is refused
+    // here exactly as an attribute no index holds.
+    it('refuses a branch filtered on an attribute only another index projects', async () => {
+      const read = await follow(`(gsiPk2 = 'y' AND projattr = 'proj1') OR (gsiPk2 = 'y2')`)
+      expect(read.rows).toEqual(['s5'])
+      expect(read.refusal).toEqual(refused('projattr'))
+    })
+
+    // A branch that finds nothing still gives the read somewhere to start: an
+    // empty page with a token, and the refusal behind it.
+    it('returns an empty page first when the only unfiltered branch finds nothing', async () => {
+      const read = await follow(
+        `(gsiPk2 = 'y' AND ${NP} = 'np1') OR (gsiPk2 = 'y2' AND ${NP} = 'np5') OR (gsiPk2 = 'none')`,
+      )
+      expect(read.rows).toEqual([])
+      expect(read.pages).toBeGreaterThanOrEqual(1)
+      expect(read.refusal).toEqual(refused(NP))
+    })
+
+    it('refuses at once when every branch filters on the attribute', async () => {
+      const read = await follow(`(gsiPk2 = 'y' AND ${NP} = 'np1') OR (gsiPk2 = 'y2' AND ${NP} = 'np5')`)
+      expect(read).toEqual({ rows: [], pages: 0, refusal: refused(NP) })
+    })
+
+    // Two branches on one index key cover the same range of it, and that is
+    // refused before the filters are looked at.
+    it('refuses two filtered branches on the same key as overlapping', async () => {
+      const read = await follow(`(gsiPk2 = 'y' AND ${NP} = 'np1') OR (gsiPk2 = 'y' AND ${NP} = 'np2')`)
+      expect(read).toEqual({
+        rows: [],
+        pages: 0,
+        refusal: {
+          name: 'ValidationException',
+          message: 'Overlapping conditions with range keys are not supported in where clause',
+        },
+      })
+    })
+
+    // A filter on a table key is something the index does hold, so both
+    // branches are read and nothing is refused.
+    it('reads both branches when the filter names a table key', async () => {
+      const read = await follow(`(gsiPk2 = 'y' AND sk = 's1') OR (gsiPk2 = 'y2')`)
+      expect(read.rows).toEqual(['s1', 's5'])
+      expect(read.refusal).toBeUndefined()
+    })
+
+    // With no branch keyed on its own the read is a scan of the index, where
+    // the attribute is simply absent from every row.
+    it.each([
+      ['an OR of two filters matches nothing', `${NP} = 'np1' OR ${NP} = 'np2'`, []],
+      ['an OR of two negated filters matches every row', `NOT ${NP} = 'np1' OR NOT ${NP} = 'np2'`, ['s1', 's2', 's4', 's5']],
+      ['IS MISSING in either branch matches every row', `${NP} IS MISSING OR ${NP} = 'np2'`, ['s1', 's2', 's4', 's5']],
+      ['an index key beside a filter matches that key alone', `gsiPk2 = 'y' OR ${NP} = 'np5'`, ['s1', 's2', 's4']],
+      ['an index key beside a negated filter matches every row', `gsiPk2 = 'y2' OR NOT ${NP} = 'np5'`, ['s1', 's2', 's4', 's5']],
+    ])('unkeyed, %s', async (_label, where, expected) => {
+      const read = await follow(where)
+      expect(read.rows).toEqual(expected)
+      expect(read.refusal).toBeUndefined()
     })
   })
 

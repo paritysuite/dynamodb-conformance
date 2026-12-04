@@ -8,7 +8,7 @@ import {
   type AttributeValue,
 } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
-import { skipUnlessSupported } from '../../../src/infra.js'
+import { skipUnlessSupported, probeTransactWrite } from '../../../src/infra.js'
 import { declareTables, hashTableDef, cleanupItems, assertDynamoError, expectDynamoError } from '../../../src/helpers.js'
 import { observeSplit } from '../../../src/observation-sink.js'
 
@@ -57,7 +57,10 @@ function depthOf(v: AttributeValue | undefined): number {
 //   nestForKey   a transaction refusing a value nested past the second limit,
 //                naming the ExpressionAttributeValues key
 //   NEST_REASON  the cancellation reason when a transaction runs and the item
-//                it would write is too deep
+//                it would write is too deep, and UpdateItem's whole message
+//                when a SET would write one and the region did not refuse the
+//                value in validation first (eu-west-2 and us-west-2,
+//                2026-11-30)
 //
 // Captured in us-east-1, eu-west-2, eu-central-1, eu-north-1 and
 // ap-northeast-1, 2026-10-08, and again in us-east-1 and eu-west-2, 2026-10-09.
@@ -75,9 +78,12 @@ describe('Nesting depth — 32-level document limit', { tags: ['put-item', 'upda
   const keys = [
     { pk: { S: 'nest-stored-31' } },
     { pk: { S: 'nest-cond-eav' } },
+    { pk: { S: 'nest-au-31' } },
     // never stored by DynamoDB; cleaned up in case a target writes them
     { pk: { S: 'nest-stored-61' } },
     { pk: { S: 'nest-stored-63' } },
+    { pk: { S: 'nest-au-32' } },
+    { pk: { S: 'nest-set-32' } },
   ]
 
   afterAll(async () => {
@@ -170,6 +176,100 @@ describe('Nesting depth — 32-level document limit', { tags: ['put-item', 'upda
           ),
         ),
       'ConditionalCheckFailedException',
+    )
+  })
+
+  // One level further the value is refused in validation again, in the same
+  // words as a 32-level one where that is still checked. Captured in eu-west-2
+  // and us-west-2, 2026-11-30.
+  it('rejects a 33-level ExpressionAttributeValue used only in the condition', async () => {
+    await expectDynamoError(
+      () =>
+        ddb.send(
+          new UpdateItemCommand({
+            TableName: hashTableDef.name,
+            Key: { pk: { S: 'nest-cond-eav' } },
+            UpdateExpression: 'SET touched = :t',
+            ConditionExpression: '#d = :deep',
+            ExpressionAttributeNames: { '#d': 'data' },
+            ExpressionAttributeValues: { ':t': { S: 'y' }, ':deep': deepMap(33) },
+          }),
+        ),
+      'ValidationException',
+      new RegExp(`^${escapeRegExp(NEST_SINGLE)}$`),
+    )
+  })
+
+  // --- A value UpdateItem would store ---
+  // A value the update would write meets the stored item's limit, whichever
+  // parameter carries it. The legacy AttributeUpdates parameter is refused in
+  // PutItem's words, envelope included. A SET is refused as well, in eu-west-2
+  // and us-west-2 with the bare sentence NEST_REASON as its whole message:
+  // both let a 32-level ExpressionAttributeValue through validation (above),
+  // so the depth is found when the item is built. The SET tests assert that
+  // sentence as a part of the message rather than the whole of it, because
+  // the regions recorded as still refusing the value in validation were not
+  // captured here and NEST_SINGLE, their wording for that refusal, contains
+  // the same sentence. Captured in eu-west-2 and us-west-2, 2026-11-30.
+
+  // ported from aws-emulator-evaluation-suite: dynamodb/nesting-depth-limit-applies-to-attribute-updates-and-condition-only-values
+  it('accepts an AttributeUpdates PUT of a value nested 31 levels', { tags: ['legacy'] }, async () => {
+    await ddb.send(
+      new UpdateItemCommand({
+        TableName: hashTableDef.name,
+        Key: { pk: { S: 'nest-au-31' } },
+        AttributeUpdates: { data: { Action: 'PUT', Value: deepMap(31) } },
+      }),
+    )
+  })
+
+  // ported from aws-emulator-evaluation-suite: dynamodb/nesting-depth-limit-applies-to-attribute-updates-and-condition-only-values
+  it('rejects an AttributeUpdates PUT of a value nested 32 levels', { tags: ['legacy'] }, async () => {
+    await expectDynamoError(
+      () =>
+        ddb.send(
+          new UpdateItemCommand({
+            TableName: hashTableDef.name,
+            Key: { pk: { S: 'nest-au-32' } },
+            AttributeUpdates: { data: { Action: 'PUT', Value: deepMap(32) } },
+          }),
+        ),
+      'ValidationException',
+      new RegExp(`^${escapeRegExp(NEST_SINGLE)}$`),
+    )
+  })
+
+  it('rejects a SET that would store a value nested 32 levels', async () => {
+    await expectDynamoError(
+      () =>
+        ddb.send(
+          new UpdateItemCommand({
+            TableName: hashTableDef.name,
+            Key: { pk: { S: 'nest-set-32' } },
+            UpdateExpression: 'SET #d = :deep',
+            ExpressionAttributeNames: { '#d': 'data' },
+            ExpressionAttributeValues: { ':deep': deepMap(32) },
+          }),
+        ),
+      'ValidationException',
+      NEST_REASON,
+    )
+  })
+
+  it('rejects a SET through if_not_exists that would store a value nested 32 levels', async () => {
+    await expectDynamoError(
+      () =>
+        ddb.send(
+          new UpdateItemCommand({
+            TableName: hashTableDef.name,
+            Key: { pk: { S: 'nest-set-32' } },
+            UpdateExpression: 'SET #d = if_not_exists(#d, :deep)',
+            ExpressionAttributeNames: { '#d': 'data' },
+            ExpressionAttributeValues: { ':deep': deepMap(32) },
+          }),
+        ),
+      'ValidationException',
+      NEST_REASON,
     )
   })
 
@@ -275,9 +375,8 @@ describe('Nesting depth — BatchWriteItem', { tags: ['batch', 'get-item', 'data
 
 // no negative-path: acceptance-mixed (asserts accepted and rejected cases)
 describe('Nesting depth — TransactWriteItems', { tags: ['transactions', 'put-item', 'get-item', 'data-plane'] }, () => {
-  // An empty TransactItems is rejected by any target that implements the
-  // operation, so this separates "not implemented" from "implemented".
-  skipUnlessSupported(() => ddb.send(new TransactWriteItemsCommand({ TransactItems: [] })))
+  // Probe: a well-formed request on an absent table (transact*ProbeInput, src/infra.ts).
+  skipUnlessSupported(probeTransactWrite)
 
   const keys = [
     { pk: { S: 'nest-twi-31' } },

@@ -188,10 +188,31 @@ test("the regional spread is the widest gap on the board, in tests and in points
 
 test("the spread is measured from the headline, not from the lowest failure count", () => {
   // The page says "beyond its headline", and the headline is the best-matching
-  // region - which is not always the one with fewest failures. A region carrying
-  // indeterminates is not scored, so it cannot be a headline, but its failure
-  // count is still real. Reading max-minus-min here would publish a gap wider
-  // than any row ever showed.
+  // region - which is not always the one with fewest failures. Reading
+  // max-minus-min here would publish a gap wider than any row ever showed.
+  const model = {
+    available: true,
+    targets: {
+      alpha: {
+        slug: "alpha",
+        suiteHeadlineRegion: "eu-west-2",
+        divergenceBest: 0.8,
+        divergenceWorst: 1.5,
+        regions: [
+          { region: "eu-west-2", failed: 10, divergenceValue: 1.0, indeterminate: 0, count: SUITE },
+          // Fewer failures, but not the headline.
+          { region: "sa-east-1", failed: 8, divergenceValue: 0.8, indeterminate: 0, count: SUITE },
+          { region: "us-east-1", failed: 15, divergenceValue: 1.5, indeterminate: 0, count: SUITE },
+        ],
+      },
+    },
+  };
+  const spread = regionalSpread(model);
+  assert.equal(spread.tests, 5); // 15 - 10, not 15 - 8
+  assert.equal(spread.points, 0.5);
+});
+
+test("the spread counts a test that got no answer as a fail, as the figures do", () => {
   const model = {
     available: true,
     targets: {
@@ -202,14 +223,11 @@ test("the spread is measured from the headline, not from the lowest failure coun
         divergenceWorst: 1.5,
         regions: [
           { region: "eu-west-2", failed: 10, divergenceValue: 1.0, indeterminate: 0, count: SUITE },
-          // Fewer failures, but unscored, so it never became the headline.
-          { region: "sa-east-1", failed: 8, divergenceValue: null, indeterminate: 3, count: SUITE },
-          { region: "us-east-1", failed: 15, divergenceValue: 1.5, indeterminate: 0, count: SUITE },
+          // 12 wrong answers and 3 with no answer: 15 fails, 1.5%.
+          { region: "us-east-1", failed: 12, divergenceValue: 1.5, indeterminate: 3, count: SUITE },
         ],
       },
     },
   };
-  const spread = regionalSpread(model);
-  assert.equal(spread.tests, 5); // 15 - 10, not 15 - 8
-  assert.equal(spread.points, 0.5);
+  assert.equal(regionalSpread(model).tests, 5, "15 - 10, not 12 - 10");
 });

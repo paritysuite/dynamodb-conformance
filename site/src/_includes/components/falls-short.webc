@@ -1,0 +1,58 @@
+<!-- A target's wrong answers, by operation, biggest gap first, or the line a
+     run with no answer has in their place. Shared by the target page and the
+     build check's fixture, so the list the check counts is the page's own.
+
+     Props: `target` (a target's model entry: display, breakdown, findings,
+     unanswered, runUnanswered). -->
+  <div webc:if="target.runUnanswered" class="mb-12">
+    <h2 id="findings" class="text-lg font-semibold text-zinc-900 dark:text-zinc-100 mb-2">Where it falls short</h2>
+    <p class="text-sm text-zinc-500 dark:text-zinc-400 max-w-2xl">
+      None to list, because <span @text="target.display"></span>'s latest run got no answer.
+    </p>
+  </div><div webc:if="fallsShort(target.breakdown).length" class="mb-12 defer-render">
+    <h2 id="findings" class="text-lg font-semibold text-zinc-900 dark:text-zinc-100 mb-2">Where it falls short</h2>
+    <p class="text-sm text-zinc-500 dark:text-zinc-400 mb-4 max-w-2xl">
+      Operations <span @text="target.display"></span> implements and answers differently from real
+      DynamoDB, biggest gap first. <span webc:if="!(target.unanswered || []).length" webc:nokeep>This is what its divergence figure counts.</span><span webc:if="(target.unanswered || []).length" webc:nokeep>Its divergence figure counts these and the tests that got no answer, listed below.</span> Open one for the exact
+      tests, or see the
+      <a :href="$data.site.sourceRepo" class="text-brand-700 dark:text-brand-300 underline">conformance suite</a>.
+    </p>
+    <ul class="space-y-2">
+      <li webc:for="a of fallsShort(target.breakdown)">
+        <details class="rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50/70 dark:bg-white/[0.03]">
+          <summary class="list-none [&::-webkit-details-marker]:hidden cursor-pointer flex items-center justify-between gap-3 p-4">
+            <span class="flex items-center gap-2 min-w-0">
+              <span class="font-mono text-sm text-zinc-900 dark:text-zinc-100 truncate" @text="a.group"></span>
+              <span class="text-[0.65rem] uppercase tracking-wide rounded px-1.5 py-0.5 bg-zinc-200/70 dark:bg-white/10 text-zinc-600 dark:text-zinc-300" @text="a.tier.replace('tier', 'Tier ')"></span>
+            </span>
+            <span class="flex items-center gap-2 shrink-0 text-xs tnum">
+              <span class="count-failing font-medium" @text="formatNumber(a.failed) + ' diverging'"></span>
+              <span webc:if="a.skipped" class="text-zinc-500 dark:text-zinc-400" @text="formatNumber(a.skipped) + ' not attempted'"></span>
+            </span>
+          </summary>
+          <div class="px-4 pb-4">
+            <a :href="$data.site.sourceRepo + '/tree/main/tests/' + a.tier + '/' + a.group" target="_blank" rel="noopener noreferrer" class="text-xs text-brand-700 dark:text-brand-300 hover:underline">View these tests in the suite →</a>
+            <ul class="mt-3 space-y-1.5 text-sm">
+              <!-- Failures render from finding records so each one is addressable
+                   and links to its own assertion. Titles are verbatim from the
+                   suite so a copied one can be searched for. Snapshots that
+                   predate finding records fall back to plain titles below. -->
+              <li webc:for="f of areaFailures(a, target.findings)" class="flex items-start gap-2 text-zinc-600 dark:text-zinc-300">
+                <span class="mt-1.5 h-1.5 w-1.5 rounded-full shrink-0 swatch-fail" aria-hidden="true"></span>
+                <span class="min-w-0">
+                  <span @text="tidyDashes(f.fullName)"></span>
+                  <a webc:if="f.id" :href="findingSource(f, $data.site.sourceRepo)" target="_blank" rel="noopener noreferrer" class="ml-2 whitespace-nowrap text-xs text-brand-700 dark:text-brand-300 hover:underline" :aria-label="'Test source for ' + tidyDashes(f.fullName)">
+                    <span @text="f.line ? 'source:' + f.line : 'source'"></span>
+                  </a>
+                </span>
+              </li>
+              <li webc:for="s of a.skips" class="flex items-start gap-2 text-zinc-500 dark:text-zinc-400">
+                <span class="mt-1.5 h-1.5 w-1.5 rounded-full shrink-0 bg-zinc-300 dark:bg-zinc-600" aria-hidden="true"></span>
+                <span @text="tidyDashes(s)"></span>
+              </li>
+            </ul>
+          </div>
+        </details>
+      </li>
+    </ul>
+  </div>

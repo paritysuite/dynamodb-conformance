@@ -1,0 +1,13 @@
+---
+permalink: /probe-fault.html
+---
+<!-- The note beside coverage for skips whose capability probe the target
+     crashed on (_data/probeFault.js): on the target page's row and on the
+     per-run page's point, for a target with such skips and one without.
+     scripts/check-build.mjs asserts on the output. -->
+<main>
+  <p data-case="crashed-current">covered<probe-fault-note :row="$data.probeFault.crashed.current"></probe-fault-note></p>
+  <p data-case="crashed-point">covered<probe-fault-note :row="$data.probeFault.crashed.point"></probe-fault-note></p>
+  <p data-case="clean-current">covered<probe-fault-note :row="$data.probeFault.clean.current"></probe-fault-note></p>
+  <p data-case="clean-point">covered<probe-fault-note :row="$data.probeFault.clean.point"></probe-fault-note></p>
+</main>

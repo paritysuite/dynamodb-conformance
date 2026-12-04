@@ -30,26 +30,36 @@
 // graded system - so any change here bumps GRADING_VERSION and is dated in
 // the methodology's grading criteria section.
 
-export const GRADING_VERSION = 1
+export const GRADING_VERSION = 2
 
-// The day these criteria took effect, and the only place it is written down.
-// Five surfaces stated it in prose, which drifts one edit at a time.
+// The day letters were first published, and the only place it is written down.
 //
-// It is a predicate as well as a caption: the feed reads it to decide which
-// runs predate the criteria and so carry no letter. Prose that does not need
-// the literal says "criteria version 1" and links to the methodology, which
-// renders this. The CHANGELOG heading keeps its own date - that is the
-// release, a different fact that happens to coincide.
+// It is a predicate: the feed and the history read it to decide which runs
+// predate graded criteria and so carry no letter. Later versions regrade every
+// run from this day on, so it does not move when the version does. The
+// CHANGELOG heading keeps its own date - that is the release, a different
+// fact that happens to coincide.
 export const GRADING_CRITERIA_EFFECTIVE = '2026-08-12'
 
-/** The effective date in the long form the pages print. */
-export const gradingCriteriaEffectiveLabel = () =>
-  new Date(`${GRADING_CRITERIA_EFFECTIVE}T00:00:00Z`).toLocaleDateString('en-GB', {
+// The day the current version (GRADING_VERSION) took effect, for the
+// methodology's caption beside the version number. Version 2 counts an
+// unanswered test on an emulator as a fail (see axesOf in score.mjs). Set when
+// the version is released; tests read it from here rather than restating it.
+export const GRADING_VERSION_EFFECTIVE = '2026-12-03'
+
+const longDate = (iso) =>
+  new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', {
     day: 'numeric',
     month: 'long',
     year: 'numeric',
     timeZone: 'UTC',
   })
+
+/** The day letters began, in the long form the pages print. */
+export const gradingCriteriaEffectiveLabel = () => longDate(GRADING_CRITERIA_EFFECTIVE)
+
+/** The day the current version took effect, in the long form the pages print. */
+export const gradingVersionEffectiveLabel = () => longDate(GRADING_VERSION_EFFECTIVE)
 
 // Divergence bands, upper bound exclusive, in points of the whole suite.
 // The letter for a divergence below `under`, best first. F catches the rest.

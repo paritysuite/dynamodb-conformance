@@ -58,12 +58,14 @@ const printedFigures = (row) => [
  * fails at build time rather than being absorbed into "differs".
  */
 export function figuresDiffer(a, b) {
-  // A run that recorded an indeterminate is not scored, and the row prints "-"
-  // for both figures (axesOf, scripts/lib/score.mjs). Two of those match each
-  // other on all three cells, so without this the disclosure would close over
-  // a pair whose figures nobody knows, under a summary saying they are the
-  // same. Unlike a carried row, such a row is `reTested` and not `carried`, so
-  // the flag on the row does not catch it.
+  // A run that answered nothing is not scored, and the row prints "-" for
+  // both figures (axesOf, scripts/lib/score.mjs). A run with only some tests
+  // unanswered is graded, those tests counted as fails, and is compared on its
+  // figures below like any other. Two unscored rows match each other on all
+  // three cells, so without this the disclosure would close over a pair whose
+  // figures nobody knows, under a summary saying they are the same. Unlike a
+  // carried row, such a row is `reTested` and not `carried`, so the flag on
+  // the row does not catch it.
   if (unscored(a) || unscored(b)) return true
   const [ga, da, ca] = printedFigures(a)
   const [gb, db, cb] = printedFigures(b)

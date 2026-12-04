@@ -1,0 +1,27 @@
+---
+permalink: /unanswered.html
+---
+<!-- A target graded with unanswered tests, and one whose run got no answer,
+     through the target page's own components (_data/unanswered.js).
+     scripts/check-build.mjs asserts on the output. -->
+<main>
+  <section data-case="graded">
+    <grade-chip :row="$data.unanswered.graded.current" :slug="$data.unanswered.graded.slug" :size="'text-3xl'"></grade-chip>
+    <div>
+      <tier-bar :detail="true" :name="'Tier 1'" :display="$data.unanswered.graded.display" :tier="$data.unanswered.graded.current.tiers.tier1"></tier-bar>
+      <tier-bar :detail="true" :name="'Tier 2'" :display="$data.unanswered.graded.display" :tier="$data.unanswered.graded.current.tiers.tier2"></tier-bar>
+      <tier-bar :detail="true" :name="'Tier 3'" :display="$data.unanswered.graded.display" :tier="$data.unanswered.graded.current.tiers.tier3"></tier-bar>
+    </div>
+    <div @html="targetOperations($data.unanswered.graded.areas, unanswered.graded.current)"></div>
+    <falls-short :target="$data.unanswered.graded"></falls-short>
+    <no-answer-list :records="$data.unanswered.graded.unanswered" :row="$data.unanswered.graded.current" :slug="$data.unanswered.graded.slug" :whose="`${$data.unanswered.graded.display}'s latest run`"></no-answer-list>
+  </section>
+  <section data-case="moved">
+    <ul><standings-row :row="$data.unanswered.moved" :run-id="$data.unanswered.runId"></standings-row></ul>
+  </section>
+  <section data-case="run-level">
+    <grade-chip :row="$data.unanswered.refused.current" :slug="$data.unanswered.refused.slug" :size="'text-3xl'"></grade-chip>
+    <falls-short :target="$data.unanswered.refused"></falls-short>
+    <ul><standings-row :row="$data.unanswered.refused.current" :run-id="$data.unanswered.runId"></standings-row></ul>
+  </section>
+</main>

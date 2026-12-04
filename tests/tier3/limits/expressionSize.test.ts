@@ -7,7 +7,7 @@ import {
   UpdateItemCommand,
 } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
-import { skipUnlessSupported } from '../../../src/infra.js'
+import { skipUnlessSupported, probeTransactWrite } from '../../../src/infra.js'
 import { declareTables, hashTableDef, expectDynamoError, cleanupItems } from '../../../src/helpers.js'
 
 declareTables(hashTableDef)
@@ -344,9 +344,8 @@ describe('Expression size limit (4KB) — ProjectionExpression', { tags: ['get-i
 
 // no negative-path: acceptance-mixed (asserts accepted and rejected cases)
 describe('Expression size limit (4KB) — TransactWriteItems', { tags: ['transactions', 'get-item', 'data-plane'] }, () => {
-  // An empty TransactItems is rejected by any target that implements the
-  // operation, so this separates "not implemented" from "implemented".
-  skipUnlessSupported(() => ddb.send(new TransactWriteItemsCommand({ TransactItems: [] })))
+  // Probe: a well-formed request on an absent table (transact*ProbeInput, src/infra.ts).
+  skipUnlessSupported(probeTransactWrite)
 
   // The same 4096-byte cap applies inside a transaction, and an oversized
   // member is a top-level ValidationException rather than a cancellation:

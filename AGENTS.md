@@ -114,7 +114,9 @@ Before opening a PR that adds or modifies a test:
    inside the `try` that makes the request: the `catch` would judge that
    assertion as if the target had said it. The helper also rethrows a
    throttle or transport fault untouched, so it is recorded as no answer
-   rather than a failure. Where the helper can't express the check (the
+   rather than a wrong answer. On an emulator a no-answer gets one re-run
+   and counts as a fail if that gets no answer either; against real
+   DynamoDB it counts neither way. Where the helper can't express the check (the
    exact messages in `error-messages/`, which it only matches with
    `toContain`), catch the error, rethrow it if `indeterminateFrom`
    classifies it, and only then assert on it, as
@@ -229,6 +231,14 @@ splits at that block's commit. Health is the only input a rebuild is allowed
 to move. Restamping the timestamp would have the board claim a measurement it
 never performed.
 
+If the sweep pushes the health record without the board, because the tooling
+tests failed on the rebuild, or a scoring change merged during a sweep leaves
+the rebuilt board out of date, `main` goes red on the freshness tests and the
+weekly cut refuses until the board is rebuilt. Run
+`node scripts/summarise.mjs --write && node scripts/badges.mjs` on `main` and
+merge the result. Re-dispatching the sweep also rebuilds it, but re-measures
+every region.
+
 Publishing fresh results also refuses a board whose ground-truth run, in its
 own region, fails a test or passes one on a split row with an answer recorded
 for a different region. A rebuild skips this check, because it re-derives a
@@ -264,6 +274,17 @@ If the region's answer really has changed:
 3. Wait for `main`'s checks to go green, since a release is not cut from a red
    head.
 4. Cut the next version.
+
+Update Results Table also refuses a board when the tooling tests fail on it, or
+when `main` moved after the tests ran, and says so on the `scheduled-red` issue,
+opening one if none is open, with a link to the run. The draft release stays a
+draft until a board is published. Fix the failure on `main`, then dispatch
+Update Results Table with `run_id` set to the conformance run the issue names.
+That publishes the board and completes the release. A board refused because
+`main` moved needs no fix: dispatch it again as it is. A board measured from an
+older tag after grading criteria version 2 took effect is refused by the
+tooling tests by design, since it was measured the earlier way; measure a tag
+that carries version 2 instead.
 
 ## The site workspace (`site/`)
 

@@ -16,16 +16,22 @@ It creates and deletes two temporary `_conformance_` tables per region.
 
 ## cross-region-latest.json
 
-The latest capture of the candidate regions (`us-east-1`, `ap-southeast-2`,
-`eu-central-1`), refreshed weekly by the `capture-cross-region` job in
-`.github/workflows/conformance.yml` and committed back with `[skip ci]`. It
-feeds the paritysuite.org regional-drift lens, which diffs each region's raw
-wording against the committed eu-west-2 baseline. eu-west-2 itself is not in
-here - the IAM role forces a `_conformance_` table prefix that the gating job's
-cleanup deletes, so capturing eu-west-2 in that job would race the cleanup; the
-baseline lives in the dated snapshot below instead, and the scheduled-run drift
-verdict flags when it needs refreshing. Currently seeded from the 2026-06-09
-capture until the first scheduled run overwrites it.
+The latest capture of eu-west-2, the baseline region, and the candidate regions
+`us-east-1`, `ap-southeast-2` and `eu-central-1`, taken weekly by the
+`capture-cross-region` job in `.github/workflows/conformance.yml`. That job
+commits the capture, and the `capture-push` job after it pushes the commit to
+main. `captures/**` is in the workflow's `paths-ignore`, so the push does not
+start another conformance run. Both jobs are non-gating: a failed capture or
+push loses that week's file and touches nothing else.
+
+eu-west-2 is captured in the same job, after the gating job has finished, so
+the IAM role's `_conformance_` table prefix cannot race that job's cleanup.
+With the baseline in the same document, `scripts/drift-diff.mjs` compares each
+candidate region's raw wording with eu-west-2's, which is what the
+paritysuite.org regional-drift lens reads. The file is also the baseline for
+the scheduled run's drift verdict: when a weekly run goes red, the
+`Compute the drift verdict` step re-captures eu-west-2 and diffs it against
+this file as it stands at the measured tag.
 
 ## 2026-08-21-vector-readiness-docs.json
 
@@ -102,8 +108,7 @@ this file; me-south-1 sits under a top-level `unreachable` key, outside
 
 ## 2026-07-13-empty-set-member.json
 
-The current drift baseline (the `Compute the drift verdict` step in
-`.github/workflows/conformance.yml` diffs scheduled captures against it). It
+The drift baseline until the weekly capture above took over that role. It
 re-captures everything the 2026-07-12 snapshot covered and adds the
 empty-set-member matrix: empty string and zero-length binary members inside
 non-empty SS/BS sets, across PutItem (top-level, map-nested, list-nested),

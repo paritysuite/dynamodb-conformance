@@ -149,6 +149,49 @@ describe('indeterminateFrom', () => {
     expect(indeterminateFrom(socketTimeout)?.reason).toBe('transport')
   })
 
+  it("classifies Vitest's own test timeout as a test that ran out of time", () => {
+    // The two shapes Vitest 5 writes, cloned to plain objects as afterEach
+    // sees them.
+    const plain = {
+      name: 'Error',
+      message:
+        'Test timed out in 30000ms.\nIf this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".',
+    }
+    expect(indeterminateFrom(plain)?.reason).toBe('test-timeout')
+    const waiting = {
+      ...plain,
+      message: plain.message.replace('30000ms.', '500ms while waiting for vi.waitFor.'),
+    }
+    expect(indeterminateFrom(waiting)?.reason).toBe('test-timeout')
+    // Vitest 5.1.2 and later name the same error TestTimeoutError.
+    expect(indeterminateFrom({ ...plain, name: 'TestTimeoutError' })?.reason).toBe('test-timeout')
+  })
+
+  it('leaves anything merely like a test timeout as a real failure', () => {
+    const message =
+      'Test timed out in 30000ms.\nIf this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".'
+    // A hook timeout fails the test it ran around, but the test may well have
+    // answered, so it stays a fail.
+    expect(
+      indeterminateFrom({
+        name: 'Error',
+        message: message.replace(/^Test/, 'Hook').replace('long-running test', 'long-running hook'),
+      }),
+    ).toBeNull()
+    // The same words from the target, or under another name, are an answer.
+    expect(indeterminateFrom({ name: 'Error', message, $metadata: { httpStatusCode: 400 } })).toBeNull()
+    expect(indeterminateFrom({ name: 'AssertionError', message })).toBeNull()
+    expect(
+      indeterminateFrom({
+        name: 'HookTimeoutError',
+        message: message.replace(/^Test/, 'Hook').replace('long-running test', 'long-running hook'),
+      }),
+    ).toBeNull()
+    // Without Vitest's second line, or quoted inside another message.
+    expect(indeterminateFrom({ name: 'Error', message: 'Test timed out in 30000ms.' })).toBeNull()
+    expect(indeterminateFrom({ name: 'Error', message: `expected: ${message}` })).toBeNull()
+  })
+
   it('never classifies a ValidationException: it is a definite answer', () => {
     // The edge case that matters most. A validation error is DynamoDB answering,
     // and it must remain eligible to mint a split.

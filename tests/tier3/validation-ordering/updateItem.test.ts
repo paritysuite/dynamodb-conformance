@@ -1,10 +1,13 @@
 import {
   UpdateItemCommand,
   DynamoDBServiceException,
+  type UpdateItemCommandInput,
 } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
-import { absentTableName } from '../../../src/helpers.js'
+import { absentTableName, declareTables, expectDynamoError, hashTableDef } from '../../../src/helpers.js'
 import { observeSplit } from '../../../src/observation-sink.js'
+
+declareTables(hashTableDef)
 
 describe('UpdateItem — validation ordering', { tags: ['update-item', 'data-plane', 'negative-path'] }, () => {
   it('empty TableName reports only tableName constraint', async () => {
@@ -121,6 +124,53 @@ describe('UpdateItem — member errors beside a missing Key', { tags: ['update-i
     expect(got).toBe(
       "2 validation errors detected: Value 'XOR' at 'conditionalOperator' failed to satisfy constraint: Member must satisfy enum value set: [OR, AND]; " +
         NO_KEY,
+    )
+  })
+})
+
+// A placeholder map key that lacks its prefix ('#' for a name, ':' for a value)
+// is refused, and the message names one key. When both maps carry such a key,
+// the name is the one reported: every time, whichever way round the two
+// spellings sort, with or without a ConditionExpression and with or without
+// well-formed keys beside them (180 sends in each of eu-west-2 and us-west-2,
+// 2026-11-30).
+//
+// Nothing here asserts which key is named when one map carries two malformed
+// keys, because that is not fixed: the same request sent again is answered
+// with the other key about half the time.
+describe('UpdateItem — malformed placeholder keys', { tags: ['update-item', 'data-plane', 'negative-path'] }, () => {
+  // Nothing writes this key: every request here is refused.
+  const Key = { pk: { S: 'vo-upd-placeholder-keys' } }
+  const update = (input: Omit<UpdateItemCommandInput, 'TableName' | 'Key'>) =>
+    ddb.send(new UpdateItemCommand({ TableName: hashTableDef.name, Key, ...input }))
+
+  it('reports a malformed ExpressionAttributeNames key ahead of a malformed ExpressionAttributeValues key', async () => {
+    // Each spelling takes a turn in each map, so neither a sort order nor a
+    // spelling can stand in for the rule.
+    for (const [name, value] of [['n', 'v'], ['v', 'n'], ['z', 'a'], ['a', 'z']]) {
+      await expectDynamoError(
+        () =>
+          update({
+            UpdateExpression: 'SET #x = :v',
+            ExpressionAttributeNames: { [name]: 'p' },
+            ExpressionAttributeValues: { [value]: { S: 'v' } },
+          }),
+        'ValidationException',
+        `ExpressionAttributeNames contains invalid key: Syntax error; key: "${name}"`,
+      )
+    }
+  })
+
+  it('reports the malformed name first with well-formed keys beside both', async () => {
+    await expectDynamoError(
+      () =>
+        update({
+          UpdateExpression: 'SET #x = :v',
+          ExpressionAttributeNames: { '#x': 'x', a: 'p' },
+          ExpressionAttributeValues: { ':v': { S: 'v' }, z: { S: 'v' } },
+        }),
+      'ValidationException',
+      'ExpressionAttributeNames contains invalid key: Syntax error; key: "a"',
     )
   })
 })

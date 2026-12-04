@@ -7,7 +7,7 @@ import { ddb } from '../../../src/client.js'
 import { uniqueTableName, waitUntilActive, deleteTable } from '../../../src/helpers.js'
 
 // Table-configuration parameters set at create time, asserted via a
-// DescribeTable round-trip. Characterised against real AWS in the U2 gap map.
+// DescribeTable round-trip. Characterised against real AWS.
 
 describe('CreateTable — configuration parameters', { tags: ['create-table', 'control-plane'] }, () => {
   const tablesToCleanup: string[] = []

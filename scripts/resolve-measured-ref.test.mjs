@@ -151,8 +151,9 @@ describe('the committed workflow consumes the resolved ref', () => {
 
   // `changes` resolves the ref, so it reads the triggering ref by definition.
   // `capture-cross-region` commits back to main and has to stand on main to do
-  // it, so it is deliberately left there.
-  const RESOLVES_OR_COMMITS = new Set(['changes', 'capture-cross-region'])
+  // it, so it is deliberately left there, and so is `capture-push`, which
+  // pushes that commit.
+  const RESOLVES_OR_COMMITS = new Set(['changes', 'capture-cross-region', 'capture-push'])
 
   it('every suite checkout outside the resolver and the committer takes the resolved ref', () => {
     const wrong = []

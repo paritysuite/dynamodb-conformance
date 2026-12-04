@@ -6,7 +6,7 @@ import {
   DynamoDBServiceException,
 } from '@aws-sdk/client-dynamodb'
 import { ddb } from '../../../src/client.js'
-import { isUnsupportedFault } from '../../../src/infra.js'
+import { declinesPartiql, probeSupport, skipIfDeclined, SUPPORTED, type ProbeOutcome } from '../../../src/probe.js'
 import { declareTables, hashTableDef, compositeTableDef, cleanupItems, expectDynamoError, absentTableName, withBody } from '../../../src/helpers.js'
 import type { AttributeValue } from '@aws-sdk/client-dynamodb'
 
@@ -14,28 +14,26 @@ declareTables(hashTableDef, compositeTableDef)
 
 describe('ExecuteStatement — PartiQL', { tags: ['partiql', 'data-plane'] }, () => {
   let supported = true
+  let probe: ProbeOutcome = SUPPORTED
 
   const keysToCleanup: Record<string, { S: string }>[] = []
   const compositeKeysToCleanup: Record<string, AttributeValue>[] = []
 
   beforeAll(async () => {
-    try {
+    // isUnsupportedFault is the suite's definition of "not implemented", so a
+    // target signalling it any recognised way (including HTTP 501) skips here
+    // rather than failing every PartiQL test. UnrecognizedClientException is
+    // kept alongside it: it is a credentials rejection, not an unsupported
+    // fault, but it is how at least one target declines PartiQL.
+    probe = await probeSupport(async () => {
       await ddb.send(new ExecuteStatementCommand({
         Statement: `SELECT * FROM "${hashTableDef.name}" WHERE pk = 'partiql-canary'`,
       }))
-    } catch (e: unknown) {
-      // isUnsupportedFault is the suite's definition of "not implemented", so a
-      // target signalling it any recognised way (including HTTP 501) skips here
-      // rather than failing every PartiQL test. UnrecognizedClientException is
-      // kept alongside it: it is a credentials rejection, not an unsupported
-      // fault, but it is how at least one target declines PartiQL.
-      if (isUnsupportedFault(e) || (e instanceof Error && e.name === 'UnrecognizedClientException')) {
-        supported = false
-      }
-    }
+    }, { declines: declinesPartiql })
+    supported = probe.kind === 'supported'
   })
 
-  beforeEach(({ skip }) => { if (!supported) skip() })
+  beforeEach((ctx) => skipIfDeclined(ctx, probe))
 
   afterAll(async () => {
     if (keysToCleanup.length > 0) {
