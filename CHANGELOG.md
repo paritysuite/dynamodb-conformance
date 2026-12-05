@@ -8,6 +8,8 @@ section its date and version, so several branches can write ahead of one.
 
 ## Unreleased
 
+## 2026-12-05 (4.0.0)
+
 **Read this first if you consume the JSON.** The data endpoints go from schema 4
 to schema 5, because grading criteria version 2 changes what fields you already
 read mean on an emulator row. A test that got no answer (`indeterminate`) now
