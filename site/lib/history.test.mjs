@@ -831,7 +831,7 @@ test("a not-scored run's series point withholds both figures, as the board does"
 // when the version is released.
 const dayFrom = (iso, n) => new Date(Date.parse(`${iso}T10:00:00Z`) + n * 86400000).toISOString();
 
-test("the first movement across the grading-criteria date carries the method-change label, and only that one", () => {
+test("the first movement across the grading-criteria date carries the method-change flag, and only that one", () => {
   const model = buildModel([
     at("dynoxide", dayFrom(GRADING_VERSION_EFFECTIVE, -14), "a", 80),
     at("dynoxide", dayFrom(GRADING_VERSION_EFFECTIVE, -7), "b", 85),
