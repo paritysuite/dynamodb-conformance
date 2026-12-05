@@ -8,8 +8,11 @@
      "this run"). The count line carries data-fail-count so the build check
      can read it back against the endpoint and the lists, and each test carries
      data-no-answer-test with its file, so the check can read the list back
-     against the endpoint's. -->
-<div webc:root="override" class="mb-12 defer-render">
+     against the endpoint's.
+
+     A plain root, not webc:root="override": that override merges the host's
+     attributes onto this element, which renders the props as stray attributes. -->
+<div class="mb-12 defer-render">
   <h2 id="unanswered" class="text-lg font-semibold text-zinc-900 dark:text-zinc-100 mb-2">Tests that got no answer</h2>
   <p class="text-sm text-zinc-500 dark:text-zinc-400 mb-2 max-w-2xl">
     The tests <span @text="whose"></span> got no answer to, by operation, each with the reason the suite
