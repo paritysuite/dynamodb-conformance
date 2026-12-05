@@ -546,10 +546,18 @@ for (const entry of MODELS) {
         `target ${t.slug} does not say whether its row starts closed`,
       );
     }
-    // A build reading different figures from its project's reference build
-    // starts open.
+    // A build starts closed only when it reads the same figures as the row
+    // standing for its project, both measured this run. Read from the figures
+    // the endpoint publishes rather than pinned to one answer: whether the two
+    // Dynoxide builds agree is a fact about the committed run, and it changes.
     const wasm = latest.targets.find((t) => t.slug === "dynoxide-wasm");
-    assert.equal(wasm.collapsedIntoProject, false);
+    const own = latest.targets.find((t) => t.project === wasm.project && t.standsForProject);
+    const same =
+      !wasm.carried && !own.carried && wasm.grade.letter != null &&
+      wasm.grade.letter === own.grade.letter &&
+      wasm.divergence.value === own.divergence.value &&
+      wasm.coverage.value === own.coverage.value;
+    assert.equal(wasm.collapsedIntoProject, same, `${wasm.slug} against ${own.slug}`);
   });
 }
 

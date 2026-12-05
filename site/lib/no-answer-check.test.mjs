@@ -37,6 +37,25 @@ test("the method-change sweep counts the labels on each run's board against runs
   assert.equal(methodChangeSweep(lookup({ "/runs/r/index.html": label + label }), runs).ok, false);
 });
 
+test("the method-change sweep wants no label on a build nested under its project's row, which shows no movement", () => {
+  const moved = { methodChange: { version: 2 } };
+  const runs = [{
+    id: "r",
+    targets: [
+      { slug: "p", isVariant: false, standsForProject: true, movement: moved },
+      { slug: "p-build", isVariant: true, standsForProject: false, movement: moved },
+      // Promoted to stand for its project, so it has a row of its own.
+      { slug: "q-build", isVariant: true, standsForProject: true, movement: moved },
+    ],
+  }];
+  const label = `<span data-method-change>method changed</span>`;
+  const right = methodChangeSweep(lookup({ "/runs/r/index.html": label + label }), runs);
+  assert.equal(right.ok, true, right.detail);
+  const short = methodChangeSweep(lookup({ "/runs/r/index.html": label }), runs);
+  assert.equal(short.ok, false);
+  assert.match(short.detail, /r: 1 labelled, endpoint 2/);
+});
+
 test("the run-level sweep wants the not-scored line on every operation of a run with no answer, and on no other run", () => {
   const silent = { ...lettered("a", counts(0, 0, 0, 4)), grade: { letter: null }, areas: [{}], capabilities: [{}] };
   const scored = lettered("b", counts(3, 1, 0, 0));
@@ -79,6 +98,15 @@ test("the fixture checks fail a page that does not show the fixture's rows", asy
   assert.equal(byLabel["real DynamoDB reads no divergence and full coverage, with no test unanswered"], true);
   const drifted = { ...una, baselineEndpoint: { ...una.baselineEndpoint, divergence: { pct: "0.1%", value: 0.1 } } };
   assert.equal(unansweredFixtureChecks(drifted, "")[3].ok, false);
+});
+
+test("the graded fixture row's scan for not scored, NaN and undefined skips the test names its two lists quote", async () => {
+  const una = await unansweredFixture();
+  const scanned = (body) => unansweredFixtureChecks(una, `<section data-case="graded">${body}</section>`)[1].detail;
+  const lists = `<h2 id="findings">Where it falls short</h2><span>number format rejects "NaN"</span><h2 id="unanswered">Tests that got no answer</h2><span>rejects undefined</span>`;
+  assert.doesNotMatch(scanned(`<p>B</p>${lists}`), /reads not scored, NaN or undefined/);
+  assert.match(scanned(`<p>NaN%</p>${lists}`), /reads not scored, NaN or undefined/);
+  assert.match(scanned(`${lists}<h2>After</h2><p>not scored</p>`), /reads not scored, NaN or undefined/);
 });
 
 // The list a page prints, read back against the endpoint's records: the

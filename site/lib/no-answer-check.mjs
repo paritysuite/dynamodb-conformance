@@ -205,7 +205,9 @@ export function failCountSweep(pageOf, latestTargets, runs) {
 }
 
 // The board labels a movement as a change of method exactly where runs.json
-// does: on each run's board, the rows whose movement.methodChange is set.
+// does: on each run's board, the rows whose movement.methodChange is set. A
+// build nested under its project's row shows no movement on the board, so it
+// has nowhere to carry the label; its own target page carries it instead.
 export function methodChangeSweep(pageOf, runs) {
   const mismatch = [];
   let boards = 0;
@@ -214,7 +216,8 @@ export function methodChangeSweep(pageOf, runs) {
     const runBoard = pageOf(`/runs/${run.id}/index.html`);
     if (!runBoard) continue;
     boards++;
-    const want = run.targets.filter((t) => t.movement?.methodChange).length;
+    const nested = (t) => t.isVariant && !t.standsForProject;
+    const want = run.targets.filter((t) => t.movement?.methodChange && !nested(t)).length;
     const got = (runBoard.match(/data-method-change(?:=""|\s|>)/g) ?? []).length;
     rows += want;
     if (got !== want) mismatch.push(`${run.id}: ${got} labelled, endpoint ${want}`);
@@ -241,6 +244,16 @@ export function unansweredFixtureChecks(una, page) {
     letter: (html.match(/grade-chip[^"]*grade-([a-z+-]+)[^>]*>\s*<span aria-hidden="true">([^<]*)</) ?? [, "", ""]).slice(1),
   });
   const graded = caseOf("graded");
+  // The two lists quote test names as the suite writes them, and a name can
+  // hold the very words the scan below looks for (PutItem's `number format
+  // rejects "NaN"`). Each list is held to the endpoint by its own check, so
+  // the scan reads the row without them.
+  const withoutLists = ["findings", "unanswered"].reduce((h, id) => {
+    const at = h.indexOf(`id="${id}"`);
+    if (at < 0) return h;
+    const end = h.indexOf("<h2", at + 1);
+    return h.slice(0, at) + (end < 0 ? "" : h.slice(end));
+  }, graded);
   const gEnd = una.gradedEndpoint;
   const [gBand, gLetter] = chipOf(graded).letter;
   const gradedProblems = [
@@ -250,7 +263,7 @@ export function unansweredFixtureChecks(una, page) {
     (gBand === "none" || !gBand) && `chip band "${gBand}"`,
     ...failCountProblems(graded, gEnd),
     ...tierProblems(graded, gEnd),
-    /not scored|NaN|undefined/.test(plainText(graded)) && "reads not scored, NaN or undefined",
+    /not scored|NaN|undefined/.test(plainText(withoutLists)) && "reads not scored, NaN or undefined",
     !/id="findings"/.test(graded) && "no list of wrong answers",
     !/id="unanswered"/.test(graded) && "no list of tests that got no answer",
     !/counts as a fail/.test(plainText(graded)) && "the list does not say each counts as a fail",
