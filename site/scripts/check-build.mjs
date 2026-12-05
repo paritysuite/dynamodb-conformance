@@ -21,7 +21,7 @@
 // The build under test names its own inputs in build-evidence.json, so the
 // data-level checks read what these pages were rendered from either way.
 
-import { mkdtemp, readFile, rm, glob } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, glob } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -762,6 +762,20 @@ try {
       env: { ...process.env, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import ./scripts/no-network.mjs`.trim() },
     });
     const board = await readFile(join(fixtureOut, "board.html"), "utf8");
+    // The same check as on the built site, over the fixture pages. A component
+    // that renders only on data the committed snapshot lacks - the tests that
+    // got no answer, on the live run history - is first rendered here, so the
+    // gate on a pull request sees it before the deploy does.
+    const fixturePages = (await readdir(fixtureOut)).filter((f) => f.endsWith(".html"));
+    const fixtureObjects = [];
+    for (const f of fixturePages) {
+      if ((await readFile(join(fixtureOut, f), "utf8")).includes("[object Object]")) fixtureObjects.push(f);
+    }
+    check(
+      fixturePages.length > 0 && fixtureObjects.length === 0,
+      `no fixture page renders an object where a value belongs (${fixturePages.length} checked)`,
+      fixturePages.length === 0 ? "no fixture pages built" : fixtureObjects.join(", "),
+    );
     // The disclosures in document order: the seeded agreement first, then the
     // build that differs. The "no <details> in between" clause is what keeps
     // this reading the right tag - each row opens with a tier breakdown, and a
