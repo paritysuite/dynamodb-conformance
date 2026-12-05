@@ -1,10 +1,10 @@
 {
-  "numTotalTestSuites": 4,
-  "numPassedTestSuites": 4,
+  "numTotalTestSuites": 13,
+  "numPassedTestSuites": 13,
   "numFailedTestSuites": 0,
   "numPendingTestSuites": 0,
-  "numTotalTests": 3,
-  "numPassedTests": 3,
+  "numTotalTests": 73,
+  "numPassedTests": 73,
   "numFailedTests": 0,
   "numPendingTests": 0,
   "numTodoTests": 0,
@@ -24,9 +24,950 @@
     "updated": 0,
     "didUpdate": false
   },
-  "startTime": 1795958626226,
+  "startTime": 1796464279289,
   "success": true,
   "testResults": [
+    {
+      "assertionResults": [
+        {
+          "ancestorTitles": [
+            "Continuous backups — PITR"
+          ],
+          "fullName": "Continuous backups — PITR reports PITR DISABLED by default",
+          "status": "passed",
+          "title": "reports PITR DISABLED by default",
+          "duration": 111.21084700000029,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Continuous backups — PITR"
+          ],
+          "fullName": "Continuous backups — PITR enabling PITR transitions PointInTimeRecoveryStatus to ENABLED",
+          "status": "passed",
+          "title": "enabling PITR transitions PointInTimeRecoveryStatus to ENABLED",
+          "duration": 224.4115150000007,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Continuous backups — PITR"
+          ],
+          "fullName": "Continuous backups — PITR reports the restorable window and a 35-day recovery period once PITR is enabled",
+          "status": "passed",
+          "title": "reports the restorable window and a 35-day recovery period once PITR is enabled",
+          "duration": 220.94662100000005,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Continuous backups — PITR"
+          ],
+          "fullName": "Continuous backups — PITR UpdateContinuousBackups returns the description DescribeContinuousBackups reports",
+          "status": "passed",
+          "title": "UpdateContinuousBackups returns the description DescribeContinuousBackups reports",
+          "duration": 220.7547510000004,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Continuous backups — validation"
+          ],
+          "fullName": "Continuous backups — validation DescribeContinuousBackups on a table that does not exist throws TableNotFoundException",
+          "status": "passed",
+          "title": "DescribeContinuousBackups on a table that does not exist throws TableNotFoundException",
+          "duration": 110.74040499999683,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "negative-path"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Continuous backups — validation"
+          ],
+          "fullName": "Continuous backups — validation UpdateContinuousBackups on a table that does not exist throws TableNotFoundException",
+          "status": "passed",
+          "title": "UpdateContinuousBackups on a table that does not exist throws TableNotFoundException",
+          "duration": 119.50329299999794,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "negative-path"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Continuous backups — validation"
+          ],
+          "fullName": "Continuous backups — validation RestoreTableToPointInTime from a table that does not exist throws TableNotFoundException",
+          "status": "passed",
+          "title": "RestoreTableToPointInTime from a table that does not exist throws TableNotFoundException",
+          "duration": 198.7599999999984,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "negative-path"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Continuous backups — validation"
+          ],
+          "fullName": "Continuous backups — validation RestoreTableToPointInTime from a table without PITR throws PointInTimeRecoveryUnavailableException",
+          "status": "passed",
+          "title": "RestoreTableToPointInTime from a table without PITR throws PointInTimeRecoveryUnavailableException",
+          "duration": 238.2184219999981,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "negative-path"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Continuous backups — validation"
+          ],
+          "fullName": "Continuous backups — validation RestoreTableToPointInTime with neither RestoreDateTime nor UseLatestRestorableTime throws ValidationException",
+          "status": "passed",
+          "title": "RestoreTableToPointInTime with neither RestoreDateTime nor UseLatestRestorableTime throws ValidationException",
+          "duration": 188.8772370000006,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "negative-path"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Continuous backups — point-in-time restore"
+          ],
+          "fullName": "Continuous backups — point-in-time restore a RestoreDateTime before the restorable window throws InvalidRestoreTimeException",
+          "status": "passed",
+          "title": "a RestoreDateTime before the restorable window throws InvalidRestoreTimeException",
+          "duration": 235.69707099999505,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Continuous backups — point-in-time restore"
+          ],
+          "fullName": "Continuous backups — point-in-time restore a RestoreDateTime after the restorable window throws InvalidRestoreTimeException",
+          "status": "passed",
+          "title": "a RestoreDateTime after the restorable window throws InvalidRestoreTimeException",
+          "duration": 221.97671199999604,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Continuous backups — point-in-time restore"
+          ],
+          "fullName": "Continuous backups — point-in-time restore RestoreDateTime together with UseLatestRestorableTime throws ValidationException",
+          "status": "passed",
+          "title": "RestoreDateTime together with UseLatestRestorableTime throws ValidationException",
+          "duration": 172.67975300000398,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Continuous backups — point-in-time restore"
+          ],
+          "fullName": "Continuous backups — point-in-time restore a restore to the name of an existing table throws TableAlreadyExistsException",
+          "status": "passed",
+          "title": "a restore to the name of an existing table throws TableAlreadyExistsException",
+          "duration": 218.2721969999984,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Continuous backups — point-in-time restore"
+          ],
+          "fullName": "Continuous backups — point-in-time restore a restore to the latest restorable time is accepted and reported as in progress",
+          "status": "passed",
+          "title": "a restore to the latest restorable time is accepted and reported as in progress",
+          "duration": 262.3206280000013,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Continuous backups — point-in-time restore"
+          ],
+          "fullName": "Continuous backups — point-in-time restore a second restore to a table still being restored throws TableInUseException",
+          "status": "passed",
+          "title": "a second restore to a table still being restored throws TableInUseException",
+          "duration": 216.0876219999991,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Continuous backups — point-in-time restore"
+          ],
+          "fullName": "Continuous backups — point-in-time restore the restored table reaches ACTIVE with the key schema and billing mode of the source",
+          "status": "passed",
+          "title": "the restored table reaches ACTIVE with the key schema and billing mode of the source",
+          "duration": 242216.71405100002,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Continuous backups — point-in-time restore"
+          ],
+          "fullName": "Continuous backups — point-in-time restore the restored table holds the items of the source",
+          "status": "passed",
+          "title": "the restored table holds the items of the source",
+          "duration": 120.08762800000841,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Continuous backups — point-in-time restore"
+          ],
+          "fullName": "Continuous backups — point-in-time restore the restored table has PITR DISABLED, whatever the source has",
+          "status": "passed",
+          "title": "the restored table has PITR DISABLED, whatever the source has",
+          "duration": 107.62636500003282,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Continuous backups — restore to a past time"
+          ],
+          "fullName": "Continuous backups — restore to a past time both ends of the restorable window report the second PITR was enabled, straight after enabling",
+          "status": "passed",
+          "title": "both ends of the restorable window report the second PITR was enabled, straight after enabling",
+          "duration": 14998.980088000011,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Continuous backups — restore to a past time"
+          ],
+          "fullName": "Continuous backups — restore to a past time a RestoreDateTime one second before EarliestRestorableDateTime throws InvalidRestoreTimeException",
+          "status": "passed",
+          "title": "a RestoreDateTime one second before EarliestRestorableDateTime throws InvalidRestoreTimeException",
+          "duration": 276.8633499999996,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Continuous backups — restore to a past time"
+          ],
+          "fullName": "Continuous backups — restore to a past time a RestoreDateTime half a second before EarliestRestorableDateTime throws InvalidRestoreTimeException",
+          "status": "passed",
+          "title": "a RestoreDateTime half a second before EarliestRestorableDateTime throws InvalidRestoreTimeException",
+          "duration": 234.61559100000886,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Continuous backups — restore to a past time"
+          ],
+          "fullName": "Continuous backups — restore to a past time a RestoreDateTime a minute in the future throws InvalidRestoreTimeException",
+          "status": "passed",
+          "title": "a RestoreDateTime a minute in the future throws InvalidRestoreTimeException",
+          "duration": 347.26794799999334,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Continuous backups — restore to a past time"
+          ],
+          "fullName": "Continuous backups — restore to a past time a RestoreDateTime outside the window is refused before the target table name is checked",
+          "status": "passed",
+          "title": "a RestoreDateTime outside the window is refused before the target table name is checked",
+          "duration": 224.3644009999698,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Continuous backups — restore to a past time"
+          ],
+          "fullName": "Continuous backups — restore to a past time a RestoreDateTime inside the window to the name of an existing table throws TableAlreadyExistsException",
+          "status": "passed",
+          "title": "a RestoreDateTime inside the window to the name of an existing table throws TableAlreadyExistsException",
+          "duration": 416.3512149999733,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Continuous backups — restore to a past time"
+          ],
+          "fullName": "Continuous backups — restore to a past time a restore to a time between two rounds of writes is accepted and reports that time",
+          "status": "passed",
+          "title": "a restore to a time between two rounds of writes is accepted and reports that time",
+          "duration": 560.0265059999656,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Continuous backups — restore to a past time"
+          ],
+          "fullName": "Continuous backups — restore to a past time a restore to a time between two rounds of writes holds the items as they were at that time",
+          "status": "passed",
+          "title": "a restore to a time between two rounds of writes holds the items as they were at that time",
+          "duration": 228188.769285,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Continuous backups — restore to a past time"
+          ],
+          "fullName": "Continuous backups — restore to a past time a restore to EarliestRestorableDateTime is accepted and reports that time",
+          "status": "passed",
+          "title": "a restore to EarliestRestorableDateTime is accepted and reports that time",
+          "duration": 0.35755600000265986,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Continuous backups — restore to a past time"
+          ],
+          "fullName": "Continuous backups — restore to a past time a restore to EarliestRestorableDateTime holds the items as they were when PITR was enabled",
+          "status": "passed",
+          "title": "a restore to EarliestRestorableDateTime holds the items as they were when PITR was enabled",
+          "duration": 233.50826199993026,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        }
+      ],
+      "startTime": 1796464286822,
+      "endTime": 1796464840321.5083,
+      "status": "passed",
+      "message": "",
+      "name": "tests/tier2/backups/continuous.test.ts"
+    },
+    {
+      "assertionResults": [
+        {
+          "ancestorTitles": [
+            "On-demand backups — lifecycle and restore"
+          ],
+          "fullName": "On-demand backups — lifecycle and restore CreateBackup → DescribeBackup → ListBackups → DeleteBackup",
+          "status": "passed",
+          "title": "CreateBackup → DescribeBackup → ListBackups → DeleteBackup",
+          "duration": 5356.7290020000655,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "On-demand backups — lifecycle and restore"
+          ],
+          "fullName": "On-demand backups — lifecycle and restore RestoreTableFromBackup initiates a restore into a new table",
+          "status": "passed",
+          "title": "RestoreTableFromBackup initiates a restore into a new table",
+          "duration": 525.7445549999829,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "On-demand backups — lifecycle and restore"
+          ],
+          "fullName": "On-demand backups — lifecycle and restore DescribeBackup on a deleted backup throws BackupNotFoundException",
+          "status": "passed",
+          "title": "DescribeBackup on a deleted backup throws BackupNotFoundException",
+          "duration": 489.64039199997205,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "On-demand backups — lifecycle and restore"
+          ],
+          "fullName": "On-demand backups — lifecycle and restore DescribeBackup reports the name, the USER type and the source table",
+          "status": "passed",
+          "title": "DescribeBackup reports the name, the USER type and the source table",
+          "duration": 642.4807860000292,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "On-demand backups — lifecycle and restore"
+          ],
+          "fullName": "On-demand backups — lifecycle and restore DeleteBackup returns the backup with status DELETED",
+          "status": "passed",
+          "title": "DeleteBackup returns the backup with status DELETED",
+          "duration": 0.25159800006076694,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "On-demand backups — lifecycle and restore"
+          ],
+          "fullName": "On-demand backups — lifecycle and restore ListBackups no longer lists a deleted backup",
+          "status": "passed",
+          "title": "ListBackups no longer lists a deleted backup",
+          "duration": 0.26518400001805276,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "On-demand backups — lifecycle and restore"
+          ],
+          "fullName": "On-demand backups — lifecycle and restore a second DeleteBackup throws BackupNotFoundException",
+          "status": "passed",
+          "title": "a second DeleteBackup throws BackupNotFoundException",
+          "duration": 127.12202599993907,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "On-demand backups — lifecycle and restore"
+          ],
+          "fullName": "On-demand backups — lifecycle and restore DescribeBackup on a deleted backup names the ARN in its message",
+          "status": "passed",
+          "title": "DescribeBackup on a deleted backup names the ARN in its message",
+          "duration": 112.56597999995574,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "On-demand backups — lifecycle and restore"
+          ],
+          "fullName": "On-demand backups — lifecycle and restore RestoreTableFromBackup from a deleted backup throws BackupNotFoundException",
+          "status": "passed",
+          "title": "RestoreTableFromBackup from a deleted backup throws BackupNotFoundException",
+          "duration": 127.02789100003429,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "On-demand backups — lifecycle and restore"
+          ],
+          "fullName": "On-demand backups — lifecycle and restore DescribeBackup on a backup ARN that was never issued throws BackupNotFoundException",
+          "status": "passed",
+          "title": "DescribeBackup on a backup ARN that was never issued throws BackupNotFoundException",
+          "duration": 219.17154099990148,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "On-demand backups — lifecycle and restore"
+          ],
+          "fullName": "On-demand backups — lifecycle and restore DeleteBackup on a backup ARN that was never issued throws BackupNotFoundException",
+          "status": "passed",
+          "title": "DeleteBackup on a backup ARN that was never issued throws BackupNotFoundException",
+          "duration": 220.95813799998723,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "On-demand backups — lifecycle and restore"
+          ],
+          "fullName": "On-demand backups — lifecycle and restore RestoreTableFromBackup from a backup ARN that was never issued throws BackupNotFoundException",
+          "status": "passed",
+          "title": "RestoreTableFromBackup from a backup ARN that was never issued throws BackupNotFoundException",
+          "duration": 236.25426099996548,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "On-demand backups — lifecycle and restore"
+          ],
+          "fullName": "On-demand backups — lifecycle and restore CreateBackup on a table that does not exist throws TableNotFoundException",
+          "status": "passed",
+          "title": "CreateBackup on a table that does not exist throws TableNotFoundException",
+          "duration": 103.8051919999998,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "On-demand backups — lifecycle and restore"
+          ],
+          "fullName": "On-demand backups — lifecycle and restore ListBackups for a table that does not exist returns an empty list",
+          "status": "passed",
+          "title": "ListBackups for a table that does not exist returns an empty list",
+          "duration": 115.07580699992832,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "On-demand backups — lifecycle and restore",
+            "a table restored from a backup"
+          ],
+          "fullName": "On-demand backups — lifecycle and restore a table restored from a backup RestoreTableFromBackup to the name of an existing table throws TableAlreadyExistsException",
+          "status": "passed",
+          "title": "RestoreTableFromBackup to the name of an existing table throws TableAlreadyExistsException",
+          "duration": 11266.217340999981,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "On-demand backups — lifecycle and restore",
+            "a table restored from a backup"
+          ],
+          "fullName": "On-demand backups — lifecycle and restore a table restored from a backup a second restore to a table still being restored throws TableInUseException",
+          "status": "passed",
+          "title": "a second restore to a table still being restored throws TableInUseException",
+          "duration": 147.75216000003275,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "On-demand backups — lifecycle and restore",
+            "a table restored from a backup"
+          ],
+          "fullName": "On-demand backups — lifecycle and restore a table restored from a backup DeleteBackup while a restore from the backup is running throws BackupInUseException",
+          "status": "passed",
+          "title": "DeleteBackup while a restore from the backup is running throws BackupInUseException",
+          "duration": 110.20881500001997,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "On-demand backups — lifecycle and restore",
+            "a table restored from a backup"
+          ],
+          "fullName": "On-demand backups — lifecycle and restore a table restored from a backup reaches ACTIVE with the key schema and billing mode of the source",
+          "status": "passed",
+          "title": "reaches ACTIVE with the key schema and billing mode of the source",
+          "duration": 787451.581683,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "On-demand backups — lifecycle and restore",
+            "a table restored from a backup"
+          ],
+          "fullName": "On-demand backups — lifecycle and restore a table restored from a backup holds the items backed up, and none written after the backup",
+          "status": "passed",
+          "title": "holds the items backed up, and none written after the backup",
+          "duration": 127.99174099997617,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "On-demand backups — lifecycle and restore",
+            "a table restored from a backup"
+          ],
+          "fullName": "On-demand backups — lifecycle and restore a table restored from a backup does not carry the tags of the source",
+          "status": "passed",
+          "title": "does not carry the tags of the source",
+          "duration": 490.76386400009505,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "On-demand backups — lifecycle and restore",
+            "a table restored from a backup"
+          ],
+          "fullName": "On-demand backups — lifecycle and restore a table restored from a backup does not carry the stream of the source",
+          "status": "passed",
+          "title": "does not carry the stream of the source",
+          "duration": 108.92956500011496,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "On-demand backups — lifecycle and restore",
+            "a table restored from a backup"
+          ],
+          "fullName": "On-demand backups — lifecycle and restore a table restored from a backup does not carry the TTL setting of the source",
+          "status": "passed",
+          "title": "does not carry the TTL setting of the source",
+          "duration": 219.48848300008103,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "On-demand backups — lifecycle and restore",
+            "a table restored from a backup"
+          ],
+          "fullName": "On-demand backups — lifecycle and restore a table restored from a backup does not carry the deletion protection of the source",
+          "status": "passed",
+          "title": "does not carry the deletion protection of the source",
+          "duration": 107.7029029999394,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "backups",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        }
+      ],
+      "startTime": 1796464864985,
+      "endTime": 1796465673292.703,
+      "status": "passed",
+      "message": "",
+      "name": "tests/tier2/backups/onDemand.test.ts"
+    },
     {
       "assertionResults": [
         {
@@ -36,7 +977,7 @@
           "fullName": "Export and import — S3 ExportTableToPointInTime initiates an export and reports it",
           "status": "passed",
           "title": "ExportTableToPointInTime initiates an export and reports it",
-          "duration": 2155.924191,
+          "duration": 1858.9156210001092,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -54,7 +995,223 @@
           "fullName": "Export and import — S3 ImportTable ingests S3 data into a new table",
           "status": "passed",
           "title": "ImportTable ingests S3 data into a new table",
-          "duration": 116439.025662,
+          "duration": 165977.99332799995,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "export-import",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Export and import — S3"
+          ],
+          "fullName": "Export and import — S3 an export reaches COMPLETED and reports the item count, format, bucket and manifest",
+          "status": "passed",
+          "title": "an export reaches COMPLETED and reports the item count, format, bucket and manifest",
+          "duration": 170338.5015159999,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "export-import",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Export and import — S3"
+          ],
+          "fullName": "Export and import — S3 replaying a ClientToken with the same parameters returns the same export",
+          "status": "passed",
+          "title": "replaying a ClientToken with the same parameters returns the same export",
+          "duration": 0.30791299999691546,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "export-import",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Export and import — S3"
+          ],
+          "fullName": "Export and import — S3 reusing a ClientToken with a different ExportFormat throws ExportConflictException",
+          "status": "passed",
+          "title": "reusing a ClientToken with a different ExportFormat throws ExportConflictException",
+          "duration": 157.9524809999857,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "export-import",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Export and import — S3"
+          ],
+          "fullName": "Export and import — S3 an import reaches COMPLETED and counts the items it imported",
+          "status": "passed",
+          "title": "an import reaches COMPLETED and counts the items it imported",
+          "duration": 0.3556119999848306,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "export-import",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Export and import — S3"
+          ],
+          "fullName": "Export and import — S3 the imported items read back from the new table",
+          "status": "passed",
+          "title": "the imported items read back from the new table",
+          "duration": 398.813894999912,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "export-import",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Export and import — S3"
+          ],
+          "fullName": "Export and import — S3 an ExportTime in the future throws InvalidExportTimeException",
+          "status": "passed",
+          "title": "an ExportTime in the future throws InvalidExportTimeException",
+          "duration": 146.70828600018285,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "export-import",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Export and import — S3"
+          ],
+          "fullName": "Export and import — S3 an ExportTime before the table existed throws InvalidExportTimeException",
+          "status": "passed",
+          "title": "an ExportTime before the table existed throws InvalidExportTimeException",
+          "duration": 142.5984499999322,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "export-import",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Export and import — S3"
+          ],
+          "fullName": "Export and import — S3 an ExportTime between table creation and PITR being enabled throws InvalidExportTimeException",
+          "status": "passed",
+          "title": "an ExportTime between table creation and PITR being enabled throws InvalidExportTimeException",
+          "duration": 367.898080999963,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "export-import",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Export and import — S3"
+          ],
+          "fullName": "Export and import — S3 an ExportFormat outside the enum throws ValidationException",
+          "status": "passed",
+          "title": "an ExportFormat outside the enum throws ValidationException",
+          "duration": 102.39841999998316,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "export-import",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Export and import — S3"
+          ],
+          "fullName": "Export and import — S3 DescribeExport on an export ARN that was never issued throws ExportNotFoundException",
+          "status": "passed",
+          "title": "DescribeExport on an export ARN that was never issued throws ExportNotFoundException",
+          "duration": 116.72933600004762,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "export-import",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Export and import — S3"
+          ],
+          "fullName": "Export and import — S3 DescribeImport on an import ARN that was never issued throws ImportNotFoundException",
+          "status": "passed",
+          "title": "DescribeImport on an import ARN that was never issued throws ImportNotFoundException",
+          "duration": 118.71082499995828,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "export-import",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Export and import — S3"
+          ],
+          "fullName": "Export and import — S3 ImportTable into the name of an existing table throws ResourceInUseException",
+          "status": "passed",
+          "title": "ImportTable into the name of an existing table throws ResourceInUseException",
+          "duration": 112.84475499996915,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -66,8 +1223,8 @@
           "benchmarks": []
         }
       ],
-      "startTime": 1795958636808,
-      "endTime": 1795958755403.0256,
+      "startTime": 1796465719867,
+      "endTime": 1796466059707.8447,
       "status": "passed",
       "message": "",
       "name": "tests/tier2/export/exportImport.test.ts"
@@ -81,7 +1238,7 @@
           "fullName": "Kinesis streaming destination enables a streaming destination and reports it via Describe",
           "status": "passed",
           "title": "enables a streaming destination and reports it via Describe",
-          "duration": 12973.780537999992,
+          "duration": 12157.272799000144,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -91,10 +1248,136 @@
             "slow"
           ],
           "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Kinesis streaming destination"
+          ],
+          "fullName": "Kinesis streaming destination a table with no streaming destination reports an empty list",
+          "status": "passed",
+          "title": "a table with no streaming destination reports an empty list",
+          "duration": 15396.62615399994,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "kinesis",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Kinesis streaming destination"
+          ],
+          "fullName": "Kinesis streaming destination enabling a destination again before the first Enable has settled throws ValidationException",
+          "status": "passed",
+          "title": "enabling a destination again before the first Enable has settled throws ValidationException",
+          "duration": 23210.03621299984,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "kinesis",
+            "control-plane",
+            "cloud-only",
+            "slow"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Kinesis streaming destination — validation"
+          ],
+          "fullName": "Kinesis streaming destination — validation DescribeKinesisStreamingDestination on a table that does not exist throws ResourceNotFoundException",
+          "status": "passed",
+          "title": "DescribeKinesisStreamingDestination on a table that does not exist throws ResourceNotFoundException",
+          "duration": 104.86766099999659,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "kinesis",
+            "control-plane",
+            "cloud-only",
+            "negative-path"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Kinesis streaming destination — validation"
+          ],
+          "fullName": "Kinesis streaming destination — validation EnableKinesisStreamingDestination on a table that does not exist throws ResourceNotFoundException",
+          "status": "passed",
+          "title": "EnableKinesisStreamingDestination on a table that does not exist throws ResourceNotFoundException",
+          "duration": 105.4748060000129,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "kinesis",
+            "control-plane",
+            "cloud-only",
+            "negative-path"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Kinesis streaming destination — validation"
+          ],
+          "fullName": "Kinesis streaming destination — validation DisableKinesisStreamingDestination on a table that does not exist throws ResourceNotFoundException",
+          "status": "passed",
+          "title": "DisableKinesisStreamingDestination on a table that does not exist throws ResourceNotFoundException",
+          "duration": 131.25273999990895,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "kinesis",
+            "control-plane",
+            "cloud-only",
+            "negative-path"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Kinesis streaming destination — validation"
+          ],
+          "fullName": "Kinesis streaming destination — validation disabling a destination that was never enabled throws ValidationException and adds no destination",
+          "status": "passed",
+          "title": "disabling a destination that was never enabled throws ValidationException and adds no destination",
+          "duration": 215.0482000000775,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "kinesis",
+            "control-plane",
+            "cloud-only",
+            "negative-path"
+          ],
+          "benchmarks": []
+        },
+        {
+          "ancestorTitles": [
+            "Kinesis streaming destination — validation"
+          ],
+          "fullName": "Kinesis streaming destination — validation updating a destination that was never enabled throws ValidationException",
+          "status": "passed",
+          "title": "updating a destination that was never enabled throws ValidationException",
+          "duration": 120.022251999937,
+          "failureMessages": [],
+          "meta": {},
+          "tags": [
+            "kinesis",
+            "control-plane",
+            "cloud-only",
+            "negative-path"
+          ],
+          "benchmarks": []
         }
       ],
-      "startTime": 1795958782425,
-      "endTime": 1795958795398.7805,
+      "startTime": 1796466091860,
+      "endTime": 1796466155146.0222,
       "status": "passed",
       "message": "",
       "name": "tests/tier2/kinesis/streamingDestination.test.ts"

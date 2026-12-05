@@ -1,6 +1,6 @@
 // What the build check holds the built pages to for tests that got no answer:
 // the line that says how a lettered row's fails divide, the method-change
-// label on a run's board, and the fixture page that renders a run with
+// notice above a board, and the fixture page that renders a run with
 // unanswered tests beside one that got no answer at all.
 //
 // Each function takes page HTML and endpoint rows and returns the check's
@@ -10,6 +10,7 @@
 
 import { tidyDashes } from "./findings.mjs";
 import { BOTH_ATTEMPTS } from "./unanswered.mjs";
+import { methodChangedBetween } from "./scoring.mjs";
 import { failCountProblems, failCountsIn, kindOf, plainText, shortStates, statedIn, statementProblems, tierProblems, unansweredOf } from "./not-scored-check.mjs";
 
 // A run that got no answer at all publishes nothing beneath its headline:
@@ -204,26 +205,47 @@ export function failCountSweep(pageOf, latestTargets, runs) {
   };
 }
 
-// The board labels a movement as a change of method exactly where runs.json
-// does: on each run's board, the rows whose movement.methodChange is set.
+// A change of grading criteria is a fact about a run, not about any target in
+// it, so the board says it once, in a notice above its rows, and no row or
+// target page carries a label of its own. The notice is on each run's board,
+// and on the home board when the latest run is the one, exactly when that run
+// is the first under the current criteria. `runs` is runs.json's list, newest
+// first, so the run before each one is the next in the list.
+// A row's label, or one on a "Biggest moves" chip, which names a target too.
+const labelled = (html) => (html.match(/data-method-(?:change|mover)(?:=""|\s|>)/g) ?? []).length;
+const noticed = (html) => /data-method-notice(?:=""|\s|>)/.test(html);
 export function methodChangeSweep(pageOf, runs) {
   const mismatch = [];
   let boards = 0;
-  let rows = 0;
-  for (const run of runs) {
-    const runBoard = pageOf(`/runs/${run.id}/index.html`);
-    if (!runBoard) continue;
+  let pages = 0;
+  let noticesWanted = 0;
+  const board = (where, html, want) => {
     boards++;
-    const want = run.targets.filter((t) => t.movement?.methodChange).length;
-    const got = (runBoard.match(/data-method-change(?:=""|\s|>)/g) ?? []).length;
-    rows += want;
-    if (got !== want) mismatch.push(`${run.id}: ${got} labelled, endpoint ${want}`);
-  }
+    if (want) noticesWanted++;
+    if (noticed(html) !== want) mismatch.push(`${where}: notice ${noticed(html)}, wanted ${want}`);
+    if (labelled(html)) mismatch.push(`${where}: ${labelled(html)} row label(s)`);
+  };
+  runs.forEach((run, i) => {
+    const want = methodChangedBetween(runs[i + 1]?.date, run.date);
+    const runBoard = pageOf(`/runs/${run.id}/index.html`);
+    if (runBoard) board(`/runs/${run.id}`, runBoard, want);
+    if (i === 0 && pageOf("/index.html")) board("home board", pageOf("/index.html"), want);
+    // Each target's page once, with the latest run, and its page for every run.
+    for (const t of run.targets) {
+      const paths = [`/targets/${t.slug}/${run.id}/index.html`, ...(i === 0 ? [`/targets/${t.slug}/index.html`] : [])];
+      for (const path of paths) {
+        const page = pageOf(path);
+        if (!page) continue;
+        pages++;
+        if (labelled(page)) mismatch.push(`${path}: ${labelled(page)} row label(s)`);
+      }
+    }
+  });
   return {
-    ok: boards > 0 && mismatch.length === 0,
-    label: "a run board labels a change of method on exactly the rows runs.json marks",
-    detail: `${boards} board(s) read; ${mismatch.slice(0, 4).join(", ")}`,
-    note: `${boards} run boards, ${rows} rows marked`,
+    ok: boards > 0 && pages > 0 && mismatch.length === 0,
+    label: "a board says the method changed in one notice above its rows, exactly on the first run under the current criteria, and no row or target page labels it",
+    detail: `${boards} board(s) and ${pages} target page(s) read; ${mismatch.slice(0, 4).join(", ")}`,
+    note: `${boards} boards, ${noticesWanted} wanting the notice; ${pages} target pages`,
   };
 }
 
@@ -241,6 +263,16 @@ export function unansweredFixtureChecks(una, page) {
     letter: (html.match(/grade-chip[^"]*grade-([a-z+-]+)[^>]*>\s*<span aria-hidden="true">([^<]*)</) ?? [, "", ""]).slice(1),
   });
   const graded = caseOf("graded");
+  // The two lists quote test names as the suite writes them, and a name can
+  // hold the very words the scan below looks for (PutItem's `number format
+  // rejects "NaN"`). Each list is held to the endpoint by its own check, so
+  // the scan reads the row without them.
+  const withoutLists = ["findings", "unanswered"].reduce((h, id) => {
+    const at = h.indexOf(`id="${id}"`);
+    if (at < 0) return h;
+    const end = h.indexOf("<h2", at + 1);
+    return h.slice(0, at) + (end < 0 ? "" : h.slice(end));
+  }, graded);
   const gEnd = una.gradedEndpoint;
   const [gBand, gLetter] = chipOf(graded).letter;
   const gradedProblems = [
@@ -250,7 +282,7 @@ export function unansweredFixtureChecks(una, page) {
     (gBand === "none" || !gBand) && `chip band "${gBand}"`,
     ...failCountProblems(graded, gEnd),
     ...tierProblems(graded, gEnd),
-    /not scored|NaN|undefined/.test(plainText(graded)) && "reads not scored, NaN or undefined",
+    /not scored|NaN|undefined/.test(plainText(withoutLists)) && "reads not scored, NaN or undefined",
     !/id="findings"/.test(graded) && "no list of wrong answers",
     !/id="unanswered"/.test(graded) && "no list of tests that got no answer",
     !/counts as a fail/.test(plainText(graded)) && "the list does not say each counts as a fail",
@@ -275,10 +307,15 @@ export function unansweredFixtureChecks(una, page) {
   // as unanswered.
   const b = una.baselineEndpoint;
 
-  // The first movement under the current criteria version carries the
-  // method-change label, in words a reader sees and a screen reader hears.
+  // The first movement under the current criteria version reads like any
+  // other: the board's notice says the method changed, once, above the rows,
+  // so the row itself carries no label, seen or spoken.
   const moved = caseOf("moved");
-  const label = (moved.match(/data-method-change[^>]*>([^<]*)</) ?? [, ""])[1].trim();
+  const movedProblems = [
+    !moved.includes(una.moved.movement.deltaReading) && "the row renders no movement",
+    /data-method-change/.test(moved) && "the row carries a method-change label",
+    moved.includes(una.moved.movement.method.label) && "the row's spoken movement names the change of method",
+  ].filter(Boolean);
 
   const listProblems = noAnswerListProblems(graded, gEnd);
   return [
@@ -303,10 +340,9 @@ export function unansweredFixtureChecks(una, page) {
       detail: JSON.stringify({ divergence: b?.divergence, coverage: b?.coverage, indeterminate: b?.counts?.indeterminate }),
     },
     {
-      ok: label === "method changed" && moved.includes(`criteria version ${una.moved.movement.method.version} took effect between these runs`) &&
-        !/data-method-change/.test(refusedHtml),
-      label: "a movement across the criteria version's date says the method changed, and a row without one does not",
-      detail: `label "${label}"`,
+      ok: movedProblems.length === 0,
+      label: "a movement across the criteria version's date carries no label on its row, since the board says it once above",
+      detail: movedProblems.join("; "),
     },
   ];
 }

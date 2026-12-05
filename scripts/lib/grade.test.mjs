@@ -256,7 +256,7 @@ describe('gradeOf', () => {
   })
 
   it('the stored board sits on the right side of the date the current version took effect', () => {
-    // A movement across GRADING_VERSION_EFFECTIVE is labelled "method changed".
+    // A movement across GRADING_VERSION_EFFECTIVE is flagged as a change of method.
     // A board measured by a suite before FIRST_V2_SUITE used the earlier method
     // (no re-run of unanswered tests, no probe changes, no setup-failed mark),
     // so its runs must predate the date. A board measured by FIRST_V2_SUITE or

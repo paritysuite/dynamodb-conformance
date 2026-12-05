@@ -246,7 +246,8 @@ try {
   report(notScoredSweep(pageOf, latestTargets, runsDoc.runs, { boardHtml: pageOf("/index.html") ?? "", directoryHtml: emulatorDirectory?.html ?? "" }));
 
   // A lettered row holding tests that got no answer says how its fails divide
-  // and lists the tests its endpoint row publishes, and a run's board labels a change of method where runs.json does.
+  // and lists the tests its endpoint row publishes, and a board says once,
+  // above its rows, when the method changed.
   report(failCountSweep(pageOf, latestTargets, runsDoc.runs));
   report(noAnswerListSweep(pageOf, latestTargets));
   report(methodChangeSweep(pageOf, runsDoc.runs));
@@ -647,8 +648,9 @@ try {
   );
 
   // The date the current criteria version took effect is a predicate as well
-  // as a caption: the movement across it carries the method-change label. A
-  // page stating a different one would caption history differently from the
+  // as a caption: the board of the first run after it carries the
+  // method-change notice. A page stating a different one would caption
+  // history differently from the
   // way the board treats it. The methodology renders it, and nowhere else
   // states a date of its own. The earlier date, from which runs carry a letter
   // at all, is the feed's predicate and is held to the same rule below.
