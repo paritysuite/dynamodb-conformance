@@ -363,9 +363,8 @@
             <span webc:else :class="'inline-flex items-center justify-end gap-1 text-xs font-medium move-' + p.movement.state">
               <span aria-hidden="true" @text="p.movement.arrow"></span>
               <span aria-hidden="true" @text="p.movement.deltaReading"></span>
-              <span class="sr-only" @text="p.movement.label + (p.movement.method ? ', ' + p.movement.method.label : '')"></span>
+              <span class="sr-only" @text="p.movement.label"></span>
             </span>
-            <span webc:if="p.movement.method" class="block mt-0.5 text-[0.7rem] text-zinc-500 dark:text-zinc-400" aria-hidden="true" data-method-change @text="p.movement.method.short"></span>
           </td>
         </tr>
       </tbody>

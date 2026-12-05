@@ -27,33 +27,41 @@ test("the fail-count sweep reads the line against the endpoint and both lists", 
   assert.equal(stray.ok, false, "a row with nothing unanswered states no line");
 });
 
-test("the method-change sweep counts the labels on each run's board against runs.json", () => {
-  const runs = [{ id: "r", targets: [{ movement: { methodChange: { version: 2 } } }, { movement: null }] }];
+test("the method-change sweep wants the notice on the first run's boards under the current criteria, and no row label anywhere", () => {
+  // Newest first, as runs.json lists them: the newer run is the first under
+  // the current criteria, so its board and the home board want the notice.
+  const runs = [
+    { id: "new", date: "2026-12-05", targets: [{ slug: "a", movement: { methodChange: { version: 2 } } }] },
+    { id: "old", date: "2026-11-29", targets: [{ slug: "a", movement: null }] },
+  ];
+  const notice = `<p data-method-notice>Grading criteria version 2 took effect with this run.</p>`;
   const label = `<span data-method-change>method changed</span>`;
-  assert.equal(methodChangeSweep(lookup({ "/runs/r/index.html": label }), runs).ok, true);
-  const missing = methodChangeSweep(lookup({ "/runs/r/index.html": "<ul></ul>" }), runs);
-  assert.equal(missing.ok, false);
-  assert.match(missing.detail, /r: 0 labelled, endpoint 1/);
-  assert.equal(methodChangeSweep(lookup({ "/runs/r/index.html": label + label }), runs).ok, false);
-});
-
-test("the method-change sweep wants no label on a build nested under its project's row, which shows no movement", () => {
-  const moved = { methodChange: { version: 2 } };
-  const runs = [{
-    id: "r",
-    targets: [
-      { slug: "p", isVariant: false, standsForProject: true, movement: moved },
-      { slug: "p-build", isVariant: true, standsForProject: false, movement: moved },
-      // Promoted to stand for its project, so it has a row of its own.
-      { slug: "q-build", isVariant: true, standsForProject: true, movement: moved },
-    ],
-  }];
-  const label = `<span data-method-change>method changed</span>`;
-  const right = methodChangeSweep(lookup({ "/runs/r/index.html": label + label }), runs);
+  const pages = {
+    "/index.html": notice,
+    "/runs/new/index.html": notice,
+    "/runs/old/index.html": "<ul></ul>",
+    "/targets/a/index.html": "<table></table>",
+    "/targets/a/new/index.html": "<p></p>",
+    "/targets/a/old/index.html": "<p></p>",
+  };
+  const right = methodChangeSweep(lookup(pages), runs);
   assert.equal(right.ok, true, right.detail);
-  const short = methodChangeSweep(lookup({ "/runs/r/index.html": label }), runs);
-  assert.equal(short.ok, false);
-  assert.match(short.detail, /r: 1 labelled, endpoint 2/);
+  assert.equal(right.note, "3 boards, 2 wanting the notice; 3 target pages");
+  const missing = methodChangeSweep(lookup({ ...pages, "/index.html": "<ul></ul>" }), runs);
+  assert.equal(missing.ok, false);
+  assert.match(missing.detail, /home board: notice false, wanted true/);
+  const stray = methodChangeSweep(lookup({ ...pages, "/runs/old/index.html": notice }), runs);
+  assert.match(stray.detail, /\/runs\/old: notice true, wanted false/);
+  const onRow = methodChangeSweep(lookup({ ...pages, "/runs/new/index.html": notice + label }), runs);
+  assert.match(onRow.detail, /\/runs\/new: 1 row label/);
+  const onChip = methodChangeSweep(lookup({ ...pages, "/index.html": notice + `<span data-method-mover>· method changed</span>` }), runs);
+  assert.match(onChip.detail, /home board: 1 row label/);
+  // A history where no run crosses the date wants no notice on any board.
+  const before = runs.map((r) => ({ ...r, date: r.id === "new" ? "2026-11-30" : r.date }));
+  assert.equal(methodChangeSweep(lookup({ ...pages, "/index.html": "<ul></ul>", "/runs/new/index.html": "<ul></ul>" }), before).ok, true);
+  assert.equal(methodChangeSweep(lookup(pages), before).ok, false, "a notice on a run that crossed nothing");
+  const onTarget = methodChangeSweep(lookup({ ...pages, "/targets/a/index.html": label }), runs);
+  assert.match(onTarget.detail, /\/targets\/a\/index.html: 1 row label/);
 });
 
 test("the run-level sweep wants the not-scored line on every operation of a run with no answer, and on no other run", () => {
@@ -92,7 +100,7 @@ test("the fixture checks fail a page that does not show the fixture's rows", asy
   assert.equal(byLabel["the fixture page lists the tests that got no answer that its endpoint row publishes, with the same reasons"], false);
   assert.equal(byLabel["a run with tests that got no answer keeps its letter and lists both kinds of fail, in counts that add up to the endpoint's"], false);
   assert.equal(byLabel["a run that got no answer at all stays not scored, with a grey chip and no fail count"], false);
-  assert.equal(byLabel["a movement across the criteria version's date says the method changed, and a row without one does not"], false);
+  assert.equal(byLabel["a movement across the criteria version's date carries no label on its row, since the board says it once above"], false);
   // The baseline half reads the endpoint alone: right on the fixture's data,
   // wrong once its row reads any divergence.
   assert.equal(byLabel["real DynamoDB reads no divergence and full coverage, with no test unanswered"], true);

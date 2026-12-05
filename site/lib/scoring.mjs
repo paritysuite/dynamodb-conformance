@@ -205,7 +205,8 @@ export const methodChangedBetween = (prevDate, curDate) =>
   typeof prevDate === "string" && typeof curDate === "string" &&
   prevDate < GRADING_METHOD_CHANGED_ON && curDate >= GRADING_METHOD_CHANGED_ON;
 
-// What a movement across that date says, beside its delta. Both runs are
+// What the data says of a movement across that date; the board says it once,
+// in a notice above the run's rows. Both runs are
 // graded under the current criteria, so the counting rule explains none of
 // the movement; what differs is how the earlier run was measured.
 const MEASURED_WITHOUT = "without the re-run of unanswered tests or the probe changes";

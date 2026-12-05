@@ -31,6 +31,12 @@
       Each emulator is scored against its closest matching region.
       <a href="/methodology#grading" class="underline hover:text-brand-700 dark:hover:text-brand-300">How grades are worked out</a>.
     </p>
+    <!-- The first run under the current grading criteria, said once for the
+         whole board as the run's own board says it: the movement into this run
+         compares runs measured differently, for every row alike. -->
+    <p webc:if="$data.conformance.latest.methodChanged" class="mt-4 rounded-xl border border-zinc-200 dark:border-white/10 bg-zinc-50/70 dark:bg-white/[0.03] px-4 py-3 text-sm text-zinc-600 dark:text-zinc-300 max-w-2xl" data-method-notice>
+      <span @text="$data.gradingCriteria.methodNotes.board"></span> The <a href="/methodology#grading" class="underline hover:text-brand-700 dark:hover:text-brand-300">methodology</a> has the criteria.
+    </p>
   </div>
 
   <!-- The baseline as a status strip, not a graded card. Real DynamoDB scored
@@ -126,8 +132,7 @@
       <span class="text-zinc-700 dark:text-zinc-200 font-medium" @text="m.display"></span>
       <span aria-hidden="true" @text="m.arrow"></span>
       <span class="font-mono tnum text-xs" aria-hidden="true" @text="m.deltaReading"></span>
-      <span webc:if="m.method" class="text-[0.7rem] font-normal" aria-hidden="true" data-method-mover @text="'· ' + m.method.short"></span>
-      <span class="sr-only" @text="m.label + (m.method ? ', ' + m.method.label : '')"></span>
+      <span class="sr-only" @text="m.label"></span>
     </a>
   </div>
 
