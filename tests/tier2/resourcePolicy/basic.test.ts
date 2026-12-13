@@ -238,6 +238,16 @@ describe('Resource policies — Put/Get/Delete', { tags: ['resource-policy', 'co
     'Resource-based policy not found for the provided ResourceArn: Requested update for policy ' +
     `with revision id ${expected}, but the policy associated to target table ${table} has ` +
     `revision id ${current}.`
+  // NO_POLICY against a table that has a policy is mid-rollout. Since
+  // 2026-12-13 a request in any region can get either the sentence above or
+  // "Requested policy update expecting none to be present for table T, but a
+  // policy exists with revision id R.", so until the regions settle this checks
+  // what both share: the prefix, the table, and its current revision id.
+  const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const noPolicyRefused = (current: string | undefined) =>
+    new RegExp(
+      `^Resource-based policy not found for the provided ResourceArn: .*\\b${escape(table)}\\b.*revision id ${escape(String(current))}\\.$`,
+    )
 
   // ported from aws-emulator-evaluation-suite: dynamodb/get-resource-policy-not-found-rejected
   it('GetResourcePolicy on a table with no policy names the table ARN in its message', { timeout: 60_000 }, async ({ skip }) => {
@@ -335,7 +345,7 @@ describe('Resource policies — Put/Get/Delete', { tags: ['resource-policy', 'co
           ),
         ),
       'PolicyNotFoundException',
-      revisionIs('NO_POLICY', attached.RevisionId),
+      noPolicyRefused(attached.RevisionId),
     )
     await expectDynamoError(
       () =>
@@ -343,7 +353,7 @@ describe('Resource policies — Put/Get/Delete', { tags: ['resource-policy', 'co
           ddb.send(new DeleteResourcePolicyCommand({ ResourceArn: arn, ExpectedRevisionId: 'NO_POLICY' })),
         ),
       'PolicyNotFoundException',
-      revisionIs('NO_POLICY', attached.RevisionId),
+      noPolicyRefused(attached.RevisionId),
     )
     const after = await ddb.send(new GetResourcePolicyCommand({ ResourceArn: arn }))
     expect(after.RevisionId).toBe(attached.RevisionId)

@@ -24,6 +24,15 @@ row can record it. Those two cases are dropped until every region answers
 alike. A duplicate request and an item missing its key still answer
 `AccessDeniedException` everywhere, and keep their test.
 
+AWS is rolling out new wording for `PutResourcePolicy` with
+`ExpectedRevisionId` set to `NO_POLICY` on a table that already has a policy.
+Since 2026-12-13 a request in any region can get the old sentence or "Requested
+policy update expecting none to be present for table T, but a policy exists with
+revision id R.", and the merge commit's ground-truth run got the new one twice.
+Until the regions settle, the `NO_POLICY` assertions on Put and Delete check
+what both wordings share: the prefix, the table name and the current revision
+id.
+
 ## 2026-12-05 (4.0.0)
 
 **Read this first if you consume the JSON.** The data endpoints go from schema 4
