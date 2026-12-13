@@ -8,6 +8,8 @@ section its date and version, so several branches can write ahead of one.
 
 ## Unreleased
 
+## 2026-12-13 (4.1.0)
+
 eu-west-2 has moved `BatchWriteItem` onto the validation framework when a
 `RequestItems` key is another account's table ARN. An unknown
 `ReturnConsumedCapacity` or `ReturnItemCollectionMetrics` is now reported as a

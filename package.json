@@ -1,6 +1,6 @@
 {
   "name": "dynamodb-conformance",
-  "version": "4.0.0",
+  "version": "4.1.0",
   "description": "Independent conformance test suite for DynamoDB-compatible endpoints",
   "keywords": [
     "dynamodb",
