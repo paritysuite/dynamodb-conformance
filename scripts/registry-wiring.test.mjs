@@ -222,8 +222,11 @@ describe('every registry row resolves to a wired split test', () => {
         // (describe title + space + it title). A renamed title silently
         // un-joins the row - every target then scores the conservative
         // fail-everywhere path - so the composition is asserted here.
-        const titles = titleLiterals(source, 'it')
-        const title = titles.find((t) => row.test.fullName.endsWith(` ${t}`))
+        // The longest title that ends the fullName, as testBlock does: a shorter
+        // title elsewhere in the file can be a suffix of this test's own.
+        const title = titleLiterals(source, 'it')
+          .filter((t) => row.test.fullName.endsWith(` ${t}`))
+          .sort((a, b) => b.length - a.length)[0]
         expect(title, `no it() title in ${row.test.file} ends ${row.test.fullName}`)
           .toBeDefined()
         const prefix = row.test.fullName.slice(0, -(title.length + 1))
