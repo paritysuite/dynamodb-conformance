@@ -1,7 +1,7 @@
 {
-  "generated": "2026-12-03",
-  "commit": "667a1d0c02cb62fcb10a265fc0b20676b0e78d48",
-  "count": 2749,
+  "generated": "2026-12-13",
+  "commit": "397224b47f7044278569b365ced749e5a8b96ee8",
+  "count": 2751,
   "tests": [
     "tests/tier1/batchGetItem/basic.test.ts::BatchGetItem — ProjectionExpression returns only projected attributes",
     "tests/tier1/batchGetItem/basic.test.ts::BatchGetItem — basic handles a mix of existing and non-existing keys",
@@ -1439,7 +1439,9 @@
     "tests/tier2/tableArn/dataPlane.test.ts::Table ARN as TableName - another account reports an unknown ReturnConsumedCapacity ahead of the account",
     "tests/tier2/tableArn/dataPlane.test.ts::Table ARN as TableName - another account, batch operations BatchGetItem and BatchWriteItem answer AccessDeniedException, and write nothing",
     "tests/tier2/tableArn/dataPlane.test.ts::Table ARN as TableName - another account, batch operations BatchGetItem reports a fault the request shows by itself ahead of the account",
-    "tests/tier2/tableArn/dataPlane.test.ts::Table ARN as TableName - another account, batch operations BatchWriteItem checks the account ahead of every other fault in the request",
+    "tests/tier2/tableArn/dataPlane.test.ts::Table ARN as TableName - another account, batch operations BatchWriteItem checks the account ahead of a fault that needs the table",
+    "tests/tier2/tableArn/dataPlane.test.ts::Table ARN as TableName - another account, batch operations BatchWriteItem reports an unknown ReturnConsumedCapacity ahead of the account",
+    "tests/tier2/tableArn/dataPlane.test.ts::Table ARN as TableName - another account, batch operations BatchWriteItem reports an unknown ReturnItemCollectionMetrics ahead of the account",
     "tests/tier2/tableArn/dataPlane.test.ts::Table ARN as TableName - another account, batch operations refuses a request naming tables of two accounts, and writes to neither",
     "tests/tier2/tableArn/dataPlane.test.ts::Table ARN as TableName - another account, transactions TransactWriteItems and TransactGetItems answer AccessDeniedException, not a cancellation",
     "tests/tier2/tableArn/dataPlane.test.ts::Table ARN as TableName - another account, transactions refuse a transaction naming tables of two accounts, and write to neither",

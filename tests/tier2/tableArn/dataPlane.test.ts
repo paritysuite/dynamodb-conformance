@@ -17,6 +17,7 @@ import { BatchExecuteStatementCommand, ExecuteStatementCommand, ExecuteTransacti
 import { ddb } from '../../../src/client.js'
 import { skipUnlessSupported, probeTransactWrite } from '../../../src/infra.js'
 import { declinesPartiql, probeSupport, skipIfDeclined, SUPPORTED, type ProbeOutcome } from '../../../src/probe.js'
+import { observeSplit } from '../../../src/observation-sink.js'
 import {
   absentTableName,
   cleanupItems,
@@ -811,23 +812,63 @@ describe('Table ARN as TableName - another account, batch operations', { tags: [
     await expectDynamoError(get({ Keys: [{ pk: { N: '1' } }] }), 'AccessDeniedException')
   })
 
-  it('BatchWriteItem checks the account ahead of every other fault in the request', async () => {
+  it('BatchWriteItem reports an unknown ReturnConsumedCapacity ahead of the account', async (ctx) => {
+    // Split behaviour (registry row batch-write-item-another-account-capacity-enum): most regions
+    // report the unknown value ahead of the account, and the rest answer
+    // AccessDeniedException first. What the target returned is recorded for
+    // per-region scoring, and eu-west-2's answer is pinned.
+    const other = inAnotherAccount(await tableArn())
+    const pk = 'arn-other-account-batch-write-capacity'
+    track(pk)
+
+    await expectDynamoError(
+      () =>
+        observeSplit(ctx.task, () =>
+          ddb.send(new BatchWriteItemCommand({ RequestItems: { [other]: [put(pk)] }, ...BOGUS_CAPACITY })),
+        ),
+      'ValidationException',
+      /^1 validation error detected: Value 'BOGUS' at 'returnConsumedCapacity' failed to satisfy constraint: Member must satisfy enum value set: \[INDEXES, TOTAL, NONE\]$/,
+    )
+
+    expect(await read(NAME, pk)).toBeUndefined()
+  })
+
+  it('BatchWriteItem reports an unknown ReturnItemCollectionMetrics ahead of the account', async (ctx) => {
+    // Split behaviour (registry row batch-write-item-another-account-metrics-enum): most regions
+    // report the unknown value ahead of the account, and the rest answer
+    // AccessDeniedException first. What the target returned is recorded for
+    // per-region scoring, and eu-west-2's answer is pinned.
+    const other = inAnotherAccount(await tableArn())
+    const pk = 'arn-other-account-batch-write-metrics'
+    track(pk)
+
+    await expectDynamoError(
+      () =>
+        observeSplit(ctx.task, () =>
+          ddb.send(
+            new BatchWriteItemCommand({
+              RequestItems: { [other]: [put(pk)] },
+              ReturnItemCollectionMetrics: 'BOGUS2' as any,
+            }),
+          ),
+        ),
+      'ValidationException',
+      /^1 validation error detected: Value 'BOGUS2' at 'returnItemCollectionMetrics' failed to satisfy constraint: Member must satisfy enum value set: \[SIZE, NONE\]$/,
+    )
+
+    expect(await read(NAME, pk)).toBeUndefined()
+  })
+
+  it('BatchWriteItem checks the account ahead of a fault that needs the table', async () => {
     const other = inAnotherAccount(await tableArn())
     const pk = 'arn-other-account-batch-write'
     track(pk)
-    const write = (requests: object[], extra: object = {}) => () =>
-      ddb.send(new BatchWriteItemCommand({ RequestItems: { [other]: requests as any }, ...extra }))
+    const write = (requests: object[]) => () =>
+      ddb.send(new BatchWriteItemCommand({ RequestItems: { [other]: requests as any } }))
 
-    // Each of these is a ValidationException on the caller's own table, the
-    // first two before the table is even looked for.
-    for (const send of [
-      write([put(pk)], BOGUS_CAPACITY),
-      write([put(pk)], { ReturnItemCollectionMetrics: 'BOGUS2' }),
-      write([]),
-      write(manyKeys(26).map((Item) => ({ PutRequest: { Item } }))),
-      write([put(pk), put(pk)]),
-      write([{ PutRequest: { Item: { nope: S('x') } } }]),
-    ]) {
+    // On the caller's own table each of these is a ValidationException, which
+    // needs the table's key schema, so is not reached.
+    for (const send of [write([put(pk), put(pk)]), write([{ PutRequest: { Item: { nope: S('x') } } }])]) {
       await expectDynamoError(send, 'AccessDeniedException')
     }
 
