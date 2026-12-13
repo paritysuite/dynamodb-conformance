@@ -8,6 +8,22 @@ section its date and version, so several branches can write ahead of one.
 
 ## Unreleased
 
+eu-west-2 has moved `BatchWriteItem` onto the validation framework when a
+`RequestItems` key is another account's table ARN. An unknown
+`ReturnConsumedCapacity` or `ReturnItemCollectionMetrics` is now reported as a
+`ValidationException` ahead of the account check, where it used to be
+`AccessDeniedException`. A capture of every region on 2026-12-13 found 30
+answering regions doing the same and ap-southeast-3, me-central-1 and us-east-1
+still checking the account first. Each case is now its own test with a split
+row, `batch-write-item-another-account-capacity-enum` and
+`batch-write-item-another-account-metrics-enum`, pinned to eu-west-2.
+
+An empty request list and a list of 26 requests have moved the same way, but
+the new message names the table's ARN, which carries the region, so no split
+row can record it. Those two cases are dropped until every region answers
+alike. A duplicate request and an item missing its key still answer
+`AccessDeniedException` everywhere, and keep their test.
+
 ## 2026-12-05 (4.0.0)
 
 **Read this first if you consume the JSON.** The data endpoints go from schema 4

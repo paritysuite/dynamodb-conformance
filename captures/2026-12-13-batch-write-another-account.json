@@ -1,0 +1,1473 @@
+{
+  "capturedAt": "2026-12-13",
+  "note": "BatchWriteItem with a RequestItems key that is another account's table ARN (the caller's own region, account 000000000000, a table that need not exist), after the 2026-12-13 scheduled ground-truth run went red in eu-west-2. One request per case, sent once to every region in src/regions.ts from one process with the conformance-test credentials. Twelve-digit account IDs in messages are replaced with <ACCOUNT>. me-south-1 did not answer.",
+  "sources": {
+    "scheduledRed": "https://github.com/paritysuite/dynamodb-conformance/actions/runs/49136145735",
+    "issue": "https://github.com/paritysuite/dynamodb-conformance/issues/369"
+  },
+  "cases": {
+    "capacity": "one PutRequest, ReturnConsumedCapacity BOGUS",
+    "metrics": "one PutRequest, ReturnItemCollectionMetrics BOGUS2",
+    "empty": "an empty request list",
+    "over25": "26 PutRequests",
+    "duplicate": "the same PutRequest twice",
+    "badKey": "one PutRequest whose item has no key attribute"
+  },
+  "regions": {
+    "af-south-1": {
+      "capacity": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS' at 'returnConsumedCapacity' failed to satisfy constraint: Member must satisfy enum value set: [INDEXES, TOTAL, NONE]"
+        }
+      },
+      "metrics": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS2' at 'returnItemCollectionMetrics' failed to satisfy constraint: Member must satisfy enum value set: [SIZE, NONE]"
+        }
+      },
+      "empty": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:af-south-1:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length greater than or equal to 1"
+        }
+      },
+      "over25": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:af-south-1:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length less than or equal to 25"
+        }
+      },
+      "duplicate": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      },
+      "badKey": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      }
+    },
+    "ap-east-1": {
+      "capacity": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS' at 'returnConsumedCapacity' failed to satisfy constraint: Member must satisfy enum value set: [INDEXES, TOTAL, NONE]"
+        }
+      },
+      "metrics": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS2' at 'returnItemCollectionMetrics' failed to satisfy constraint: Member must satisfy enum value set: [SIZE, NONE]"
+        }
+      },
+      "empty": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:ap-east-1:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length greater than or equal to 1"
+        }
+      },
+      "over25": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:ap-east-1:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length less than or equal to 25"
+        }
+      },
+      "duplicate": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      },
+      "badKey": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      }
+    },
+    "ap-east-2": {
+      "capacity": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS' at 'returnConsumedCapacity' failed to satisfy constraint: Member must satisfy enum value set: [INDEXES, TOTAL, NONE]"
+        }
+      },
+      "metrics": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS2' at 'returnItemCollectionMetrics' failed to satisfy constraint: Member must satisfy enum value set: [SIZE, NONE]"
+        }
+      },
+      "empty": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:ap-east-2:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length greater than or equal to 1"
+        }
+      },
+      "over25": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:ap-east-2:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length less than or equal to 25"
+        }
+      },
+      "duplicate": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      },
+      "badKey": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      }
+    },
+    "ap-northeast-1": {
+      "capacity": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS' at 'returnConsumedCapacity' failed to satisfy constraint: Member must satisfy enum value set: [INDEXES, TOTAL, NONE]"
+        }
+      },
+      "metrics": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS2' at 'returnItemCollectionMetrics' failed to satisfy constraint: Member must satisfy enum value set: [SIZE, NONE]"
+        }
+      },
+      "empty": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:ap-northeast-1:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length greater than or equal to 1"
+        }
+      },
+      "over25": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:ap-northeast-1:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length less than or equal to 25"
+        }
+      },
+      "duplicate": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      },
+      "badKey": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      }
+    },
+    "ap-northeast-2": {
+      "capacity": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS' at 'returnConsumedCapacity' failed to satisfy constraint: Member must satisfy enum value set: [INDEXES, TOTAL, NONE]"
+        }
+      },
+      "metrics": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS2' at 'returnItemCollectionMetrics' failed to satisfy constraint: Member must satisfy enum value set: [SIZE, NONE]"
+        }
+      },
+      "empty": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:ap-northeast-2:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length greater than or equal to 1"
+        }
+      },
+      "over25": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:ap-northeast-2:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length less than or equal to 25"
+        }
+      },
+      "duplicate": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      },
+      "badKey": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      }
+    },
+    "ap-northeast-3": {
+      "capacity": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS' at 'returnConsumedCapacity' failed to satisfy constraint: Member must satisfy enum value set: [INDEXES, TOTAL, NONE]"
+        }
+      },
+      "metrics": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS2' at 'returnItemCollectionMetrics' failed to satisfy constraint: Member must satisfy enum value set: [SIZE, NONE]"
+        }
+      },
+      "empty": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:ap-northeast-3:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length greater than or equal to 1"
+        }
+      },
+      "over25": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:ap-northeast-3:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length less than or equal to 25"
+        }
+      },
+      "duplicate": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      },
+      "badKey": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      }
+    },
+    "ap-south-1": {
+      "capacity": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS' at 'returnConsumedCapacity' failed to satisfy constraint: Member must satisfy enum value set: [INDEXES, TOTAL, NONE]"
+        }
+      },
+      "metrics": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS2' at 'returnItemCollectionMetrics' failed to satisfy constraint: Member must satisfy enum value set: [SIZE, NONE]"
+        }
+      },
+      "empty": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:ap-south-1:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length greater than or equal to 1"
+        }
+      },
+      "over25": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:ap-south-1:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length less than or equal to 25"
+        }
+      },
+      "duplicate": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      },
+      "badKey": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      }
+    },
+    "ap-south-2": {
+      "capacity": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS' at 'returnConsumedCapacity' failed to satisfy constraint: Member must satisfy enum value set: [INDEXES, TOTAL, NONE]"
+        }
+      },
+      "metrics": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS2' at 'returnItemCollectionMetrics' failed to satisfy constraint: Member must satisfy enum value set: [SIZE, NONE]"
+        }
+      },
+      "empty": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:ap-south-2:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length greater than or equal to 1"
+        }
+      },
+      "over25": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:ap-south-2:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length less than or equal to 25"
+        }
+      },
+      "duplicate": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      },
+      "badKey": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      }
+    },
+    "ap-southeast-1": {
+      "capacity": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS' at 'returnConsumedCapacity' failed to satisfy constraint: Member must satisfy enum value set: [INDEXES, TOTAL, NONE]"
+        }
+      },
+      "metrics": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS2' at 'returnItemCollectionMetrics' failed to satisfy constraint: Member must satisfy enum value set: [SIZE, NONE]"
+        }
+      },
+      "empty": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:ap-southeast-1:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length greater than or equal to 1"
+        }
+      },
+      "over25": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:ap-southeast-1:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length less than or equal to 25"
+        }
+      },
+      "duplicate": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      },
+      "badKey": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      }
+    },
+    "ap-southeast-2": {
+      "capacity": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS' at 'returnConsumedCapacity' failed to satisfy constraint: Member must satisfy enum value set: [INDEXES, TOTAL, NONE]"
+        }
+      },
+      "metrics": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS2' at 'returnItemCollectionMetrics' failed to satisfy constraint: Member must satisfy enum value set: [SIZE, NONE]"
+        }
+      },
+      "empty": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:ap-southeast-2:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length greater than or equal to 1"
+        }
+      },
+      "over25": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:ap-southeast-2:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length less than or equal to 25"
+        }
+      },
+      "duplicate": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      },
+      "badKey": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      }
+    },
+    "ap-southeast-3": {
+      "capacity": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "Access is denied"
+        }
+      },
+      "metrics": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "Access is denied"
+        }
+      },
+      "empty": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "Access is denied"
+        }
+      },
+      "over25": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "Access is denied"
+        }
+      },
+      "duplicate": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "Access is denied"
+        }
+      },
+      "badKey": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "Access is denied"
+        }
+      }
+    },
+    "ap-southeast-4": {
+      "capacity": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS' at 'returnConsumedCapacity' failed to satisfy constraint: Member must satisfy enum value set: [INDEXES, TOTAL, NONE]"
+        }
+      },
+      "metrics": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS2' at 'returnItemCollectionMetrics' failed to satisfy constraint: Member must satisfy enum value set: [SIZE, NONE]"
+        }
+      },
+      "empty": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:ap-southeast-4:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length greater than or equal to 1"
+        }
+      },
+      "over25": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:ap-southeast-4:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length less than or equal to 25"
+        }
+      },
+      "duplicate": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      },
+      "badKey": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      }
+    },
+    "ap-southeast-5": {
+      "capacity": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS' at 'returnConsumedCapacity' failed to satisfy constraint: Member must satisfy enum value set: [INDEXES, TOTAL, NONE]"
+        }
+      },
+      "metrics": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS2' at 'returnItemCollectionMetrics' failed to satisfy constraint: Member must satisfy enum value set: [SIZE, NONE]"
+        }
+      },
+      "empty": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:ap-southeast-5:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length greater than or equal to 1"
+        }
+      },
+      "over25": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:ap-southeast-5:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length less than or equal to 25"
+        }
+      },
+      "duplicate": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      },
+      "badKey": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      }
+    },
+    "ap-southeast-6": {
+      "capacity": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS' at 'returnConsumedCapacity' failed to satisfy constraint: Member must satisfy enum value set: [INDEXES, TOTAL, NONE]"
+        }
+      },
+      "metrics": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS2' at 'returnItemCollectionMetrics' failed to satisfy constraint: Member must satisfy enum value set: [SIZE, NONE]"
+        }
+      },
+      "empty": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:ap-southeast-6:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length greater than or equal to 1"
+        }
+      },
+      "over25": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:ap-southeast-6:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length less than or equal to 25"
+        }
+      },
+      "duplicate": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      },
+      "badKey": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      }
+    },
+    "ap-southeast-7": {
+      "capacity": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS' at 'returnConsumedCapacity' failed to satisfy constraint: Member must satisfy enum value set: [INDEXES, TOTAL, NONE]"
+        }
+      },
+      "metrics": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS2' at 'returnItemCollectionMetrics' failed to satisfy constraint: Member must satisfy enum value set: [SIZE, NONE]"
+        }
+      },
+      "empty": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:ap-southeast-7:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length greater than or equal to 1"
+        }
+      },
+      "over25": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:ap-southeast-7:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length less than or equal to 25"
+        }
+      },
+      "duplicate": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      },
+      "badKey": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      }
+    },
+    "ca-central-1": {
+      "capacity": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS' at 'returnConsumedCapacity' failed to satisfy constraint: Member must satisfy enum value set: [INDEXES, TOTAL, NONE]"
+        }
+      },
+      "metrics": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS2' at 'returnItemCollectionMetrics' failed to satisfy constraint: Member must satisfy enum value set: [SIZE, NONE]"
+        }
+      },
+      "empty": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:ca-central-1:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length greater than or equal to 1"
+        }
+      },
+      "over25": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:ca-central-1:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length less than or equal to 25"
+        }
+      },
+      "duplicate": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      },
+      "badKey": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      }
+    },
+    "ca-west-1": {
+      "capacity": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS' at 'returnConsumedCapacity' failed to satisfy constraint: Member must satisfy enum value set: [INDEXES, TOTAL, NONE]"
+        }
+      },
+      "metrics": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS2' at 'returnItemCollectionMetrics' failed to satisfy constraint: Member must satisfy enum value set: [SIZE, NONE]"
+        }
+      },
+      "empty": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:ca-west-1:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length greater than or equal to 1"
+        }
+      },
+      "over25": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:ca-west-1:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length less than or equal to 25"
+        }
+      },
+      "duplicate": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      },
+      "badKey": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      }
+    },
+    "eu-central-1": {
+      "capacity": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS' at 'returnConsumedCapacity' failed to satisfy constraint: Member must satisfy enum value set: [INDEXES, TOTAL, NONE]"
+        }
+      },
+      "metrics": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS2' at 'returnItemCollectionMetrics' failed to satisfy constraint: Member must satisfy enum value set: [SIZE, NONE]"
+        }
+      },
+      "empty": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:eu-central-1:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length greater than or equal to 1"
+        }
+      },
+      "over25": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:eu-central-1:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length less than or equal to 25"
+        }
+      },
+      "duplicate": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      },
+      "badKey": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      }
+    },
+    "eu-central-2": {
+      "capacity": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS' at 'returnConsumedCapacity' failed to satisfy constraint: Member must satisfy enum value set: [INDEXES, TOTAL, NONE]"
+        }
+      },
+      "metrics": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS2' at 'returnItemCollectionMetrics' failed to satisfy constraint: Member must satisfy enum value set: [SIZE, NONE]"
+        }
+      },
+      "empty": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:eu-central-2:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length greater than or equal to 1"
+        }
+      },
+      "over25": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:eu-central-2:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length less than or equal to 25"
+        }
+      },
+      "duplicate": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      },
+      "badKey": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      }
+    },
+    "eu-north-1": {
+      "capacity": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS' at 'returnConsumedCapacity' failed to satisfy constraint: Member must satisfy enum value set: [INDEXES, TOTAL, NONE]"
+        }
+      },
+      "metrics": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS2' at 'returnItemCollectionMetrics' failed to satisfy constraint: Member must satisfy enum value set: [SIZE, NONE]"
+        }
+      },
+      "empty": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:eu-north-1:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length greater than or equal to 1"
+        }
+      },
+      "over25": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:eu-north-1:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length less than or equal to 25"
+        }
+      },
+      "duplicate": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      },
+      "badKey": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      }
+    },
+    "eu-south-1": {
+      "capacity": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS' at 'returnConsumedCapacity' failed to satisfy constraint: Member must satisfy enum value set: [INDEXES, TOTAL, NONE]"
+        }
+      },
+      "metrics": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS2' at 'returnItemCollectionMetrics' failed to satisfy constraint: Member must satisfy enum value set: [SIZE, NONE]"
+        }
+      },
+      "empty": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:eu-south-1:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length greater than or equal to 1"
+        }
+      },
+      "over25": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:eu-south-1:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length less than or equal to 25"
+        }
+      },
+      "duplicate": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      },
+      "badKey": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      }
+    },
+    "eu-south-2": {
+      "capacity": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS' at 'returnConsumedCapacity' failed to satisfy constraint: Member must satisfy enum value set: [INDEXES, TOTAL, NONE]"
+        }
+      },
+      "metrics": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS2' at 'returnItemCollectionMetrics' failed to satisfy constraint: Member must satisfy enum value set: [SIZE, NONE]"
+        }
+      },
+      "empty": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:eu-south-2:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length greater than or equal to 1"
+        }
+      },
+      "over25": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:eu-south-2:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length less than or equal to 25"
+        }
+      },
+      "duplicate": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      },
+      "badKey": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      }
+    },
+    "eu-west-1": {
+      "capacity": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS' at 'returnConsumedCapacity' failed to satisfy constraint: Member must satisfy enum value set: [INDEXES, TOTAL, NONE]"
+        }
+      },
+      "metrics": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS2' at 'returnItemCollectionMetrics' failed to satisfy constraint: Member must satisfy enum value set: [SIZE, NONE]"
+        }
+      },
+      "empty": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:eu-west-1:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length greater than or equal to 1"
+        }
+      },
+      "over25": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:eu-west-1:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length less than or equal to 25"
+        }
+      },
+      "duplicate": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      },
+      "badKey": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      }
+    },
+    "eu-west-2": {
+      "capacity": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS' at 'returnConsumedCapacity' failed to satisfy constraint: Member must satisfy enum value set: [INDEXES, TOTAL, NONE]"
+        }
+      },
+      "metrics": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS2' at 'returnItemCollectionMetrics' failed to satisfy constraint: Member must satisfy enum value set: [SIZE, NONE]"
+        }
+      },
+      "empty": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:eu-west-2:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length greater than or equal to 1"
+        }
+      },
+      "over25": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:eu-west-2:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length less than or equal to 25"
+        }
+      },
+      "duplicate": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      },
+      "badKey": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      }
+    },
+    "eu-west-3": {
+      "capacity": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS' at 'returnConsumedCapacity' failed to satisfy constraint: Member must satisfy enum value set: [INDEXES, TOTAL, NONE]"
+        }
+      },
+      "metrics": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS2' at 'returnItemCollectionMetrics' failed to satisfy constraint: Member must satisfy enum value set: [SIZE, NONE]"
+        }
+      },
+      "empty": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:eu-west-3:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length greater than or equal to 1"
+        }
+      },
+      "over25": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:eu-west-3:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length less than or equal to 25"
+        }
+      },
+      "duplicate": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      },
+      "badKey": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      }
+    },
+    "il-central-1": {
+      "capacity": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS' at 'returnConsumedCapacity' failed to satisfy constraint: Member must satisfy enum value set: [INDEXES, TOTAL, NONE]"
+        }
+      },
+      "metrics": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS2' at 'returnItemCollectionMetrics' failed to satisfy constraint: Member must satisfy enum value set: [SIZE, NONE]"
+        }
+      },
+      "empty": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:il-central-1:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length greater than or equal to 1"
+        }
+      },
+      "over25": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:il-central-1:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length less than or equal to 25"
+        }
+      },
+      "duplicate": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      },
+      "badKey": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      }
+    },
+    "me-central-1": {
+      "capacity": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "Access is denied"
+        }
+      },
+      "metrics": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "Access is denied"
+        }
+      },
+      "empty": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "Access is denied"
+        }
+      },
+      "over25": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "Access is denied"
+        }
+      },
+      "duplicate": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "Access is denied"
+        }
+      },
+      "badKey": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "Access is denied"
+        }
+      }
+    },
+    "me-south-1": {
+      "unanswered": true
+    },
+    "mx-central-1": {
+      "capacity": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS' at 'returnConsumedCapacity' failed to satisfy constraint: Member must satisfy enum value set: [INDEXES, TOTAL, NONE]"
+        }
+      },
+      "metrics": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS2' at 'returnItemCollectionMetrics' failed to satisfy constraint: Member must satisfy enum value set: [SIZE, NONE]"
+        }
+      },
+      "empty": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:mx-central-1:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length greater than or equal to 1"
+        }
+      },
+      "over25": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:mx-central-1:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length less than or equal to 25"
+        }
+      },
+      "duplicate": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      },
+      "badKey": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      }
+    },
+    "sa-east-1": {
+      "capacity": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS' at 'returnConsumedCapacity' failed to satisfy constraint: Member must satisfy enum value set: [INDEXES, TOTAL, NONE]"
+        }
+      },
+      "metrics": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS2' at 'returnItemCollectionMetrics' failed to satisfy constraint: Member must satisfy enum value set: [SIZE, NONE]"
+        }
+      },
+      "empty": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:sa-east-1:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length greater than or equal to 1"
+        }
+      },
+      "over25": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:sa-east-1:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length less than or equal to 25"
+        }
+      },
+      "duplicate": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      },
+      "badKey": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      }
+    },
+    "us-east-1": {
+      "capacity": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "Access is denied"
+        }
+      },
+      "metrics": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "Access is denied"
+        }
+      },
+      "empty": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "Access is denied"
+        }
+      },
+      "over25": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "Access is denied"
+        }
+      },
+      "duplicate": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "Access is denied"
+        }
+      },
+      "badKey": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "Access is denied"
+        }
+      }
+    },
+    "us-east-2": {
+      "capacity": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS' at 'returnConsumedCapacity' failed to satisfy constraint: Member must satisfy enum value set: [INDEXES, TOTAL, NONE]"
+        }
+      },
+      "metrics": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS2' at 'returnItemCollectionMetrics' failed to satisfy constraint: Member must satisfy enum value set: [SIZE, NONE]"
+        }
+      },
+      "empty": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:us-east-2:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length greater than or equal to 1"
+        }
+      },
+      "over25": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:us-east-2:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length less than or equal to 25"
+        }
+      },
+      "duplicate": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      },
+      "badKey": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      }
+    },
+    "us-west-1": {
+      "capacity": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS' at 'returnConsumedCapacity' failed to satisfy constraint: Member must satisfy enum value set: [INDEXES, TOTAL, NONE]"
+        }
+      },
+      "metrics": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS2' at 'returnItemCollectionMetrics' failed to satisfy constraint: Member must satisfy enum value set: [SIZE, NONE]"
+        }
+      },
+      "empty": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:us-west-1:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length greater than or equal to 1"
+        }
+      },
+      "over25": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:us-west-1:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length less than or equal to 25"
+        }
+      },
+      "duplicate": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      },
+      "badKey": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      }
+    },
+    "us-west-2": {
+      "capacity": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS' at 'returnConsumedCapacity' failed to satisfy constraint: Member must satisfy enum value set: [INDEXES, TOTAL, NONE]"
+        }
+      },
+      "metrics": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value 'BOGUS2' at 'returnItemCollectionMetrics' failed to satisfy constraint: Member must satisfy enum value set: [SIZE, NONE]"
+        }
+      },
+      "empty": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:us-west-2:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length greater than or equal to 1"
+        }
+      },
+      "over25": {
+        "outcome": "rejected",
+        "error": {
+          "name": "ValidationException",
+          "message": "1 validation error detected: Value at 'RequestItems.arn:aws:dynamodb:us-west-2:<ACCOUNT>:table/conformance-probe-none.member' failed to satisfy constraint: Member must have length less than or equal to 25"
+        }
+      },
+      "duplicate": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      },
+      "badKey": {
+        "outcome": "rejected",
+        "error": {
+          "name": "AccessDeniedException",
+          "message": "The caller is not authorized to access the specified resource."
+        }
+      }
+    }
+  }
+}
