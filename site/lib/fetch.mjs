@@ -13,6 +13,7 @@
 
 import { scoreEmulator, breakdownOf, areaTallies, capabilityTallies } from "./scoring.mjs";
 import { findingsOf, unansweredOf } from "./findings.mjs";
+import { headlineChangesFor } from "./history.mjs";
 import { GROUND_TRUTH_SLUG, isTargetResultFile } from "dynamodb-conformance/scripts/lib/score.mjs";
 
 const OWNER = "paritysuite";
@@ -47,7 +48,7 @@ async function mapLimit(items, limit, fn) {
   return results;
 }
 
-export async function fetchSnapshots({ token, timeoutMs = 8000, log = () => {}, fallbackManifest = { describes: {} } } = {}) {
+export async function fetchSnapshots({ token, timeoutMs = 8000, log = () => {}, fallbackManifest = { describes: {} }, summary = null } = {}) {
   const apiHeaders = {
     Accept: "application/vnd.github+json",
     "X-GitHub-Api-Version": "2022-11-28",
@@ -150,16 +151,21 @@ export async function fetchSnapshots({ token, timeoutMs = 8000, log = () => {}, 
     const versionBody = await raw(sha, `results/${slug}.version`);
     const version = versionBody ? versionBody.trim() : "-";
     const scored = scoreEmulator(slug, parsed, version);
+    // The row's figures become its headline region's (enrichSnapshot), so its
+    // lists and tallies are read in that region too. The scored figures above
+    // stay on the results file's own basis, which is what the parity check
+    // holds to the suite's summary.
+    const changes = headlineChangesFor({ slug, runDate: scored.runDate }, await summary);
     return {
       ...scored,
       startTime: parsed.startTime,
       sha,
-      breakdown: breakdownOf(parsed),
-      areas: areaTallies(parsed),
-      capabilities: capabilityTallies(parsed, manifest),
+      breakdown: breakdownOf(parsed, changes),
+      areas: areaTallies(parsed, changes),
+      capabilities: capabilityTallies(parsed, manifest, changes),
       // Per-failure records for the per-run target pages: which test, where its
       // source is, and the commit that measured it.
-      findings: findingsOf(parsed, { slug, version, sha }),
+      findings: findingsOf(parsed, { slug, version, sha }, changes),
       // The tests that got no answer, with the reason each one recorded, so a
       // not-scored page can say how many and why rather than print dashes.
       unanswered: unansweredOf(parsed, { slug, version, sha }),

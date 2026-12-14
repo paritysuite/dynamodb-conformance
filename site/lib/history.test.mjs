@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { scoreEmulator } from "./scoring.mjs";
-import { buildModel, assignRunIds, targetRunsOf, leanForFallback, gradedUnderCriteria } from "./history.mjs";
+import { buildModel, assignRunIds, targetRunsOf, leanForFallback, gradedUnderCriteria, headlineChangesFor } from "./history.mjs";
 import { GRADING_CRITERIA_EFFECTIVE, GRADING_VERSION, GRADING_VERSION_EFFECTIVE, METHOD_CHANGE } from "./scoring.mjs";
 import { SCENARIOS } from "../fixtures/not-scored-models.mjs";
 import { buildRuns } from "./dataset.mjs";
@@ -878,4 +878,29 @@ test("a new target first measured after the date carries no label", () => {
   const model = buildModel([at("dynoxide", dayFrom(GRADING_VERSION_EFFECTIVE, 1), "a", 80)]);
   assert.equal(model.perTarget.dynoxide.series[0].movement.state, "new");
   assert.equal(model.perTarget.dynoxide.series[0].movement.method, undefined);
+});
+
+// A row's lists follow its figures: they read the headline region's verdicts
+// exactly where the overlay puts that region's figures on the row, and nowhere
+// else.
+test("headline changes are given only where the overlay applies the headline region", () => {
+  const changes = { "tests/tier2/a.test.ts::x": "pass" };
+  const entry = (over = {}) => ({
+    suiteHeadlineRegion: "ap-southeast-3",
+    regions: [{ region: "ap-southeast-3", count: 10, divergenceValue: 1 }],
+    runDate: "2026-12-13",
+    headlineChanges: changes,
+    ...over,
+  });
+  const summaryOf = (t, over = {}) => ({ available: true, byRunDate: { "2026-12-13": { targets: { extenddb: t } } }, ...over });
+  const s = { slug: "extenddb", runDate: "2026-12-13" };
+
+  assert.deepEqual(headlineChangesFor(s, summaryOf(entry())), changes);
+  assert.equal(headlineChangesFor(s, summaryOf(entry(), { available: false })), null, "no overlay, no changes");
+  assert.equal(headlineChangesFor({ ...s, runDate: "2026-12-06" }, summaryOf(entry())), null, "another run's entry is not applied");
+  assert.equal(headlineChangesFor(s, summaryOf(entry({ regions: [{ region: "ap-southeast-3", count: 0 }] }))), null, "an entry without counts is not applied");
+  assert.equal(headlineChangesFor(s, summaryOf(entry({ headlineChanges: undefined }))), null);
+  // The suite's named region is missing, so the overlay falls back to the least-diverging one: not the region the changes were taken in.
+  assert.equal(headlineChangesFor(s, summaryOf(entry({ suiteHeadlineRegion: "us-east-1" }))), null, "changes are never applied to a region they were not taken in");
+  assert.equal(headlineChangesFor(s, null), null);
 });

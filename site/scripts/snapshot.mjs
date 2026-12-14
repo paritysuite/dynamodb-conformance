@@ -74,7 +74,8 @@ if (mirrorsOnly) {
   await writeFile(join(root, "data", "summary-history.json"), `${JSON.stringify(summaryPayload, null, 2)}\n`, "utf8");
   log(`wrote summary overlay for run dates ${summary.runDates.join(", ")} to data/summary-history.json`);
 
-  const snapshots = await fetchSnapshots({ token, timeoutMs, log });
+  // The same overlay, so each snapshot's lists are read in its headline region.
+  const snapshots = await fetchSnapshots({ token, timeoutMs, log, summary: summaryPayload });
 
   // Pass the payload (which carries `available: true`) so buildModel applies the
   // overlay; the bare assemble() result has no availability flag and would be

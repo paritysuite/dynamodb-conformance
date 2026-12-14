@@ -249,6 +249,63 @@ describe('buildSummary', () => {
     expect(Object.keys(summary.targets)).toEqual(['alpha'])
   })
 
+  // The site lists a row's wrong answers from its results file, which is
+  // asserted against the pinned region, beside figures from its headline
+  // region. These names are where the two differ, so the list can follow the
+  // figures.
+  describe('the tests whose headline verdict differs from the results file', () => {
+    // Fails the pinned (us-east-1) assertion, having answered as eu-west-2
+    // records, so eu-west-2 is its headline and the split passes there.
+    const REJECTED = { outcome: 'rejected', error: { name: 'ValidationException', message: 'no' } }
+    const registry = {
+      splits: [{ ...REGISTRY.splits[0], regions: { 'us-east-1': { outcome: 'accepted', detail: 'ok' }, 'eu-west-2': REJECTED } }],
+    }
+    const rejectedDoc = () => {
+      const doc = suiteDoc('failed')
+      doc.testResults[1].assertionResults[0].meta = { observed: REJECTED }
+      return doc
+    }
+
+    it('names a fail its headline region counts as a pass', () => {
+      const summary = buildSummary([target('alpha', rejectedDoc())], { registry, health: HEALTHY })
+      const t = summary.targets.alpha
+      expect(t.headline.region).toBe('eu-west-2')
+      expect(t.headlineChanges).toEqual({ 'tests/tier3/split.test.ts::suite splits': 'pass' })
+    })
+
+    it('omits the field where the headline region agrees with the results file', () => {
+      // Passes the pinned assertion: us-east-1 is its headline, and nothing moves.
+      const summary = buildSummary([target('alpha', suiteDoc('passed'))], { registry, health: HEALTHY })
+      expect(summary.targets.alpha.headline.region).toBe('us-east-1')
+      expect(summary.targets.alpha.headlineChanges).toBeUndefined()
+    })
+
+    it('omits the field for a fail with no observation, which no region redeems', () => {
+      const summary = buildSummary([target('alpha', suiteDoc('failed'))], { registry, health: HEALTHY })
+      expect(summary.targets.alpha.headlineChanges).toBeUndefined()
+    })
+
+    it('accounts for the whole gap between the results file and the headline counts', () => {
+      // The committed board: each target's results-file fails, moved by its
+      // changes, are exactly its headline region's fails.
+      const { registry, health } = loadScoringContext()
+      const files = readdirSync('results').filter(isTargetResultFile).map((f) => join('results', f))
+      const targets = readTargets(files).filter((t) => t.slug !== GROUND_TRUTH_SLUG)
+      const summary = buildSummary(targets, { registry, health })
+      let checked = 0
+      for (const t of targets) {
+        const row = summary.targets[t.slug]
+        if (!row) continue
+        checked++
+        const verdicts = classifyResults(t.raw, t.sidecar ?? null)
+        const changes = row.headlineChanges ?? {}
+        const failed = verdicts.filter((v) => (changes[`${v.file.slice(v.file.indexOf('tests/'))}::${v.fullName}`] ?? v.verdict) === 'fail').length
+        expect(failed, t.slug).toBe(row.regions[row.headline.region].failed)
+      }
+      expect(checked).toBeGreaterThan(0)
+    }, WHOLE_BOARD_MS)
+  })
+
   // The evidence the site build checks the A+ premise from. Publish the names
   // and it can check identity; publish nothing and a count is all it has.
   describe('the failing test identities behind a zero-divergence row', () => {

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 import { classifyResults } from "dynamodb-conformance/scripts/lib/classify.mjs";
 
-import { areaOf } from "./scoring.mjs";
+import { areaOf, headlineVerdicts } from "./scoring.mjs";
 
 // A finding is one target failing one test: what a per-run target page lists,
 // and what a bug report would point at. Its identity is stable across the things
@@ -97,9 +97,11 @@ export function areaFailures(area, findings) {
 // A failing status is not enough. A test that got no answer records
 // `status: "failed"` too, and listing it here put it under "where it falls
 // short" as a divergence the target never made. The suite's classifier says
-// which is which, as it does for every tally on the site.
-export function findingsOf(raw, meta = {}) {
-  return recordsOf(raw, meta, "fail");
+// which is which, as it does for every tally on the site. `changes` is the
+// summary's headlineChanges, so the list is the headline region's wrong
+// answers, the ones the row's figure counts.
+export function findingsOf(raw, meta = {}, changes = null) {
+  return recordsOf(raw, meta, "fail", changes);
 }
 
 // Every test in one target's results that got no answer, as records shaped
@@ -112,9 +114,9 @@ export function unansweredOf(raw, meta = {}) {
   return recordsOf(raw, meta, "indeterminate");
 }
 
-function recordsOf(raw, meta, verdictKept) {
+function recordsOf(raw, meta, verdictKept, changes = null) {
   const rows = [];
-  const verdicts = Array.isArray(raw?.testResults) ? classifyResults(raw, null) : [];
+  const verdicts = Array.isArray(raw?.testResults) ? headlineVerdicts(classifyResults(raw, null), changes) : [];
   let i = 0;
 
   for (const tr of raw?.testResults ?? []) {

@@ -400,6 +400,7 @@ export function buildSummary(targets, options) {
       version: t.version,
       runDate: t.runDate,
       ...regionFailuresOf(t, scored, registry, standing.observed),
+      ...headlineChangesOf(t, scored, registry),
     }
   }
 
@@ -441,6 +442,32 @@ function regionFailuresOf(target, scored, registry, observed) {
     if (names.length > 0) regionFailures[region] = names
   }
   return { regionFailures }
+}
+
+/**
+ * Name the tests whose verdict in the target's headline region differs from
+ * the verdict its results file records.
+ *
+ * A results file is asserted against the pinned region, so its pass or fail on
+ * a split test is the pinned answer's. The headline figures are the headline
+ * region's, and where that region records another answer a test can pass there
+ * that failed here, or the reverse. The site lists a target's wrong answers
+ * from the results file, and without these names its list counted the pinned
+ * region's fails beside the headline region's figures.
+ *
+ * Keyed by `file::fullName`, valued with the headline verdict, "pass" or
+ * "fail". Only a target with such a test carries the field.
+ */
+export function headlineChangesOf(target, scored, registry) {
+  const region = scored.headline?.region
+  if (!region) return {}
+  const verdicts = classifyResults(target.raw, target.sidecar ?? null)
+  const changes = {}
+  verdictsForRegion(verdicts, registry, region).forEach((v, i) => {
+    if (v.verdict !== verdicts[i].verdict) changes[`${relativeTestPath(v.file)}::${v.fullName}`] = v.verdict
+  })
+  if (Object.keys(changes).length === 0) return {}
+  return { headlineChanges: Object.fromEntries(Object.entries(changes).sort(([a], [b]) => a.localeCompare(b))) }
 }
 
 /**
