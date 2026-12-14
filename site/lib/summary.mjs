@@ -160,6 +160,11 @@ function targetOf(slug, t, pinned) {
     // split registry. Null where the suite published nothing, which for a
     // target that fails somewhere means the artefact is too old to check.
     regionFailures: t?.regionFailures ?? null,
+    // The tests whose verdict in the headline region differs from the one the
+    // results file records, keyed "file::fullName" and valued "pass" or
+    // "fail". The headline figures are that region's, so the lists under them
+    // read the results file through these. Null where the suite published none.
+    headlineChanges: t?.headlineChanges ?? null,
   };
 }
 

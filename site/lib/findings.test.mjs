@@ -225,3 +225,18 @@ test("a test with no fullName falls back to its title, then to a placeholder", (
   const [unnamed] = findingsOf(raw([ar({ fullName: undefined, title: undefined })]), meta);
   assert.equal(unnamed.fullName, "(unnamed test)");
 });
+
+// A row's figures are its headline region's, so its list of wrong answers is
+// that region's too: a fail the headline region counts as a pass is not listed.
+test("lists a fail the headline region counts as a pass no more, and a pass it counts as a fail", () => {
+  const file = "tests/tier2/updateTable/gsi.test.ts";
+  const doc = raw([ar({ fullName: "split one" }), ar({ fullName: "plain fail" }), ar({ fullName: "split two", status: "passed", failureMessages: [] })]);
+  const changes = { [`${file}::split one`]: "pass", [`${file}::split two`]: "fail" };
+  assert.deepEqual(findingsOf(doc, meta).map((f) => f.fullName), ["split one", "plain fail"]);
+  assert.deepEqual(findingsOf(doc, meta, changes).map((f) => f.fullName), ["plain fail", "split two"]);
+});
+
+test("a headline change for a test in another file moves nothing", () => {
+  const doc = raw([ar({ fullName: "split one" })]);
+  assert.equal(findingsOf(doc, meta, { "tests/tier2/other.test.ts::split one": "pass" }).length, 1);
+});

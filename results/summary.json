@@ -6582,7 +6582,11 @@
         }
       },
       "version": "v1.1.0",
-      "runDate": "2026-12-13"
+      "runDate": "2026-12-13",
+      "headlineChanges": {
+        "tests/tier2/tableArn/dataPlane.test.ts::Table ARN as TableName - another account, batch operations BatchWriteItem reports an unknown ReturnConsumedCapacity ahead of the account": "pass",
+        "tests/tier2/tableArn/dataPlane.test.ts::Table ARN as TableName - another account, batch operations BatchWriteItem reports an unknown ReturnItemCollectionMetrics ahead of the account": "pass"
+      }
     },
     "extenddb-mongodb": {
       "headline": {
@@ -7488,7 +7492,11 @@
         }
       },
       "version": "v1.1.0",
-      "runDate": "2026-12-13"
+      "runDate": "2026-12-13",
+      "headlineChanges": {
+        "tests/tier2/tableArn/dataPlane.test.ts::Table ARN as TableName - another account, batch operations BatchWriteItem reports an unknown ReturnConsumedCapacity ahead of the account": "pass",
+        "tests/tier2/tableArn/dataPlane.test.ts::Table ARN as TableName - another account, batch operations BatchWriteItem reports an unknown ReturnItemCollectionMetrics ahead of the account": "pass"
+      }
     },
     "extenddb-sqlite": {
       "headline": {
@@ -8394,7 +8402,11 @@
         }
       },
       "version": "v1.1.0",
-      "runDate": "2026-12-13"
+      "runDate": "2026-12-13",
+      "headlineChanges": {
+        "tests/tier2/tableArn/dataPlane.test.ts::Table ARN as TableName - another account, batch operations BatchWriteItem reports an unknown ReturnConsumedCapacity ahead of the account": "pass",
+        "tests/tier2/tableArn/dataPlane.test.ts::Table ARN as TableName - another account, batch operations BatchWriteItem reports an unknown ReturnItemCollectionMetrics ahead of the account": "pass"
+      }
     },
     "floci": {
       "headline": {

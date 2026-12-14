@@ -11,6 +11,7 @@ import {
   areaState,
   areaTallies,
   breakdownOf,
+  capabilityTallies,
   display,
   dynamodbRow,
   isSelfMaintained,
@@ -718,4 +719,48 @@ test("a change of method names the earlier run's measurement, not the counting r
     assert.match(text, /change of method rather than the target/, where);
     assert.doesNotMatch(text, /now counts as a fail/, where);
   }
+});
+
+// The tallies under a row read its results file in the row's headline region,
+// as its figures do, through the summary's headlineChanges.
+test("breakdown, area and capability tallies follow the headline region's verdicts", () => {
+  const file = "/ci/tests/tier2/tableArn/dataPlane.test.ts";
+  const doc = {
+    testResults: [
+      {
+        name: file,
+        assertionResults: [
+          { fullName: "batch split", title: "split", ancestorTitles: ["batch"], status: "failed", failureMessages: ["x"] },
+          { fullName: "batch plain", title: "plain", ancestorTitles: ["batch"], status: "failed", failureMessages: ["x"] },
+        ],
+      },
+    ],
+  };
+  const changes = { "tests/tier2/tableArn/dataPlane.test.ts::batch split": "pass" };
+  const manifest = { describes: { "tests/tier2/tableArn/dataPlane.test.ts": { batch: ["transactions"] } } };
+
+  const [before] = breakdownOf(doc);
+  const [after] = breakdownOf(doc, changes);
+  assert.deepEqual([before.failed, before.passed, before.failures], [2, 0, ["batch split", "batch plain"]]);
+  assert.deepEqual([after.failed, after.passed, after.failures], [1, 1, ["batch plain"]]);
+
+  const [area] = areaTallies(doc, changes);
+  assert.deepEqual([area.passed, area.failed], [1, 1]);
+
+  const batch = (caps) => caps.find((c) => c.key === "transactions");
+  assert.equal(batch(capabilityTallies(doc, manifest)).failed, 2);
+  assert.deepEqual([batch(capabilityTallies(doc, manifest, changes)).passed, batch(capabilityTallies(doc, manifest, changes)).failed], [1, 1]);
+});
+
+test("a headline change never moves a skip or a test that got no answer", () => {
+  const doc = {
+    testResults: [
+      {
+        name: "/ci/tests/tier2/tableArn/dataPlane.test.ts",
+        assertionResults: [{ fullName: "skipped one", title: "skipped one", status: "skipped" }],
+      },
+    ],
+  };
+  const [row] = breakdownOf(doc, { "tests/tier2/tableArn/dataPlane.test.ts::skipped one": "pass" });
+  assert.deepEqual([row.skipped, row.passed], [1, 0]);
 });

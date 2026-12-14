@@ -240,9 +240,9 @@ export const areaOf = (filePath) => {
 // Per-area breakdown of where a target falls short: the operation groups with
 // failing or skipped tests, each carrying the exact test titles. Sorted by the
 // size of the gap. Used on target pages; not part of the README parity table.
-export function breakdownOf(raw) {
+export function breakdownOf(raw, changes = null) {
   const map = new Map();
-  const verdicts = verdictsOf(raw);
+  const verdicts = verdictsOf(raw, changes);
   for (const tr of raw?.testResults ?? []) {
     const area = areaOf(tr.name);
     if (!area) continue;
@@ -307,16 +307,34 @@ export const notAttempted = (breakdown) =>
 // classifyResults walks testResults and assertionResults in exactly this order.
 // Keying on `file::fullName` instead would collapse every assertion in a file
 // that reports no fullName onto one entry.
-const verdictsOf = (raw) => {
+//
+// `changes` is the summary's headlineChanges for the run: the tests whose
+// verdict in the headline region differs from the one the results file
+// records. The figures on a row are the headline region's, so every tally and
+// list under them reads through it too, or a page lists a test as wrong that
+// its own figure counts as right.
+const verdictsOf = (raw, changes = null) => {
   const by = new Map();
   if (!Array.isArray(raw?.testResults)) return by;
-  const list = classifyResults(raw, null);
+  const list = headlineVerdicts(classifyResults(raw, null), changes);
   let i = 0;
   for (const tr of raw.testResults) {
     for (const ar of tr.assertionResults ?? []) by.set(ar, list[i++]?.verdict ?? "skip");
   }
   return by;
 };
+
+// Classified verdicts with the headline region's applied. Only a pass or a
+// fail moves, and only to the other: an absence is the same absence in every
+// region, as the suite's verdictsForRegion has it.
+export function headlineVerdicts(list, changes) {
+  if (!changes) return list;
+  return list.map((v) => {
+    if (v.verdict !== "pass" && v.verdict !== "fail") return v;
+    const to = changes[`${testsKey(v.file)}::${v.fullName}`];
+    return to === "pass" || to === "fail" ? { ...v, verdict: to } : v;
+  });
+}
 
 // One assertion's verdict, defaulting to a skip for anything the classifier did
 // not see (it cannot happen from the same document, and counting an unknown as
@@ -346,9 +364,9 @@ export function areaState({ passed, failed, skipped, indeterminate = 0 }, { runU
 // Every operation area a target's results touch, with counts and derived state.
 // Unlike breakdownOf this keeps the fully-supported areas too, so the badges
 // (supported areas) and the matrix (all areas) can both build from it.
-export function areaTallies(raw) {
+export function areaTallies(raw, changes = null) {
   const map = new Map();
-  const verdicts = verdictsOf(raw);
+  const verdicts = verdictsOf(raw, changes);
   for (const tr of raw?.testResults ?? []) {
     const area = areaOf(tr.name);
     if (!area) continue;
@@ -432,11 +450,11 @@ const testsKey = (file) => {
 // the describe, so the two maps are unioned here. The site fetches the manifest
 // live from the suite's main branch at build time, so it can be handed either
 // schema; a schema 1 manifest simply has no `tests` and the union is a no-op.
-export function capabilityTallies(raw, manifest) {
+export function capabilityTallies(raw, manifest, changes = null) {
   const describes = manifest?.describes ?? {};
   const perTest = manifest?.tests ?? {};
   const tally = Object.fromEntries(CAPABILITIES.map((c) => [c.key, { passed: 0, failed: 0, skipped: 0, indeterminate: 0 }]));
-  const verdicts = verdictsOf(raw);
+  const verdicts = verdictsOf(raw, changes);
   for (const tr of raw?.testResults ?? []) {
     const key = testsKey(tr.name);
     const byTitle = describes[key] ?? {};

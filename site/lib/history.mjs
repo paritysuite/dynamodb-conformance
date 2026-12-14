@@ -241,6 +241,20 @@ function sweepFor(s, summary) {
   return null;
 }
 
+// The tests whose verdict in a snapshot's headline region differs from the one
+// its results file records, or null. Given only where enrichSnapshot puts that
+// region's figures on the row: the same entry, the suite's own pick of region
+// and counts to apply. A row left on its results file's basis keeps its
+// results file's lists too.
+export function headlineChangesFor(s, summary) {
+  if (!summary?.available) return null;
+  const sm = overlayEntryFor(s, summary);
+  if (!sm?.headlineChanges) return null;
+  const best = headlineRegionOf(sm);
+  if (!best?.count || best.region !== sm.suiteHeadlineRegion) return null;
+  return sm.headlineChanges;
+}
+
 function enrichSnapshot(s, summary) {
   const sweep = sweepFor(s, summary);
   const sm = sweep?.targets?.[s.slug] ?? null;

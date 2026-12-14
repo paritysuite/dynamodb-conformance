@@ -33,15 +33,19 @@ function loudFallbackSignal(message) {
 
 export default async function () {
   try {
+    // Loaded once and handed to the snapshots as well, which read their lists
+    // in each row's headline region (headlineChangesFor in history.mjs).
+    const summaryLoad = loadSummary();
     const [snapshots, summary] = await Promise.all([
       fetchSnapshots({
+        summary: summaryLoad,
         token: process.env.GITHUB_TOKEN,
         timeoutMs: 8000,
         log: (msg) => console.log(`[conformance] ${msg}`),
         fallbackManifest: await readFallbackManifest(),
       }),
       // Additive per-region overlay; unavailable degrades to eu-west-2-only.
-      loadSummary(),
+      summaryLoad,
     ]);
     const model = buildModel(snapshots, summary);
     if (!model.latest) throw new Error("no runs reconstructed from fetched history");
