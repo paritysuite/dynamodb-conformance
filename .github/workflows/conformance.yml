@@ -1237,6 +1237,14 @@ jobs:
         image: floci/floci:latest
         ports:
           - 4566:4566
+        # At 0, Floci's default, tables and new indexes are ACTIVE or gone at
+        # once, and the tests of CREATING, UPDATING and DELETING skip.
+        env:
+          FLOCI_SERVICES_DYNAMODB_TABLE_CREATING_MS: '100'
+          FLOCI_SERVICES_DYNAMODB_TABLE_DELETING_MS: '100'
+          FLOCI_SERVICES_DYNAMODB_TABLE_UPDATING_MS: '100'
+          FLOCI_SERVICES_DYNAMODB_GSI_ALLOCATION_MS: '100'
+          FLOCI_SERVICES_DYNAMODB_GSI_BACKFILL_MS: '100'
 
     steps:
       # The re-run of unanswered tests below reads this, to be sure the results
