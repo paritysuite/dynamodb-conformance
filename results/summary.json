@@ -36,6 +36,7 @@
       "eu-west-2",
       "eu-west-3",
       "il-central-1",
+      "me-central-1",
       "mx-central-1",
       "sa-east-1",
       "us-east-1",
@@ -45,144 +46,143 @@
     ],
     "unresolved": [],
     "dropped": [
-      "me-central-1",
       "me-south-1"
     ],
     "detail": {
       "af-south-1": {
-        "lastResolved": "2026-12-12",
+        "lastResolved": "2026-12-19",
         "consecutiveUnresolved": 0
       },
       "ap-east-1": {
-        "lastResolved": "2026-12-12",
+        "lastResolved": "2026-12-19",
         "consecutiveUnresolved": 0
       },
       "ap-east-2": {
-        "lastResolved": "2026-12-12",
+        "lastResolved": "2026-12-19",
         "consecutiveUnresolved": 0
       },
       "ap-northeast-1": {
-        "lastResolved": "2026-12-12",
+        "lastResolved": "2026-12-19",
         "consecutiveUnresolved": 0
       },
       "ap-northeast-2": {
-        "lastResolved": "2026-12-12",
+        "lastResolved": "2026-12-19",
         "consecutiveUnresolved": 0
       },
       "ap-northeast-3": {
-        "lastResolved": "2026-12-12",
+        "lastResolved": "2026-12-19",
         "consecutiveUnresolved": 0
       },
       "ap-south-1": {
-        "lastResolved": "2026-12-12",
+        "lastResolved": "2026-12-19",
         "consecutiveUnresolved": 0
       },
       "ap-south-2": {
-        "lastResolved": "2026-12-12",
+        "lastResolved": "2026-12-19",
         "consecutiveUnresolved": 0
       },
       "ap-southeast-1": {
-        "lastResolved": "2026-12-12",
+        "lastResolved": "2026-12-19",
         "consecutiveUnresolved": 0
       },
       "ap-southeast-2": {
-        "lastResolved": "2026-12-12",
+        "lastResolved": "2026-12-19",
         "consecutiveUnresolved": 0
       },
       "ap-southeast-3": {
-        "lastResolved": "2026-12-12",
+        "lastResolved": "2026-12-19",
         "consecutiveUnresolved": 0
       },
       "ap-southeast-4": {
-        "lastResolved": "2026-12-12",
+        "lastResolved": "2026-12-19",
         "consecutiveUnresolved": 0
       },
       "ap-southeast-5": {
-        "lastResolved": "2026-12-12",
+        "lastResolved": "2026-12-19",
         "consecutiveUnresolved": 0
       },
       "ap-southeast-6": {
-        "lastResolved": "2026-12-12",
+        "lastResolved": "2026-12-19",
         "consecutiveUnresolved": 0
       },
       "ap-southeast-7": {
-        "lastResolved": "2026-12-12",
+        "lastResolved": "2026-12-19",
         "consecutiveUnresolved": 0
       },
       "ca-central-1": {
-        "lastResolved": "2026-12-12",
+        "lastResolved": "2026-12-19",
         "consecutiveUnresolved": 0
       },
       "ca-west-1": {
-        "lastResolved": "2026-12-12",
+        "lastResolved": "2026-12-19",
         "consecutiveUnresolved": 0
       },
       "eu-central-1": {
-        "lastResolved": "2026-12-12",
+        "lastResolved": "2026-12-19",
         "consecutiveUnresolved": 0
       },
       "eu-central-2": {
-        "lastResolved": "2026-12-12",
+        "lastResolved": "2026-12-19",
         "consecutiveUnresolved": 0
       },
       "eu-north-1": {
-        "lastResolved": "2026-12-12",
+        "lastResolved": "2026-12-19",
         "consecutiveUnresolved": 0
       },
       "eu-south-1": {
-        "lastResolved": "2026-12-12",
+        "lastResolved": "2026-12-19",
         "consecutiveUnresolved": 0
       },
       "eu-south-2": {
-        "lastResolved": "2026-12-12",
+        "lastResolved": "2026-12-19",
         "consecutiveUnresolved": 0
       },
       "eu-west-1": {
-        "lastResolved": "2026-12-12",
+        "lastResolved": "2026-12-19",
         "consecutiveUnresolved": 0
       },
       "eu-west-2": {
-        "lastResolved": "2026-12-12",
+        "lastResolved": "2026-12-19",
         "consecutiveUnresolved": 0
       },
       "eu-west-3": {
-        "lastResolved": "2026-12-12",
+        "lastResolved": "2026-12-19",
         "consecutiveUnresolved": 0
       },
       "il-central-1": {
-        "lastResolved": "2026-12-12",
+        "lastResolved": "2026-12-19",
         "consecutiveUnresolved": 0
       },
       "me-central-1": {
-        "lastResolved": "2026-10-17",
-        "consecutiveUnresolved": 8
+        "lastResolved": "2026-12-19",
+        "consecutiveUnresolved": 0
       },
       "me-south-1": {
         "lastResolved": null,
-        "consecutiveUnresolved": 21
+        "consecutiveUnresolved": 22
       },
       "mx-central-1": {
-        "lastResolved": "2026-12-12",
+        "lastResolved": "2026-12-19",
         "consecutiveUnresolved": 0
       },
       "sa-east-1": {
-        "lastResolved": "2026-12-12",
+        "lastResolved": "2026-12-19",
         "consecutiveUnresolved": 0
       },
       "us-east-1": {
-        "lastResolved": "2026-12-12",
+        "lastResolved": "2026-12-19",
         "consecutiveUnresolved": 0
       },
       "us-east-2": {
-        "lastResolved": "2026-12-12",
+        "lastResolved": "2026-12-19",
         "consecutiveUnresolved": 0
       },
       "us-west-1": {
-        "lastResolved": "2026-12-12",
+        "lastResolved": "2026-12-19",
         "consecutiveUnresolved": 0
       },
       "us-west-2": {
-        "lastResolved": "2026-12-12",
+        "lastResolved": "2026-12-19",
         "consecutiveUnresolved": 0
       }
     }
@@ -971,6 +971,34 @@
             "tier3": {
               "p": 157,
               "f": 488,
+              "s": 361,
+              "i": 11
+            }
+          }
+        },
+        "me-central-1": {
+          "rate": 43.9,
+          "passed": 734,
+          "failed": 855,
+          "skipped": 1078,
+          "indeterminate": 84,
+          "count": 2751,
+          "tiers": {
+            "tier1": {
+              "p": 513,
+              "f": 235,
+              "s": 9,
+              "i": 0
+            },
+            "tier2": {
+              "p": 66,
+              "f": 130,
+              "s": 708,
+              "i": 73
+            },
+            "tier3": {
+              "p": 155,
+              "f": 490,
               "s": 361,
               "i": 11
             }
@@ -1882,6 +1910,34 @@
             }
           }
         },
+        "me-central-1": {
+          "rate": 79.3,
+          "passed": 2179,
+          "failed": 568,
+          "skipped": 4,
+          "indeterminate": 0,
+          "count": 2751,
+          "tiers": {
+            "tier1": {
+              "p": 668,
+              "f": 85,
+              "s": 4,
+              "i": 0
+            },
+            "tier2": {
+              "p": 768,
+              "f": 209,
+              "s": 0,
+              "i": 0
+            },
+            "tier3": {
+              "p": 743,
+              "f": 274,
+              "s": 0,
+              "i": 0
+            }
+          }
+        },
         "mx-central-1": {
           "rate": 80.1,
           "passed": 2199,
@@ -2056,8 +2112,8 @@
     },
     "dynalite": {
       "headline": {
-        "region": "af-south-1",
-        "rate": 65.8
+        "region": "me-central-1",
+        "rate": 66.5
       },
       "regions": {
         "af-south-1": {
@@ -2788,6 +2844,34 @@
             }
           }
         },
+        "me-central-1": {
+          "rate": 66.5,
+          "passed": 1022,
+          "failed": 495,
+          "skipped": 1214,
+          "indeterminate": 20,
+          "count": 2751,
+          "tiers": {
+            "tier1": {
+              "p": 602,
+              "f": 151,
+              "s": 1,
+              "i": 3
+            },
+            "tier2": {
+              "p": 12,
+              "f": 117,
+              "s": 834,
+              "i": 14
+            },
+            "tier3": {
+              "p": 408,
+              "f": 227,
+              "s": 379,
+              "i": 3
+            }
+          }
+        },
         "mx-central-1": {
           "rate": 65.8,
           "passed": 1012,
@@ -2958,11 +3042,25 @@
         }
       },
       "version": "4.0.0",
-      "runDate": "2026-12-13"
+      "runDate": "2026-12-13",
+      "headlineChanges": {
+        "tests/tier3/error-messages/scan.test.ts::Scan — exact error messages Limit of 0: full minimum-value error": "pass",
+        "tests/tier3/error-messages/scan.test.ts::Scan — exact error messages malformed ExclusiveStartKey: long schema-mismatch error": "pass",
+        "tests/tier3/error-messages/scan.test.ts::Scan — exact error messages negative Segment: full minimum-value error": "pass",
+        "tests/tier3/error-messages/scan.test.ts::Scan — exact error messages Segment >= TotalSegments: full out-of-range error": "pass",
+        "tests/tier3/error-messages/tableNameUnits.test.ts::Item operations count a table name in characters, split by region DeleteItem finds two emoji too short": "pass",
+        "tests/tier3/error-messages/tableNameUnits.test.ts::Item operations count a table name in characters, split by region GetItem finds two emoji too short": "pass",
+        "tests/tier3/error-messages/tableNameUnits.test.ts::Item operations count a table name in characters, split by region PutItem finds two emoji too short": "pass",
+        "tests/tier3/error-messages/tableNameUnits.test.ts::Item operations count a table name in characters, split by region Query finds two emoji too short": "pass",
+        "tests/tier3/error-messages/tableNameUnits.test.ts::Item operations count a table name in characters, split by region Scan finds two emoji too short": "pass",
+        "tests/tier3/error-messages/tableNameUnits.test.ts::Item operations count a table name in characters, split by region UpdateItem finds two emoji too short, after the pattern": "pass",
+        "tests/tier3/limits/nestingDepth.test.ts::Nesting depth — 32-level document limit accepts a 32-level ExpressionAttributeValue (condition is evaluated)": "fail",
+        "tests/tier3/validation-ordering/updateItem.test.ts::UpdateItem — validation ordering rejects invalid ReturnValues (UpdateItem reports the first enum error)": "pass"
+      }
     },
     "dynamodb-local": {
       "headline": {
-        "region": "af-south-1",
+        "region": "me-central-1",
         "rate": 63.9
       },
       "regions": {
@@ -3694,6 +3792,34 @@
             }
           }
         },
+        "me-central-1": {
+          "rate": 63.9,
+          "passed": 1616,
+          "failed": 882,
+          "skipped": 223,
+          "indeterminate": 30,
+          "count": 2751,
+          "tiers": {
+            "tier1": {
+              "p": 627,
+              "f": 121,
+              "s": 9,
+              "i": 0
+            },
+            "tier2": {
+              "p": 461,
+              "f": 290,
+              "s": 196,
+              "i": 30
+            },
+            "tier3": {
+              "p": 528,
+              "f": 471,
+              "s": 18,
+              "i": 0
+            }
+          }
+        },
         "mx-central-1": {
           "rate": 63.9,
           "passed": 1615,
@@ -3864,7 +3990,14 @@
         }
       },
       "version": "6ada631ec7aa",
-      "runDate": "2026-12-13"
+      "runDate": "2026-12-13",
+      "headlineChanges": {
+        "tests/tier3/error-messages/leadingUnderscore.test.ts::Leading underscore — exact error messages in a ConditionExpression": "pass",
+        "tests/tier3/error-messages/leadingUnderscore.test.ts::Leading underscore — exact error messages in an UpdateExpression": "pass",
+        "tests/tier3/error-messages/scan.test.ts::Scan — exact error messages malformed ExclusiveStartKey: long schema-mismatch error": "fail",
+        "tests/tier3/error-messages/scan.test.ts::Scan — exact error messages Select SPECIFIC_ATTRIBUTES without ProjectionExpression: full required-projection message": "pass",
+        "tests/tier3/limits/nestingDepth.test.ts::Nesting depth — 32-level document limit accepts a 32-level ExpressionAttributeValue (condition is evaluated)": "fail"
+      }
     },
     "dynoxide": {
       "headline": {
@@ -4595,6 +4728,34 @@
             "tier3": {
               "p": 1017,
               "f": 0,
+              "s": 0,
+              "i": 0
+            }
+          }
+        },
+        "me-central-1": {
+          "rate": 98.6,
+          "passed": 2679,
+          "failed": 39,
+          "skipped": 33,
+          "indeterminate": 0,
+          "count": 2751,
+          "tiers": {
+            "tier1": {
+              "p": 747,
+              "f": 3,
+              "s": 7,
+              "i": 0
+            },
+            "tier2": {
+              "p": 944,
+              "f": 7,
+              "s": 26,
+              "i": 0
+            },
+            "tier3": {
+              "p": 988,
+              "f": 29,
               "s": 0,
               "i": 0
             }
@@ -5506,6 +5667,34 @@
             }
           }
         },
+        "me-central-1": {
+          "rate": 98.6,
+          "passed": 2679,
+          "failed": 39,
+          "skipped": 33,
+          "indeterminate": 0,
+          "count": 2751,
+          "tiers": {
+            "tier1": {
+              "p": 747,
+              "f": 3,
+              "s": 7,
+              "i": 0
+            },
+            "tier2": {
+              "p": 944,
+              "f": 7,
+              "s": 26,
+              "i": 0
+            },
+            "tier3": {
+              "p": 988,
+              "f": 29,
+              "s": 0,
+              "i": 0
+            }
+          }
+        },
         "mx-central-1": {
           "rate": 99.6,
           "passed": 2708,
@@ -6407,6 +6596,34 @@
             "tier3": {
               "p": 693,
               "f": 306,
+              "s": 18,
+              "i": 0
+            }
+          }
+        },
+        "me-central-1": {
+          "rate": 79.1,
+          "passed": 2038,
+          "failed": 535,
+          "skipped": 174,
+          "indeterminate": 4,
+          "count": 2751,
+          "tiers": {
+            "tier1": {
+              "p": 655,
+              "f": 93,
+              "s": 9,
+              "i": 0
+            },
+            "tier2": {
+              "p": 695,
+              "f": 131,
+              "s": 147,
+              "i": 4
+            },
+            "tier3": {
+              "p": 688,
+              "f": 311,
               "s": 18,
               "i": 0
             }
@@ -7322,6 +7539,34 @@
             }
           }
         },
+        "me-central-1": {
+          "rate": 77.2,
+          "passed": 1992,
+          "failed": 585,
+          "skipped": 170,
+          "indeterminate": 4,
+          "count": 2751,
+          "tiers": {
+            "tier1": {
+              "p": 649,
+              "f": 98,
+              "s": 9,
+              "i": 1
+            },
+            "tier2": {
+              "p": 686,
+              "f": 145,
+              "s": 143,
+              "i": 3
+            },
+            "tier3": {
+              "p": 657,
+              "f": 342,
+              "s": 18,
+              "i": 0
+            }
+          }
+        },
         "mx-central-1": {
           "rate": 77.3,
           "passed": 1995,
@@ -8227,6 +8472,34 @@
             "tier3": {
               "p": 708,
               "f": 309,
+              "s": 0,
+              "i": 0
+            }
+          }
+        },
+        "me-central-1": {
+          "rate": 79.5,
+          "passed": 2124,
+          "failed": 543,
+          "skipped": 80,
+          "indeterminate": 4,
+          "count": 2751,
+          "tiers": {
+            "tier1": {
+              "p": 655,
+              "f": 93,
+              "s": 9,
+              "i": 0
+            },
+            "tier2": {
+              "p": 766,
+              "f": 136,
+              "s": 71,
+              "i": 4
+            },
+            "tier3": {
+              "p": 703,
+              "f": 314,
               "s": 0,
               "i": 0
             }
@@ -9142,6 +9415,34 @@
             }
           }
         },
+        "me-central-1": {
+          "rate": 84.7,
+          "passed": 2317,
+          "failed": 420,
+          "skipped": 14,
+          "indeterminate": 0,
+          "count": 2751,
+          "tiers": {
+            "tier1": {
+              "p": 679,
+              "f": 68,
+              "s": 10,
+              "i": 0
+            },
+            "tier2": {
+              "p": 732,
+              "f": 241,
+              "s": 4,
+              "i": 0
+            },
+            "tier3": {
+              "p": 906,
+              "f": 111,
+              "s": 0,
+              "i": 0
+            }
+          }
+        },
         "mx-central-1": {
           "rate": 85.8,
           "passed": 2348,
@@ -10048,6 +10349,34 @@
             }
           }
         },
+        "me-central-1": {
+          "rate": 26.9,
+          "passed": 485,
+          "failed": 1312,
+          "skipped": 950,
+          "indeterminate": 4,
+          "count": 2751,
+          "tiers": {
+            "tier1": {
+              "p": 301,
+              "f": 442,
+              "s": 10,
+              "i": 4
+            },
+            "tier2": {
+              "p": 71,
+              "f": 233,
+              "s": 673,
+              "i": 0
+            },
+            "tier3": {
+              "p": 113,
+              "f": 637,
+              "s": 267,
+              "i": 0
+            }
+          }
+        },
         "mx-central-1": {
           "rate": 27,
           "passed": 487,
@@ -10222,8 +10551,8 @@
     },
     "localstack": {
       "headline": {
-        "region": "af-south-1",
-        "rate": 61.9
+        "region": "me-central-1",
+        "rate": 62.5
       },
       "regions": {
         "af-south-1": {
@@ -10954,6 +11283,34 @@
             }
           }
         },
+        "me-central-1": {
+          "rate": 62.5,
+          "passed": 1644,
+          "failed": 986,
+          "skipped": 120,
+          "indeterminate": 1,
+          "count": 2751,
+          "tiers": {
+            "tier1": {
+              "p": 644,
+              "f": 105,
+              "s": 8,
+              "i": 0
+            },
+            "tier2": {
+              "p": 486,
+              "f": 396,
+              "s": 94,
+              "i": 1
+            },
+            "tier3": {
+              "p": 514,
+              "f": 485,
+              "s": 18,
+              "i": 0
+            }
+          }
+        },
         "mx-central-1": {
           "rate": 61.9,
           "passed": 1629,
@@ -11124,7 +11481,30 @@
         }
       },
       "version": "2026.11.3",
-      "runDate": "2026-12-13"
+      "runDate": "2026-12-13",
+      "headlineChanges": {
+        "tests/tier3/error-messages/batchGetItem.test.ts::BatchGetItem — exact error messages empty RequestItems: full required-parameter error": "fail",
+        "tests/tier3/error-messages/leadingUnderscore.test.ts::Leading underscore — exact error messages in a ConditionExpression": "pass",
+        "tests/tier3/error-messages/leadingUnderscore.test.ts::Leading underscore — exact error messages in an UpdateExpression": "pass",
+        "tests/tier3/error-messages/scan.test.ts::Scan — exact error messages Limit of 0: full minimum-value error": "pass",
+        "tests/tier3/error-messages/scan.test.ts::Scan — exact error messages malformed ExclusiveStartKey: long schema-mismatch error": "pass",
+        "tests/tier3/error-messages/scan.test.ts::Scan — exact error messages negative Segment: full minimum-value error": "pass",
+        "tests/tier3/error-messages/scan.test.ts::Scan — exact error messages Segment >= TotalSegments: full out-of-range error": "pass",
+        "tests/tier3/error-messages/scan.test.ts::Scan — exact error messages Select SPECIFIC_ATTRIBUTES without ProjectionExpression: full required-projection message": "pass",
+        "tests/tier3/error-messages/tableNameUnits.test.ts::Item operations count a table name in characters, split by region DeleteItem does not find 128 emoji too long": "pass",
+        "tests/tier3/error-messages/tableNameUnits.test.ts::Item operations count a table name in characters, split by region DeleteItem finds two emoji too short": "pass",
+        "tests/tier3/error-messages/tableNameUnits.test.ts::Item operations count a table name in characters, split by region GetItem does not find 128 emoji too long": "pass",
+        "tests/tier3/error-messages/tableNameUnits.test.ts::Item operations count a table name in characters, split by region GetItem finds two emoji too short": "pass",
+        "tests/tier3/error-messages/tableNameUnits.test.ts::Item operations count a table name in characters, split by region PutItem does not find 128 emoji too long": "pass",
+        "tests/tier3/error-messages/tableNameUnits.test.ts::Item operations count a table name in characters, split by region PutItem finds two emoji too short": "pass",
+        "tests/tier3/error-messages/tableNameUnits.test.ts::Item operations count a table name in characters, split by region Query does not find 128 emoji too long": "pass",
+        "tests/tier3/error-messages/tableNameUnits.test.ts::Item operations count a table name in characters, split by region Query finds two emoji too short": "pass",
+        "tests/tier3/error-messages/tableNameUnits.test.ts::Item operations count a table name in characters, split by region Scan does not find 128 emoji too long": "pass",
+        "tests/tier3/error-messages/tableNameUnits.test.ts::Item operations count a table name in characters, split by region Scan finds two emoji too short": "pass",
+        "tests/tier3/error-messages/tableNameUnits.test.ts::Item operations count a table name in characters, split by region UpdateItem finds two emoji too short, after the pattern": "pass",
+        "tests/tier3/validation-ordering/putItem.test.ts::PutItem — validation ordering empty TableName with invalid ReturnValues reports only tableName": "fail",
+        "tests/tier3/validation-ordering/updateItem.test.ts::UpdateItem — validation ordering rejects invalid ReturnValues (UpdateItem reports the first enum error)": "fail"
+      }
     },
     "ministack": {
       "headline": {
@@ -11855,6 +12235,34 @@
             "tier3": {
               "p": 1017,
               "f": 0,
+              "s": 0,
+              "i": 0
+            }
+          }
+        },
+        "me-central-1": {
+          "rate": 97.2,
+          "passed": 2663,
+          "failed": 78,
+          "skipped": 10,
+          "indeterminate": 0,
+          "count": 2751,
+          "tiers": {
+            "tier1": {
+              "p": 726,
+              "f": 21,
+              "s": 10,
+              "i": 0
+            },
+            "tier2": {
+              "p": 949,
+              "f": 28,
+              "s": 0,
+              "i": 0
+            },
+            "tier3": {
+              "p": 988,
+              "f": 29,
               "s": 0,
               "i": 0
             }
@@ -12838,6 +13246,37 @@
             "tier3": {
               "p": 124,
               "f": 492,
+              "s": 381,
+              "i": 20,
+              "sf": 376
+            }
+          }
+        },
+        "me-central-1": {
+          "rate": 31.9,
+          "passed": 526,
+          "failed": 929,
+          "skipped": 1104,
+          "indeterminate": 192,
+          "skippedOnFault": 1082,
+          "count": 2751,
+          "tiers": {
+            "tier1": {
+              "p": 377,
+              "f": 328,
+              "s": 9,
+              "i": 43
+            },
+            "tier2": {
+              "p": 26,
+              "f": 108,
+              "s": 714,
+              "i": 129,
+              "sf": 706
+            },
+            "tier3": {
+              "p": 123,
+              "f": 493,
               "s": 381,
               "i": 20,
               "sf": 376

@@ -42,7 +42,7 @@ DYNAMODB_ENDPOINT=http://localhost:8000 npm run test:tier1
 ## Results
 
 <!-- results:start -->
-Scored against real DynamoDB in each of the 32 observed regions, at each target's best-matching region.
+Scored against real DynamoDB in each of the 33 observed regions, at each target's best-matching region.
 
 **Coverage** is how much of DynamoDB's behaviour a target implements.
 
@@ -56,27 +56,29 @@ Both are shares of the whole suite, and they are never added together: an operat
 
 Rows are sorted by grade, and rows sharing a grade by the figure the letter is read from. The tier columns are divergence within that tier, so lower is better in every column but Coverage. Behaviour varies by region and over time, so these are point-in-time figures.
 
-`me-central-1`, `me-south-1` have been dropped from the observed set and are not scored against.
+`me-south-1` has been dropped from the observed set and is not scored against.
 
-_Suite v4.1.0, measured against real DynamoDB on 2026-12-13. Region health as of 2026-12-12._
+_Suite v4.1.0, measured against real DynamoDB on 2026-12-13. Region health as of 2026-12-19._
 
 | Target | Grade | Version | Divergence | Coverage | Fail | Skip | Tier 1 | Tier 2 | Tier 3 | Regions |
 |--------|-------|---------|-----------|----------|------|------|--------|--------|--------|---------|
-| [DynamoDB](https://aws.amazon.com/dynamodb/) | baseline | live (AWS) | 0.0% | 100.0% | 0 | 0 | 0.0% | 0.0% | 0.0% | 32 of 32 |
-| [Dynoxide](https://github.com/nubo-db/dynoxide) · self-contained binary | A | 1.9.1 | 0.4% | 98.8% | 10 | 33 | 0.4% | 0.7% | 0.0% | 32 of 32 |
-| ↳ WebAssembly / OPFS | A | 1.9.1 | 0.4% | 98.8% | 10 | 33 | 0.4% | 0.7% | 0.0% | 32 of 32 |
-| [Ministack](https://github.com/ministackorg/ministack) | A | 6399e034469c | 1.7% | 99.6% | 47 | 10 | 2.8% | 2.7% | 0.0% | 30 of 32 |
-| [Floci](https://github.com/floci-io/floci) | B | 8e4febf54c41 | 14.1% | 99.5% | 389 | 14 | 9.0% | 24.5% | 8.1% | 30 of 32 |
-| [AWS Emulator](https://github.com/aws/aws-emulator) | C | 1.0.1224 | 19.9% | 99.9% | 548 | 4 | 11.2% | 21.2% | 25.2% | 30 of 32 |
-| [ExtendDB](https://github.com/ExtendDB/extenddb) · PostgreSQL | C | v1.1.0 | 19.4% | 93.7% | 534 (4 no answer) | 174 | 12.3% | 13.8% | 30.1% | 2 of 32 |
-| ↳ SQLite | C | v1.1.0 | 19.7% | 97.1% | 542 (4 no answer) | 80 | 12.3% | 14.3% | 30.4% | 2 of 32 |
-| ↳ MongoDB | C | v1.1.0 | 21.2% | 93.8% | 584 (4 no answer) | 170 | 13.1% | 15.1% | 33.1% | 2 of 32 |
-| [Dynalite](https://github.com/architect/dynalite) | D | 4.0.0 | 19.1% | 55.9% | 525 (20 no answer) | 1214 | 20.3% | 13.4% | 23.6% | 32 of 32 |
-| [DynamoDB Local](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBLocal.html) | F | 6ada631ec7aa | 33.2% | 91.9% | 913 (30 no answer) | 223 | 16.0% | 32.8% | 46.4% | 32 of 32 |
-| [LocalStack](https://www.localstack.cloud) | F | 2026.11.3 | 36.4% | 95.6% | 1002 (1 no answer) | 120 | 13.9% | 40.6% | 49.2% | 32 of 32 |
-| [Alternator](https://github.com/scylladb/scylladb) | F | 2026.4.1 | 34.1% | 60.8% | 937 (84 no answer) | 1078 | 31.0% | 20.8% | 49.1% | 32 of 32 |
-| [Phoenix-Adapters](https://github.com/apache/phoenix-adapters) | F | 8302c047ec8a | 40.7% | 59.9% | 1120 (192 no answer) | 1104 | 49.0% | 24.3% | 50.3% | 32 of 32 |
-| [Kumo](https://github.com/sivchari/kumo) | F | 7b15ae8b6e4b | 47.8% | 65.5% | 1314 (4 no answer) | 950 | 58.9% | 23.8% | 62.4% | 32 of 32 |
+| [DynamoDB](https://aws.amazon.com/dynamodb/) | baseline | live (AWS) | 0.0% | 100.0% | 0 | 0 | 0.0% | 0.0% | 0.0% | 33 of 33 |
+| [Dynoxide](https://github.com/nubo-db/dynoxide) · self-contained binary | A | 1.9.1 | 0.4% | 98.8% | 10 | 33 | 0.4% | 0.7% | 0.0% | 32 of 33 |
+| ↳ WebAssembly / OPFS | A | 1.9.1 | 0.4% | 98.8% | 10 | 33 | 0.4% | 0.7% | 0.0% | 32 of 33 |
+| [Ministack](https://github.com/ministackorg/ministack) | A | 6399e034469c | 1.7% | 99.6% | 47 | 10 | 2.8% | 2.7% | 0.0% | 30 of 33 |
+| [Floci](https://github.com/floci-io/floci) | B[^regions-floci] | 8e4febf54c41 | 14.1% | 99.5% | 389 | 14 | 9.0% | 24.5% | 8.1% | 30 of 33 |
+| [AWS Emulator](https://github.com/aws/aws-emulator) | C | 1.0.1224 | 19.9% | 99.9% | 548 | 4 | 11.2% | 21.2% | 25.2% | 30 of 33 |
+| [ExtendDB](https://github.com/ExtendDB/extenddb) · PostgreSQL | C | v1.1.0 | 19.4% | 93.7% | 534 (4 no answer) | 174 | 12.3% | 13.8% | 30.1% | 2 of 33 |
+| ↳ SQLite | C | v1.1.0 | 19.7% | 97.1% | 542 (4 no answer) | 80 | 12.3% | 14.3% | 30.4% | 2 of 33 |
+| ↳ MongoDB | C | v1.1.0 | 21.2% | 93.8% | 584 (4 no answer) | 170 | 13.1% | 15.1% | 33.1% | 2 of 33 |
+| [Dynalite](https://github.com/architect/dynalite) | D | 4.0.0 | 18.7% | 55.9% | 515 (20 no answer) | 1214 | 20.3% | 13.4% | 22.6% | 1 of 33 |
+| [DynamoDB Local](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBLocal.html) | F | 6ada631ec7aa | 33.2% | 91.9% | 912 (30 no answer) | 223 | 16.0% | 32.8% | 46.3% | 33 of 33 |
+| [LocalStack](https://www.localstack.cloud) | F | 2026.11.3 | 35.9% | 95.6% | 987 (1 no answer) | 120 | 13.9% | 40.6% | 47.7% | 1 of 33 |
+| [Alternator](https://github.com/scylladb/scylladb) | F | 2026.4.1 | 34.1% | 60.8% | 937 (84 no answer) | 1078 | 31.0% | 20.8% | 49.1% | 32 of 33 |
+| [Phoenix-Adapters](https://github.com/apache/phoenix-adapters) | F | 8302c047ec8a | 40.7% | 59.9% | 1120 (192 no answer) | 1104 | 49.0% | 24.3% | 50.3% | 32 of 33 |
+| [Kumo](https://github.com/sivchari/kumo) | F | 7b15ae8b6e4b | 47.8% | 65.5% | 1314 (4 no answer) | 950 | 58.9% | 23.8% | 62.4% | 32 of 33 |
+
+[^regions-floci]: C against me-central-1, where real DynamoDB answers some tests differently. Per-region figures are on its [target page](https://paritysuite.org/targets/floci#regions).
 <!-- results:end -->
 
 **Divergence** is `Fail / Total` and **Coverage** is `(Pass + Fail) / Total`,
