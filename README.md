@@ -556,8 +556,18 @@ engine.
 
 ### Floci
 
+Floci makes tables and new indexes ACTIVE, or removes them, at once unless
+these settings give CREATING, UPDATING and DELETING a length in milliseconds.
+The suite gives each state 100 ms, so the tests of those states run.
+
 ```bash
-docker run -d --name floci -p 4566:4566 floci/floci:latest
+docker run -d --name floci -p 4566:4566 \
+  -e FLOCI_SERVICES_DYNAMODB_TABLE_CREATING_MS=100 \
+  -e FLOCI_SERVICES_DYNAMODB_TABLE_DELETING_MS=100 \
+  -e FLOCI_SERVICES_DYNAMODB_TABLE_UPDATING_MS=100 \
+  -e FLOCI_SERVICES_DYNAMODB_GSI_ALLOCATION_MS=100 \
+  -e FLOCI_SERVICES_DYNAMODB_GSI_BACKFILL_MS=100 \
+  floci/floci:latest
 DYNAMODB_ENDPOINT=http://localhost:4566 npm test
 docker stop floci && docker rm floci
 ```
