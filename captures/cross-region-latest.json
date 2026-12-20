@@ -1,5 +1,5 @@
 {
-  "capturedAt": "2026-12-13T23:58:42.955Z",
+  "capturedAt": "2026-12-20T10:46:27.689Z",
   "regions": {
     "eu-west-2": {
       "region": "eu-west-2",
@@ -75,10 +75,10 @@
           "note": "BatchWrite 26 requests",
           "threw": true,
           "name": "ValidationException",
-          "message": "1 validation error detected: Value at 'RequestItems._conformance_capdrift_h_1797206322960262813.member' failed to satisfy constraint: Member must have length less than or equal to 25",
+          "message": "1 validation error detected: Value at 'RequestItems._conformance_capdrift_h_1797763587693685142.member' failed to satisfy constraint: Member must have length less than or equal to 25",
           "n": 1,
           "fields": [
-            "RequestItems._conformance_capdrift_h_1797206322960262813.member"
+            "RequestItems._conformance_capdrift_h_1797763587693685142.member"
           ],
           "cancellationReasons": null
         },
@@ -1260,7 +1260,7 @@
           "fields": [],
           "response": {
             "Responses": {
-              "_conformance_capdrift_h_1797206322960262813": [
+              "_conformance_capdrift_h_1797763587693685142": [
                 {
                   "a": {
                     "M": {
@@ -1381,7 +1381,7 @@
           "fields": [],
           "response": {
             "Responses": {
-              "_conformance_capdrift_h_1797206322960262813": [
+              "_conformance_capdrift_h_1797763587693685142": [
                 {
                   "l": {
                     "L": [
@@ -1536,7 +1536,7 @@
           "fields": [],
           "response": {
             "Responses": {
-              "_conformance_capdrift_h_1797206322960262813": [
+              "_conformance_capdrift_h_1797763587693685142": [
                 {
                   "l": {
                     "L": [
@@ -1752,7 +1752,7 @@
           "fields": [],
           "response": {
             "Responses": {
-              "_conformance_capdrift_h_1797206322960262813": [
+              "_conformance_capdrift_h_1797763587693685142": [
                 {
                   "a": {
                     "M": {
@@ -2515,10 +2515,10 @@
           "note": "BatchWrite 26 requests",
           "threw": true,
           "name": "ValidationException",
-          "message": "1 validation error detected: Value '{_conformance_capdrift_h_1797206355969598492=[WriteRequest(putRequest=PutRequest(item={pk=AttributeValue(s=bw-0, n=null, b=null, iNT=null, dECIMAL=null, dOUBLE=null, sS=null, nS=null, bS=null, iNTSET=null, dECIMALSET=null, dOUBLESET=null, m=null, l=null, nULL=null, bOOL=null)}, workloadProfileName=null), deleteRequest=null), WriteRequest(putRequest=PutRequest(item={pk=AttributeValue(s=bw-1, n=null, b=null, iNT=null, dECIMAL=null, dOUBLE=null, sS=null, nS=null, bS=null, iNTSET=null, dECIMALSET=null, dOUBLESET=null, m=null, l=null, nULL=null, bOOL=null)}, workloadProfileName=null), deleteRequest=null), WriteRequest(putRequest=PutRequest(item={pk=AttributeValue(s=bw-2, n=null, b=null, iNT=null, dECIMAL=null, dOUBLE=null, sS=null, nS=null, bS=null, iNTSET=null, dECIMALSET=null, dOUBLESET=null, m=null, l=null, nULL=null, bOOL=null)}, workloadProfileName=null), deleteRequest=null), WriteRequest(putRequest=PutRequest(item={pk=AttributeValue(s=bw-3, n=null, b=null, iNT=null, dECIMAL=null, dOUBLE=null, sS=null, nS=null, bS=null, iNTSET=null, dECIMALSET=null, dOUBLESET=null, m=null, l=null, nULL=null, bOOL=null)}, workloadProfileName=null), deleteRequest=null), WriteRequest(putRequest=PutRequest(item={pk=AttributeValue(s=bw-4, n=null, b=null, iNT=null, dECIMAL=null, dOUBLE=null, sS=null, nS=null, bS=null, iNTSET=null, dECIMALSET=null, dOUBLESET=null, m=null, l=null, nULL=null, bOOL=null)}, workloadProfileName=null), deleteRequest=null), WriteRequest(putRequest=PutRequest(item={pk=AttributeValue(s=bw-5, n=null, b=null, iNT=null, dECIMAL=null, dOUBLE=null, sS=null, nS=null, bS=null, iNTSET=null, dECIMALSET=null, dOUBLESET=null, m=null, l=null, nULL=null, bOOL=null)}, workloadProfileName=null), deleteRequest=null), WriteRequest(putRequest=PutRequest(item={pk=AttributeValue(s=bw-6, n=null, b=null, iNT=null, dECIMAL=null, dOUBLE=null, sS=null, nS=null, bS=null, iNTSET=null, dECIMALSET=null, dOUBLESET=null, m=null, l=null, nULL=null, bOOL=null)}, workloadProfileName=null), deleteRequest=null), WriteRequest(putRequest=PutRequest(item={pk=AttributeValue(s=bw-7, n=null, b=null, iNT=null, dECIMAL=null, dOUBLE=null, sS=null, nS=null, bS=null, iNTSET=null, dECIMALSET=null, dOUBLESET=null, m=null, l=null, nULL=null, bOOL=null)}, workloadProfileName=null), deleteRequest=null), WriteRequest(putRequest=PutRequest(item={pk=AttributeValue(s=bw-8, n=null, b=null, iNT=null, dECIMAL=null, dOUBLE=null, sS=null, nS=null, bS=null, iNTSET=null, dECIMALSET=null, dOUBLESET=null, m=null, l=null, nULL=null, bOOL=null)}, workloadProfileName=null), deleteRequest=null), WriteRequest(putRequest=PutRequest(item={pk=AttributeValue(s=bw-9, n=null, b=null, iNT=null, dECIMAL=null, dOUBLE=null, sS=null, nS=null, bS=null, iNTSET=null, dECIMALSET=null, dOUBLESET=null, m=null, l=null, nULL=null, bOOL=null)}, workloadProfileName=null), deleteRequest=null), WriteRequest(putRequest=PutRequest(item={pk=AttributeValue(s=bw-10, n=null, b=null, iNT=null, dECIMAL=null, dOUBLE=null, sS=null, nS=null, bS=null, iNTSET=null, dECIMALSET=null, dOUBLESET=null, m=null, l=null, nULL=null, bOOL=null)}, workloadProfileName=null), deleteRequest=null), WriteRequest(putRequest=PutRequest(item={pk=AttributeValue(s=bw-11, n=null, b=null, iNT=null, dECIMAL=null, dOUBLE=null, sS=null, nS=null, bS=null, iNTSET=null, dECIMALSET=null, dOUBLESET=null, m=null, l=null, nULL=null, bOOL=null)}, workloadProfileName=null), deleteRequest=null), WriteRequest(putRequest=PutRequest(item={pk=AttributeValue(s=bw-12, n=null, b=null, iNT=null, dECIMAL=null, dOUBLE=null, sS=null, nS=null, bS=null, iNTSET=null, dECIMALSET=null, dOUBLESET=null, m=null, l=null, nULL=null, bOOL=null)}, workloadProfileName=null), deleteRequest=null), WriteRequest(putRequest=PutRequest(item={pk=AttributeValue(s=bw-13, n=null, b=null, iNT=null, dECIMAL=null, dOUBLE=null, sS=null, nS=null, bS=null, iNTSET=null, dECIMALSET=null, dOUBLESET=null, m=null, l=null, nULL=null, bOOL=null)}, workloadProfileName=null), deleteRequest=null), WriteRequest(putRequest=PutRequest(item={pk=AttributeValue(s=bw-14, n=null, b=null, iNT=null, dECIMAL=null, dOUBLE=null, sS=null, nS=null, bS=null, iNTSET=null, dECIMALSET=null, dOUBLESET=null, m=null, l=null, nULL=null, bOOL=null)}, workloadProfileName=null), deleteRequest=null), WriteRequest(putRequest=PutRequest(item={pk=AttributeValue(s=bw-15, n=null, b=null, iNT=null, dECIMAL=null, dOUBLE=null, sS=null, nS=null, bS=null, iNTSET=null, dECIMALSET=null, dOUBLESET=null, m=null, l=null, nULL=null, bOOL=null)}, workloadProfileName=null), deleteRequest=null), WriteRequest(putRequest=PutRequest(item={pk=AttributeValue(s=bw-16, n=null, b=null, iNT=null, dECIMAL=null, dOUBLE=null, sS=null, nS=null, bS=null, iNTSET=null, dECIMALSET=null, dOUBLESET=null, m=null, l=null, nULL=null, bOOL=null)}, workloadProfileName=null), deleteRequest=null), WriteRequest(putRequest=PutRequest(item={pk=AttributeValue(s=bw-17, n=null, b=null, iNT=null, dECIMAL=null, dOUBLE=null, sS=null, nS=null, bS=null, iNTSET=null, dECIMALSET=null, dOUBLESET=null, m=null, l=null, nULL=null, bOOL=null)}, workloadProfileName=null), deleteRequest=null), WriteRequest(putRequest=PutRequest(item={pk=AttributeValue(s=bw-18, n=null, b=null, iNT=null, dECIMAL=null, dOUBLE=null, sS=null, nS=null, bS=null, iNTSET=null, dECIMALSET=null, dOUBLESET=null, m=null, l=null, nULL=null, bOOL=null)}, workloadProfileName=null), deleteRequest=null), WriteRequest(putRequest=PutRequest(item={pk=AttributeValue(s=bw-19, n=null, b=null, iNT=null, dECIMAL=null, dOUBLE=null, sS=null, nS=null, bS=null, iNTSET=null, dECIMALSET=null, dOUBLESET=null, m=null, l=null, nULL=null, bOOL=null)}, workloadProfileName=null), deleteRequest=null), WriteRequest(putRequest=PutRequest(item={pk=AttributeValue(s=bw-20, n=null, b=null, iNT=null, dECIMAL=null, dOUBLE=null, sS=null, nS=null, bS=null, iNTSET=null, dECIMALSET=null, dOUBLESET=null, m=null, l=null, nULL=null, bOOL=null)}, workloadProfileName=null), deleteRequest=null), WriteRequest(putRequest=PutRequest(item={pk=AttributeValue(s=bw-21, n=null, b=null, iNT=null, dECIMAL=null, dOUBLE=null, sS=null, nS=null, bS=null, iNTSET=null, dECIMALSET=null, dOUBLESET=null, m=null, l=null, nULL=null, bOOL=null)}, workloadProfileName=null), deleteRequest=null), WriteRequest(putRequest=PutRequest(item={pk=AttributeValue(s=bw-22, n=null, b=null, iNT=null, dECIMAL=null, dOUBLE=null, sS=null, nS=null, bS=null, iNTSET=null, dECIMALSET=null, dOUBLESET=null, m=null, l=null, nULL=null, bOOL=null)}, workloadProfileName=null), deleteRequest=null), WriteRequest(putRequest=PutRequest(item={pk=AttributeValue(s=bw-23, n=null, b=null, iNT=null, dECIMAL=null, dOUBLE=null, sS=null, nS=null, bS=null, iNTSET=null, dECIMALSET=null, dOUBLESET=null, m=null, l=null, nULL=null, bOOL=null)}, workloadProfileName=null), deleteRequest=null), WriteRequest(putRequest=PutRequest(item={pk=AttributeValue(s=bw-24, n=null, b=null, iNT=null, dECIMAL=null, dOUBLE=null, sS=null, nS=null, bS=null, iNTSET=null, dECIMALSET=null, dOUBLESET=null, m=null, l=null, nULL=null, bOOL=null)}, workloadProfileName=null), deleteRequest=null), WriteRequest(putRequest=PutRequest(item={pk=AttributeValue(s=bw-25, n=null, b=null, iNT=null, dECIMAL=null, dOUBLE=null, sS=null, nS=null, bS=null, iNTSET=null, dECIMALSET=null, dOUBLESET=null, m=null, l=null, nULL=null, bOOL=null)}, workloadProfileName=null), deleteRequest=null)]}' at 'requestItems' failed to satisfy constraint: Map value must satisfy constraint: [Member must have length less than or equal to 25, Member must have length greater than or equal to 1]",
+          "message": "1 validation error detected: Value at 'RequestItems._conformance_capdrift_h_1797763620394605715.member' failed to satisfy constraint: Member must have length less than or equal to 25",
           "n": 1,
           "fields": [
-            "requestItems"
+            "RequestItems._conformance_capdrift_h_1797763620394605715.member"
           ],
           "cancellationReasons": null
         },
@@ -2528,7 +2528,7 @@
           "note": "CreateTable 3 keySchema",
           "threw": true,
           "name": "ValidationException",
-          "message": "1 validation error detected: Value '[KeySchemaElement(attributeName=pk, keyType=HASH), KeySchemaElement(attributeName=sk, keyType=RANGE), KeySchemaElement(attributeName=extra, keyType=RANGE)]' at 'keySchema' failed to satisfy constraint: Member must have length less than or equal to 2",
+          "message": "1 validation error detected: Value '[com.amazonaws.dynamodb.v20120810.KeySchemaElement@ad28eb1d, com.amazonaws.dynamodb.v20120810.KeySchemaElement@38b9654b, com.amazonaws.dynamodb.v20120810.KeySchemaElement@3e80eb03]' at 'keySchema' failed to satisfy constraint: Member must have length less than or equal to 2",
           "n": 1,
           "fields": [
             "keySchema"
@@ -2809,9 +2809,11 @@
           "note": "BatchWriteItem RequestItems={}",
           "threw": true,
           "name": "ValidationException",
-          "message": "The requestItems parameter is required for BatchWriteItem",
-          "n": null,
-          "fields": [],
+          "message": "1 validation error detected: Value at 'RequestItems' failed to satisfy constraint: Member must have length greater than or equal to 1",
+          "n": 1,
+          "fields": [
+            "RequestItems"
+          ],
           "cancellationReasons": null
         },
         {
@@ -3698,7 +3700,7 @@
           "fields": [],
           "response": {
             "Responses": {
-              "_conformance_capdrift_h_1797206355969598492": [
+              "_conformance_capdrift_h_1797763620394605715": [
                 {
                   "a": {
                     "M": {
@@ -3819,7 +3821,7 @@
           "fields": [],
           "response": {
             "Responses": {
-              "_conformance_capdrift_h_1797206355969598492": [
+              "_conformance_capdrift_h_1797763620394605715": [
                 {
                   "l": {
                     "L": [
@@ -3974,7 +3976,7 @@
           "fields": [],
           "response": {
             "Responses": {
-              "_conformance_capdrift_h_1797206355969598492": [
+              "_conformance_capdrift_h_1797763620394605715": [
                 {
                   "l": {
                     "L": [
@@ -4190,7 +4192,7 @@
           "fields": [],
           "response": {
             "Responses": {
-              "_conformance_capdrift_h_1797206355969598492": [
+              "_conformance_capdrift_h_1797763620394605715": [
                 {
                   "a": {
                     "M": {
@@ -4761,13 +4763,13 @@
           "fields": [],
           "response": {
             "Item": {
+              "pk": {
+                "S": "esm-twi-put"
+              },
               "attr": {
                 "SS": [
                   ""
                 ]
-              },
-              "pk": {
-                "S": "esm-twi-put"
               }
             }
           }
@@ -4953,10 +4955,10 @@
           "note": "BatchWrite 26 requests",
           "threw": true,
           "name": "ValidationException",
-          "message": "1 validation error detected: Value at 'RequestItems._conformance_capdrift_h_1797206373507501444.member' failed to satisfy constraint: Member must have length less than or equal to 25",
+          "message": "1 validation error detected: Value at 'RequestItems._conformance_capdrift_h_1797763644373944865.member' failed to satisfy constraint: Member must have length less than or equal to 25",
           "n": 1,
           "fields": [
-            "RequestItems._conformance_capdrift_h_1797206373507501444.member"
+            "RequestItems._conformance_capdrift_h_1797763644373944865.member"
           ],
           "cancellationReasons": null
         },
@@ -6138,7 +6140,7 @@
           "fields": [],
           "response": {
             "Responses": {
-              "_conformance_capdrift_h_1797206373507501444": [
+              "_conformance_capdrift_h_1797763644373944865": [
                 {
                   "a": {
                     "M": {
@@ -6259,7 +6261,7 @@
           "fields": [],
           "response": {
             "Responses": {
-              "_conformance_capdrift_h_1797206373507501444": [
+              "_conformance_capdrift_h_1797763644373944865": [
                 {
                   "l": {
                     "L": [
@@ -6414,7 +6416,7 @@
           "fields": [],
           "response": {
             "Responses": {
-              "_conformance_capdrift_h_1797206373507501444": [
+              "_conformance_capdrift_h_1797763644373944865": [
                 {
                   "l": {
                     "L": [
@@ -6630,7 +6632,7 @@
           "fields": [],
           "response": {
             "Responses": {
-              "_conformance_capdrift_h_1797206373507501444": [
+              "_conformance_capdrift_h_1797763644373944865": [
                 {
                   "a": {
                     "M": {
@@ -7201,13 +7203,13 @@
           "fields": [],
           "response": {
             "Item": {
+              "pk": {
+                "S": "esm-twi-put"
+              },
               "attr": {
                 "SS": [
                   ""
                 ]
-              },
-              "pk": {
-                "S": "esm-twi-put"
               }
             }
           }
@@ -7393,10 +7395,10 @@
           "note": "BatchWrite 26 requests",
           "threw": true,
           "name": "ValidationException",
-          "message": "1 validation error detected: Value at 'RequestItems._conformance_capdrift_h_179720642724397051.member' failed to satisfy constraint: Member must have length less than or equal to 25",
+          "message": "1 validation error detected: Value at 'RequestItems._conformance_capdrift_h_1797763697141773455.member' failed to satisfy constraint: Member must have length less than or equal to 25",
           "n": 1,
           "fields": [
-            "RequestItems._conformance_capdrift_h_179720642724397051.member"
+            "RequestItems._conformance_capdrift_h_1797763697141773455.member"
           ],
           "cancellationReasons": null
         },
@@ -8578,7 +8580,7 @@
           "fields": [],
           "response": {
             "Responses": {
-              "_conformance_capdrift_h_179720642724397051": [
+              "_conformance_capdrift_h_1797763697141773455": [
                 {
                   "a": {
                     "M": {
@@ -8699,7 +8701,7 @@
           "fields": [],
           "response": {
             "Responses": {
-              "_conformance_capdrift_h_179720642724397051": [
+              "_conformance_capdrift_h_1797763697141773455": [
                 {
                   "l": {
                     "L": [
@@ -8854,7 +8856,7 @@
           "fields": [],
           "response": {
             "Responses": {
-              "_conformance_capdrift_h_179720642724397051": [
+              "_conformance_capdrift_h_1797763697141773455": [
                 {
                   "l": {
                     "L": [
@@ -9070,7 +9072,7 @@
           "fields": [],
           "response": {
             "Responses": {
-              "_conformance_capdrift_h_179720642724397051": [
+              "_conformance_capdrift_h_1797763697141773455": [
                 {
                   "a": {
                     "M": {
@@ -9641,13 +9643,13 @@
           "fields": [],
           "response": {
             "Item": {
-              "pk": {
-                "S": "esm-twi-put"
-              },
               "attr": {
                 "SS": [
                   ""
                 ]
+              },
+              "pk": {
+                "S": "esm-twi-put"
               }
             }
           }
