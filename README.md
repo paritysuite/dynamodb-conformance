@@ -58,27 +58,25 @@ Rows are sorted by grade, and rows sharing a grade by the figure the letter is r
 
 `me-south-1` has been dropped from the observed set and is not scored against.
 
-_Suite v4.1.0, measured against real DynamoDB on 2026-12-13. Region health as of 2026-12-19._
+_Suite v4.1.0, measured against real DynamoDB on 2026-12-20. Region health as of 2026-12-19._
 
 | Target | Grade | Version | Divergence | Coverage | Fail | Skip | Tier 1 | Tier 2 | Tier 3 | Regions |
 |--------|-------|---------|-----------|----------|------|------|--------|--------|--------|---------|
 | [DynamoDB](https://aws.amazon.com/dynamodb/) | baseline | live (AWS) | 0.0% | 100.0% | 0 | 0 | 0.0% | 0.0% | 0.0% | 33 of 33 |
 | [Dynoxide](https://github.com/nubo-db/dynoxide) · self-contained binary | A | 1.9.1 | 0.4% | 98.8% | 10 | 33 | 0.4% | 0.7% | 0.0% | 32 of 33 |
 | ↳ WebAssembly / OPFS | A | 1.9.1 | 0.4% | 98.8% | 10 | 33 | 0.4% | 0.7% | 0.0% | 32 of 33 |
-| [Ministack](https://github.com/ministackorg/ministack) | A | 6399e034469c | 1.7% | 99.6% | 47 | 10 | 2.8% | 2.7% | 0.0% | 30 of 33 |
-| [Floci](https://github.com/floci-io/floci) | B[^regions-floci] | 8e4febf54c41 | 14.1% | 99.5% | 389 | 14 | 9.0% | 24.5% | 8.1% | 30 of 33 |
-| [AWS Emulator](https://github.com/aws/aws-emulator) | C | 1.0.1224 | 19.9% | 99.9% | 548 | 4 | 11.2% | 21.2% | 25.2% | 30 of 33 |
-| [ExtendDB](https://github.com/ExtendDB/extenddb) · PostgreSQL | C | v1.1.0 | 19.4% | 93.7% | 534 (4 no answer) | 174 | 12.3% | 13.8% | 30.1% | 2 of 33 |
-| ↳ SQLite | C | v1.1.0 | 19.7% | 97.1% | 542 (4 no answer) | 80 | 12.3% | 14.3% | 30.4% | 2 of 33 |
-| ↳ MongoDB | C | v1.1.0 | 21.2% | 93.8% | 584 (4 no answer) | 170 | 13.1% | 15.1% | 33.1% | 2 of 33 |
+| [Ministack](https://github.com/ministackorg/ministack) | A | b0ff5959b3ee | 1.7% | 99.6% | 47 | 10 | 2.8% | 2.7% | 0.0% | 30 of 33 |
+| [LocalStack](https://www.localstack.cloud) | B | 2026.12.0 | 4.2% | 96.8% | 115 (2 no answer) | 88 | 1.6% | 8.0% | 2.5% | 30 of 33 |
+| [Floci](https://github.com/floci-io/floci) | B | a1e100040c39 | 5.2% | 99.5% | 143 | 14 | 3.7% | 9.0% | 2.7% | 2 of 33 |
+| [ExtendDB](https://github.com/ExtendDB/extenddb) · PostgreSQL | B | v1.3.0 | 10.9% | 93.8% | 301 (4 no answer) | 170 | 8.5% | 12.3% | 11.5% | 32 of 33 |
+| ↳ SQLite | B | v1.3.0 | 10.9% | 97.1% | 301 (4 no answer) | 80 | 8.5% | 12.1% | 11.7% | 32 of 33 |
+| ↳ MongoDB | C | v1.3.0 | 13.7% | 93.8% | 378 (3 no answer) | 170 | 9.2% | 13.2% | 17.6% | 2 of 33 |
+| [AWS Emulator](https://github.com/aws/aws-emulator) | C | 1.0.1337 | 21.0% | 99.9% | 578 (50 no answer) | 4 | 11.2% | 24.8% | 24.7% | 30 of 33 |
 | [Dynalite](https://github.com/architect/dynalite) | D | 4.0.0 | 18.7% | 55.9% | 515 (20 no answer) | 1214 | 20.3% | 13.4% | 22.6% | 1 of 33 |
 | [DynamoDB Local](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBLocal.html) | F | 6ada631ec7aa | 33.2% | 91.9% | 912 (30 no answer) | 223 | 16.0% | 32.8% | 46.3% | 33 of 33 |
-| [LocalStack](https://www.localstack.cloud) | F | 2026.11.3 | 35.9% | 95.6% | 987 (1 no answer) | 120 | 13.9% | 40.6% | 47.7% | 1 of 33 |
-| [Alternator](https://github.com/scylladb/scylladb) | F | 2026.4.1 | 34.1% | 60.8% | 937 (84 no answer) | 1078 | 31.0% | 20.8% | 49.1% | 32 of 33 |
-| [Phoenix-Adapters](https://github.com/apache/phoenix-adapters) | F | 8302c047ec8a | 40.7% | 59.9% | 1120 (192 no answer) | 1104 | 49.0% | 24.3% | 50.3% | 32 of 33 |
-| [Kumo](https://github.com/sivchari/kumo) | F | 7b15ae8b6e4b | 47.8% | 65.5% | 1314 (4 no answer) | 950 | 58.9% | 23.8% | 62.4% | 32 of 33 |
-
-[^regions-floci]: C against me-central-1, where real DynamoDB answers some tests differently. Per-region figures are on its [target page](https://paritysuite.org/targets/floci#regions).
+| [Alternator](https://github.com/scylladb/scylladb) | F | 2026.4.2 | 34.1% | 60.8% | 938 (84 no answer) | 1078 | 31.0% | 20.9% | 49.1% | 32 of 33 |
+| [Kumo](https://github.com/sivchari/kumo) | F | c6b2c8491900 | 42.1% | 65.5% | 1157 (4 no answer) | 950 | 44.1% | 23.6% | 58.2% | 32 of 33 |
+| [Phoenix-Adapters](https://github.com/apache/phoenix-adapters) | F | 641e85645064 | 40.9% | 59.9% | 1124 (194 no answer) | 1104 | 49.7% | 24.3% | 50.2% | 32 of 33 |
 <!-- results:end -->
 
 **Divergence** is `Fail / Total` and **Coverage** is `(Pass + Fail) / Total`,

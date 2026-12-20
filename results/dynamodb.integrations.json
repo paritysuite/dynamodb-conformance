@@ -24,7 +24,7 @@
     "updated": 0,
     "didUpdate": false
   },
-  "startTime": 1797204346138,
+  "startTime": 1797763766617,
   "success": true,
   "testResults": [
     {
@@ -36,7 +36,7 @@
           "fullName": "Continuous backups — PITR reports PITR DISABLED by default",
           "status": "passed",
           "title": "reports PITR DISABLED by default",
-          "duration": 92.45339899999999,
+          "duration": 86.9562879999994,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -53,7 +53,7 @@
           "fullName": "Continuous backups — PITR enabling PITR transitions PointInTimeRecoveryStatus to ENABLED",
           "status": "passed",
           "title": "enabling PITR transitions PointInTimeRecoveryStatus to ENABLED",
-          "duration": 2394.4067800000003,
+          "duration": 19172.167109,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -70,7 +70,7 @@
           "fullName": "Continuous backups — PITR reports the restorable window and a 35-day recovery period once PITR is enabled",
           "status": "passed",
           "title": "reports the restorable window and a 35-day recovery period once PITR is enabled",
-          "duration": 184.0720999999994,
+          "duration": 172.80509999999776,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -87,7 +87,7 @@
           "fullName": "Continuous backups — PITR UpdateContinuousBackups returns the description DescribeContinuousBackups reports",
           "status": "passed",
           "title": "UpdateContinuousBackups returns the description DescribeContinuousBackups reports",
-          "duration": 183.43176499999936,
+          "duration": 172.84032200000001,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -104,7 +104,7 @@
           "fullName": "Continuous backups — validation DescribeContinuousBackups on a table that does not exist throws TableNotFoundException",
           "status": "passed",
           "title": "DescribeContinuousBackups on a table that does not exist throws TableNotFoundException",
-          "duration": 96.96358899999905,
+          "duration": 92.35487500000454,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -122,7 +122,7 @@
           "fullName": "Continuous backups — validation UpdateContinuousBackups on a table that does not exist throws TableNotFoundException",
           "status": "passed",
           "title": "UpdateContinuousBackups on a table that does not exist throws TableNotFoundException",
-          "duration": 93.35774900000251,
+          "duration": 96.19187000000238,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -140,7 +140,7 @@
           "fullName": "Continuous backups — validation RestoreTableToPointInTime from a table that does not exist throws TableNotFoundException",
           "status": "passed",
           "title": "RestoreTableToPointInTime from a table that does not exist throws TableNotFoundException",
-          "duration": 155.81950499999948,
+          "duration": 151.5761679999996,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -158,7 +158,7 @@
           "fullName": "Continuous backups — validation RestoreTableToPointInTime from a table without PITR throws PointInTimeRecoveryUnavailableException",
           "status": "passed",
           "title": "RestoreTableToPointInTime from a table without PITR throws PointInTimeRecoveryUnavailableException",
-          "duration": 192.80060700000104,
+          "duration": 191.27131999999983,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -176,7 +176,7 @@
           "fullName": "Continuous backups — validation RestoreTableToPointInTime with neither RestoreDateTime nor UseLatestRestorableTime throws ValidationException",
           "status": "passed",
           "title": "RestoreTableToPointInTime with neither RestoreDateTime nor UseLatestRestorableTime throws ValidationException",
-          "duration": 127.41895700000168,
+          "duration": 144.33916000000318,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -194,7 +194,7 @@
           "fullName": "Continuous backups — point-in-time restore a RestoreDateTime before the restorable window throws InvalidRestoreTimeException",
           "status": "passed",
           "title": "a RestoreDateTime before the restorable window throws InvalidRestoreTimeException",
-          "duration": 196.56448599999567,
+          "duration": 211.65925199999765,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -212,7 +212,7 @@
           "fullName": "Continuous backups — point-in-time restore a RestoreDateTime after the restorable window throws InvalidRestoreTimeException",
           "status": "passed",
           "title": "a RestoreDateTime after the restorable window throws InvalidRestoreTimeException",
-          "duration": 202.91055400000187,
+          "duration": 213.660275000002,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -230,7 +230,7 @@
           "fullName": "Continuous backups — point-in-time restore RestoreDateTime together with UseLatestRestorableTime throws ValidationException",
           "status": "passed",
           "title": "RestoreDateTime together with UseLatestRestorableTime throws ValidationException",
-          "duration": 130.36527099999512,
+          "duration": 142.23417199999676,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -248,7 +248,7 @@
           "fullName": "Continuous backups — point-in-time restore a restore to the name of an existing table throws TableAlreadyExistsException",
           "status": "passed",
           "title": "a restore to the name of an existing table throws TableAlreadyExistsException",
-          "duration": 192.52504700000281,
+          "duration": 196.1107090000005,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -266,7 +266,7 @@
           "fullName": "Continuous backups — point-in-time restore a restore to the latest restorable time is accepted and reported as in progress",
           "status": "passed",
           "title": "a restore to the latest restorable time is accepted and reported as in progress",
-          "duration": 210.6936080000014,
+          "duration": 274.51453500000207,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -284,7 +284,7 @@
           "fullName": "Continuous backups — point-in-time restore a second restore to a table still being restored throws TableInUseException",
           "status": "passed",
           "title": "a second restore to a table still being restored throws TableInUseException",
-          "duration": 179.84271999999328,
+          "duration": 184.40813699999853,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -302,7 +302,7 @@
           "fullName": "Continuous backups — point-in-time restore the restored table reaches ACTIVE with the key schema and billing mode of the source",
           "status": "passed",
           "title": "the restored table reaches ACTIVE with the key schema and billing mode of the source",
-          "duration": 238743.71629899996,
+          "duration": 233842.423184,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -320,7 +320,7 @@
           "fullName": "Continuous backups — point-in-time restore the restored table holds the items of the source",
           "status": "passed",
           "title": "the restored table holds the items of the source",
-          "duration": 99.06767400004901,
+          "duration": 94.9195250000339,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -338,7 +338,7 @@
           "fullName": "Continuous backups — point-in-time restore the restored table has PITR DISABLED, whatever the source has",
           "status": "passed",
           "title": "the restored table has PITR DISABLED, whatever the source has",
-          "duration": 89.42564400000265,
+          "duration": 87.757930999971,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -356,7 +356,7 @@
           "fullName": "Continuous backups — restore to a past time both ends of the restorable window report the second PITR was enabled, straight after enabling",
           "status": "passed",
           "title": "both ends of the restorable window report the second PITR was enabled, straight after enabling",
-          "duration": 15020.540449999971,
+          "duration": 14830.825583999977,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -374,7 +374,7 @@
           "fullName": "Continuous backups — restore to a past time a RestoreDateTime one second before EarliestRestorableDateTime throws InvalidRestoreTimeException",
           "status": "passed",
           "title": "a RestoreDateTime one second before EarliestRestorableDateTime throws InvalidRestoreTimeException",
-          "duration": 208.69126700004563,
+          "duration": 206.62063600000693,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -392,7 +392,7 @@
           "fullName": "Continuous backups — restore to a past time a RestoreDateTime half a second before EarliestRestorableDateTime throws InvalidRestoreTimeException",
           "status": "passed",
           "title": "a RestoreDateTime half a second before EarliestRestorableDateTime throws InvalidRestoreTimeException",
-          "duration": 220.08320799999638,
+          "duration": 206.2170979999937,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -410,7 +410,7 @@
           "fullName": "Continuous backups — restore to a past time a RestoreDateTime a minute in the future throws InvalidRestoreTimeException",
           "status": "passed",
           "title": "a RestoreDateTime a minute in the future throws InvalidRestoreTimeException",
-          "duration": 314.84969200001797,
+          "duration": 289.2681590000284,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -428,7 +428,7 @@
           "fullName": "Continuous backups — restore to a past time a RestoreDateTime outside the window is refused before the target table name is checked",
           "status": "passed",
           "title": "a RestoreDateTime outside the window is refused before the target table name is checked",
-          "duration": 214.73412000003736,
+          "duration": 189.07037500001024,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -446,7 +446,7 @@
           "fullName": "Continuous backups — restore to a past time a RestoreDateTime inside the window to the name of an existing table throws TableAlreadyExistsException",
           "status": "passed",
           "title": "a RestoreDateTime inside the window to the name of an existing table throws TableAlreadyExistsException",
-          "duration": 403.0157069999841,
+          "duration": 387.94782100000884,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -464,7 +464,7 @@
           "fullName": "Continuous backups — restore to a past time a restore to a time between two rounds of writes is accepted and reports that time",
           "status": "passed",
           "title": "a restore to a time between two rounds of writes is accepted and reports that time",
-          "duration": 429.68854899995495,
+          "duration": 432.7054169999901,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -482,7 +482,7 @@
           "fullName": "Continuous backups — restore to a past time a restore to a time between two rounds of writes holds the items as they were at that time",
           "status": "passed",
           "title": "a restore to a time between two rounds of writes holds the items as they were at that time",
-          "duration": 216618.11944500002,
+          "duration": 243708.10467499995,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -500,7 +500,7 @@
           "fullName": "Continuous backups — restore to a past time a restore to EarliestRestorableDateTime is accepted and reports that time",
           "status": "passed",
           "title": "a restore to EarliestRestorableDateTime is accepted and reports that time",
-          "duration": 0.23843999998643994,
+          "duration": 0.2272009999724105,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -518,7 +518,7 @@
           "fullName": "Continuous backups — restore to a past time a restore to EarliestRestorableDateTime holds the items as they were when PITR was enabled",
           "status": "passed",
           "title": "a restore to EarliestRestorableDateTime holds the items as they were when PITR was enabled",
-          "duration": 3850.520917000016,
+          "duration": 174.46730299992487,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -530,8 +530,8 @@
           "benchmarks": []
         }
       ],
-      "startTime": 1797204353726,
-      "endTime": 1797204902057.521,
+      "startTime": 1797763774067,
+      "endTime": 1797764341088.4673,
       "status": "passed",
       "message": "",
       "name": "tests/tier2/backups/continuous.test.ts"
@@ -545,7 +545,7 @@
           "fullName": "On-demand backups — lifecycle and restore CreateBackup → DescribeBackup → ListBackups → DeleteBackup",
           "status": "passed",
           "title": "CreateBackup → DescribeBackup → ListBackups → DeleteBackup",
-          "duration": 15739.68843999994,
+          "duration": 5051.131527999998,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -563,7 +563,7 @@
           "fullName": "On-demand backups — lifecycle and restore RestoreTableFromBackup initiates a restore into a new table",
           "status": "passed",
           "title": "RestoreTableFromBackup initiates a restore into a new table",
-          "duration": 481.6190169999609,
+          "duration": 443.17671899998095,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -581,7 +581,7 @@
           "fullName": "On-demand backups — lifecycle and restore DescribeBackup on a deleted backup throws BackupNotFoundException",
           "status": "passed",
           "title": "DescribeBackup on a deleted backup throws BackupNotFoundException",
-          "duration": 422.3798109999625,
+          "duration": 404.86361000000034,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -599,7 +599,7 @@
           "fullName": "On-demand backups — lifecycle and restore DescribeBackup reports the name, the USER type and the source table",
           "status": "passed",
           "title": "DescribeBackup reports the name, the USER type and the source table",
-          "duration": 535.8424139999552,
+          "duration": 488.5108740000287,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -617,7 +617,7 @@
           "fullName": "On-demand backups — lifecycle and restore DeleteBackup returns the backup with status DELETED",
           "status": "passed",
           "title": "DeleteBackup returns the backup with status DELETED",
-          "duration": 0.2752160000381991,
+          "duration": 0.2228840000461787,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -635,7 +635,7 @@
           "fullName": "On-demand backups — lifecycle and restore ListBackups no longer lists a deleted backup",
           "status": "passed",
           "title": "ListBackups no longer lists a deleted backup",
-          "duration": 0.19764800008852035,
+          "duration": 0.17553200002294034,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -653,7 +653,7 @@
           "fullName": "On-demand backups — lifecycle and restore a second DeleteBackup throws BackupNotFoundException",
           "status": "passed",
           "title": "a second DeleteBackup throws BackupNotFoundException",
-          "duration": 101.38142399990465,
+          "duration": 94.20902300009038,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -671,7 +671,7 @@
           "fullName": "On-demand backups — lifecycle and restore DescribeBackup on a deleted backup names the ARN in its message",
           "status": "passed",
           "title": "DescribeBackup on a deleted backup names the ARN in its message",
-          "duration": 99.29505800001789,
+          "duration": 90.23121899995022,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -689,7 +689,7 @@
           "fullName": "On-demand backups — lifecycle and restore RestoreTableFromBackup from a deleted backup throws BackupNotFoundException",
           "status": "passed",
           "title": "RestoreTableFromBackup from a deleted backup throws BackupNotFoundException",
-          "duration": 103.54988700000104,
+          "duration": 95.39473899989389,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -707,7 +707,7 @@
           "fullName": "On-demand backups — lifecycle and restore DescribeBackup on a backup ARN that was never issued throws BackupNotFoundException",
           "status": "passed",
           "title": "DescribeBackup on a backup ARN that was never issued throws BackupNotFoundException",
-          "duration": 186.60563799994998,
+          "duration": 175.8573960000649,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -725,7 +725,7 @@
           "fullName": "On-demand backups — lifecycle and restore DeleteBackup on a backup ARN that was never issued throws BackupNotFoundException",
           "status": "passed",
           "title": "DeleteBackup on a backup ARN that was never issued throws BackupNotFoundException",
-          "duration": 186.0251649999991,
+          "duration": 171.0655249999836,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -743,7 +743,7 @@
           "fullName": "On-demand backups — lifecycle and restore RestoreTableFromBackup from a backup ARN that was never issued throws BackupNotFoundException",
           "status": "passed",
           "title": "RestoreTableFromBackup from a backup ARN that was never issued throws BackupNotFoundException",
-          "duration": 191.55843299999833,
+          "duration": 181.9784000000218,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -761,7 +761,7 @@
           "fullName": "On-demand backups — lifecycle and restore CreateBackup on a table that does not exist throws TableNotFoundException",
           "status": "passed",
           "title": "CreateBackup on a table that does not exist throws TableNotFoundException",
-          "duration": 86.03401699999813,
+          "duration": 81.38373200001661,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -779,7 +779,7 @@
           "fullName": "On-demand backups — lifecycle and restore ListBackups for a table that does not exist returns an empty list",
           "status": "passed",
           "title": "ListBackups for a table that does not exist returns an empty list",
-          "duration": 93.4802329998929,
+          "duration": 95.26635699998587,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -798,7 +798,7 @@
           "fullName": "On-demand backups — lifecycle and restore a table restored from a backup RestoreTableFromBackup to the name of an existing table throws TableAlreadyExistsException",
           "status": "passed",
           "title": "RestoreTableFromBackup to the name of an existing table throws TableAlreadyExistsException",
-          "duration": 7818.650702000014,
+          "duration": 9374.11412199994,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -817,7 +817,7 @@
           "fullName": "On-demand backups — lifecycle and restore a table restored from a backup a second restore to a table still being restored throws TableInUseException",
           "status": "passed",
           "title": "a second restore to a table still being restored throws TableInUseException",
-          "duration": 117.95078300009482,
+          "duration": 117.34195999999065,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -836,7 +836,7 @@
           "fullName": "On-demand backups — lifecycle and restore a table restored from a backup DeleteBackup while a restore from the backup is running throws BackupInUseException",
           "status": "passed",
           "title": "DeleteBackup while a restore from the backup is running throws BackupInUseException",
-          "duration": 96.79814900003839,
+          "duration": 93.83271800004877,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -855,7 +855,7 @@
           "fullName": "On-demand backups — lifecycle and restore a table restored from a backup reaches ACTIVE with the key schema and billing mode of the source",
           "status": "passed",
           "title": "reaches ACTIVE with the key schema and billing mode of the source",
-          "duration": 802106.963132,
+          "duration": 781767.0349529999,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -874,7 +874,7 @@
           "fullName": "On-demand backups — lifecycle and restore a table restored from a backup holds the items backed up, and none written after the backup",
           "status": "passed",
           "title": "holds the items backed up, and none written after the backup",
-          "duration": 103.3839680000674,
+          "duration": 94.40240200003609,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -893,7 +893,7 @@
           "fullName": "On-demand backups — lifecycle and restore a table restored from a backup does not carry the tags of the source",
           "status": "passed",
           "title": "does not carry the tags of the source",
-          "duration": 470.2218390000053,
+          "duration": 345.9811410000548,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -912,7 +912,7 @@
           "fullName": "On-demand backups — lifecycle and restore a table restored from a backup does not carry the stream of the source",
           "status": "passed",
           "title": "does not carry the stream of the source",
-          "duration": 93.66703899996355,
+          "duration": 83.07476300001144,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -931,7 +931,7 @@
           "fullName": "On-demand backups — lifecycle and restore a table restored from a backup does not carry the TTL setting of the source",
           "status": "passed",
           "title": "does not carry the TTL setting of the source",
-          "duration": 191.80977200018242,
+          "duration": 167.20509200007655,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -950,7 +950,7 @@
           "fullName": "On-demand backups — lifecycle and restore a table restored from a backup does not carry the deletion protection of the source",
           "status": "passed",
           "title": "does not carry the deletion protection of the source",
-          "duration": 93.95333099993877,
+          "duration": 84.5393809999805,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -962,8 +962,8 @@
           "benchmarks": []
         }
       ],
-      "startTime": 1797204927352,
-      "endTime": 1797205756672.9534,
+      "startTime": 1797764365595,
+      "endTime": 1797765165095.5393,
       "status": "passed",
       "message": "",
       "name": "tests/tier2/backups/onDemand.test.ts"
@@ -977,7 +977,7 @@
           "fullName": "Export and import — S3 ExportTableToPointInTime initiates an export and reports it",
           "status": "passed",
           "title": "ExportTableToPointInTime initiates an export and reports it",
-          "duration": 1689.1565260000061,
+          "duration": 1518.5655719998758,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -995,7 +995,7 @@
           "fullName": "Export and import — S3 ImportTable ingests S3 data into a new table",
           "status": "passed",
           "title": "ImportTable ingests S3 data into a new table",
-          "duration": 134613.993639,
+          "duration": 393923.865921,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -1013,7 +1013,7 @@
           "fullName": "Export and import — S3 an export reaches COMPLETED and reports the item count, format, bucket and manifest",
           "status": "passed",
           "title": "an export reaches COMPLETED and reports the item count, format, bucket and manifest",
-          "duration": 282912.2295070002,
+          "duration": 179039.5297079999,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -1031,7 +1031,7 @@
           "fullName": "Export and import — S3 replaying a ClientToken with the same parameters returns the same export",
           "status": "passed",
           "title": "replaying a ClientToken with the same parameters returns the same export",
-          "duration": 0.24343699985183775,
+          "duration": 0.20963499997742474,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -1049,7 +1049,7 @@
           "fullName": "Export and import — S3 reusing a ClientToken with a different ExportFormat throws ExportConflictException",
           "status": "passed",
           "title": "reusing a ClientToken with a different ExportFormat throws ExportConflictException",
-          "duration": 139.60261099995114,
+          "duration": 132.14188100001775,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -1067,7 +1067,7 @@
           "fullName": "Export and import — S3 an import reaches COMPLETED and counts the items it imported",
           "status": "passed",
           "title": "an import reaches COMPLETED and counts the items it imported",
-          "duration": 0.25826999987475574,
+          "duration": 0.3093650001101196,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -1085,7 +1085,7 @@
           "fullName": "Export and import — S3 the imported items read back from the new table",
           "status": "passed",
           "title": "the imported items read back from the new table",
-          "duration": 378.46927900006995,
+          "duration": 296.1795639998745,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -1103,7 +1103,7 @@
           "fullName": "Export and import — S3 an ExportTime in the future throws InvalidExportTimeException",
           "status": "passed",
           "title": "an ExportTime in the future throws InvalidExportTimeException",
-          "duration": 128.53727500000969,
+          "duration": 125.15393500006758,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -1121,7 +1121,7 @@
           "fullName": "Export and import — S3 an ExportTime before the table existed throws InvalidExportTimeException",
           "status": "passed",
           "title": "an ExportTime before the table existed throws InvalidExportTimeException",
-          "duration": 135.6496060001664,
+          "duration": 120.6448129999917,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -1139,7 +1139,7 @@
           "fullName": "Export and import — S3 an ExportTime between table creation and PITR being enabled throws InvalidExportTimeException",
           "status": "passed",
           "title": "an ExportTime between table creation and PITR being enabled throws InvalidExportTimeException",
-          "duration": 323.9351340001449,
+          "duration": 298.9016929999925,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -1157,7 +1157,7 @@
           "fullName": "Export and import — S3 an ExportFormat outside the enum throws ValidationException",
           "status": "passed",
           "title": "an ExportFormat outside the enum throws ValidationException",
-          "duration": 85.27463800017722,
+          "duration": 81.60235999990255,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -1175,7 +1175,7 @@
           "fullName": "Export and import — S3 DescribeExport on an export ARN that was never issued throws ExportNotFoundException",
           "status": "passed",
           "title": "DescribeExport on an export ARN that was never issued throws ExportNotFoundException",
-          "duration": 98.76676500006579,
+          "duration": 96.42549899988808,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -1193,7 +1193,7 @@
           "fullName": "Export and import — S3 DescribeImport on an import ARN that was never issued throws ImportNotFoundException",
           "status": "passed",
           "title": "DescribeImport on an import ARN that was never issued throws ImportNotFoundException",
-          "duration": 102.24296099995263,
+          "duration": 93.27283900021575,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -1211,7 +1211,7 @@
           "fullName": "Export and import — S3 ImportTable into the name of an existing table throws ResourceInUseException",
           "status": "passed",
           "title": "ImportTable into the name of an existing table throws ResourceInUseException",
-          "duration": 148.20634300005622,
+          "duration": 131.59493399993517,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -1223,8 +1223,8 @@
           "benchmarks": []
         }
       ],
-      "startTime": 1797205784988,
-      "endTime": 1797206205744.2063,
+      "startTime": 1797765189560,
+      "endTime": 1797765765418.595,
       "status": "passed",
       "message": "",
       "name": "tests/tier2/export/exportImport.test.ts"
@@ -1238,7 +1238,7 @@
           "fullName": "Kinesis streaming destination enables a streaming destination and reports it via Describe",
           "status": "passed",
           "title": "enables a streaming destination and reports it via Describe",
-          "duration": 12020.419309000019,
+          "duration": 11544.274588999804,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -1256,7 +1256,7 @@
           "fullName": "Kinesis streaming destination a table with no streaming destination reports an empty list",
           "status": "passed",
           "title": "a table with no streaming destination reports an empty list",
-          "duration": 12441.89248899999,
+          "duration": 11697.306181999855,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -1274,7 +1274,7 @@
           "fullName": "Kinesis streaming destination enabling a destination again before the first Enable has settled throws ValidationException",
           "status": "passed",
           "title": "enabling a destination again before the first Enable has settled throws ValidationException",
-          "duration": 24747.86560599995,
+          "duration": 23756.763636999996,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -1292,7 +1292,7 @@
           "fullName": "Kinesis streaming destination — validation DescribeKinesisStreamingDestination on a table that does not exist throws ResourceNotFoundException",
           "status": "passed",
           "title": "DescribeKinesisStreamingDestination on a table that does not exist throws ResourceNotFoundException",
-          "duration": 85.50215300009586,
+          "duration": 81.67719900002703,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -1310,7 +1310,7 @@
           "fullName": "Kinesis streaming destination — validation EnableKinesisStreamingDestination on a table that does not exist throws ResourceNotFoundException",
           "status": "passed",
           "title": "EnableKinesisStreamingDestination on a table that does not exist throws ResourceNotFoundException",
-          "duration": 84.96846800018102,
+          "duration": 81.30896899988875,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -1328,7 +1328,7 @@
           "fullName": "Kinesis streaming destination — validation DisableKinesisStreamingDestination on a table that does not exist throws ResourceNotFoundException",
           "status": "passed",
           "title": "DisableKinesisStreamingDestination on a table that does not exist throws ResourceNotFoundException",
-          "duration": 102.81305200001225,
+          "duration": 90.47986099985428,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -1346,7 +1346,7 @@
           "fullName": "Kinesis streaming destination — validation disabling a destination that was never enabled throws ValidationException and adds no destination",
           "status": "passed",
           "title": "disabling a destination that was never enabled throws ValidationException and adds no destination",
-          "duration": 177.16889799991623,
+          "duration": 166.57059299992397,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -1364,7 +1364,7 @@
           "fullName": "Kinesis streaming destination — validation updating a destination that was never enabled throws ValidationException",
           "status": "passed",
           "title": "updating a destination that was never enabled throws ValidationException",
-          "duration": 94.21245600003749,
+          "duration": 98.98705499991775,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -1376,8 +1376,8 @@
           "benchmarks": []
         }
       ],
-      "startTime": 1797206235461,
-      "endTime": 1797206296559.2124,
+      "startTime": 1797765793049,
+      "endTime": 1797765852938.987,
       "status": "passed",
       "message": "",
       "name": "tests/tier2/kinesis/streamingDestination.test.ts"
