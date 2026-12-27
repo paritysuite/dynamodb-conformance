@@ -24,7 +24,7 @@
     "updated": 0,
     "didUpdate": false
   },
-  "startTime": 1797765898083,
+  "startTime": 1798374940961,
   "success": true,
   "testResults": [
     {
@@ -36,7 +36,7 @@
           "fullName": "UpdateTable — add GSI adds a hash-only GSI to an existing table",
           "status": "passed",
           "title": "adds a hash-only GSI to an existing table",
-          "duration": 1007341.0914929999,
+          "duration": 622618.2052280001,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -54,7 +54,7 @@
           "fullName": "UpdateTable — add GSI adds a composite GSI (hash + range) to an existing table",
           "status": "passed",
           "title": "adds a composite GSI (hash + range) to an existing table",
-          "duration": 1004402.085282,
+          "duration": 1015001.300574,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -72,7 +72,7 @@
           "fullName": "UpdateTable — add GSI adds a GSI with KEYS_ONLY projection",
           "status": "passed",
           "title": "adds a GSI with KEYS_ONLY projection",
-          "duration": 519321.1446029998,
+          "duration": 1006468.0113789998,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -90,7 +90,7 @@
           "fullName": "UpdateTable — add GSI adds a GSI with INCLUDE projection and NonKeyAttributes",
           "status": "passed",
           "title": "adds a GSI with INCLUDE projection and NonKeyAttributes",
-          "duration": 1010302.2084980002,
+          "duration": 1005522.4499929999,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -108,7 +108,7 @@
           "fullName": "UpdateTable — add GSI can query a newly created GSI after putting items",
           "status": "passed",
           "title": "can query a newly created GSI after putting items",
-          "duration": 1008134.2013519998,
+          "duration": 1008832.9915099996,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -126,7 +126,7 @@
           "fullName": "UpdateTable — add GSI adds multiple GSIs sequentially",
           "status": "passed",
           "title": "adds multiple GSIs sequentially",
-          "duration": 1607108.1208029995,
+          "duration": 1514553.3153919997,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -144,7 +144,7 @@
           "fullName": "UpdateTable — add GSI accepts a conflicting redeclaration of an existing key attribute and keeps the stored type",
           "status": "passed",
           "title": "accepts a conflicting redeclaration of an existing key attribute and keeps the stored type",
-          "duration": 745565.354111,
+          "duration": 1012456.0462870002,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -162,7 +162,7 @@
           "fullName": "UpdateTable — add GSI drops an unused AttributeDefinition supplied with a GSI add",
           "status": "passed",
           "title": "drops an unused AttributeDefinition supplied with a GSI add",
-          "duration": 1008296.1884630006,
+          "duration": 1004980.4749599993,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -180,7 +180,7 @@
           "fullName": "UpdateTable — remove GSI removes a GSI from a table",
           "status": "passed",
           "title": "removes a GSI from a table",
-          "duration": 21520.152273000218,
+          "duration": 21162.299405000173,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -198,7 +198,7 @@
           "fullName": "UpdateTable — remove GSI base table operations still work after removing a GSI",
           "status": "passed",
           "title": "base table operations still work after removing a GSI",
-          "duration": 19728.632070000283,
+          "duration": 20656.817083000205,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -216,7 +216,7 @@
           "fullName": "UpdateTable — GSI validation rejects adding a GSI with a name that already exists",
           "status": "passed",
           "title": "rejects adding a GSI with a name that already exists",
-          "duration": 14573.584664000198,
+          "duration": 16096.303224000148,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -235,7 +235,7 @@
           "fullName": "UpdateTable — GSI validation rejects adding a GSI with an attribute not in AttributeDefinitions",
           "status": "passed",
           "title": "rejects adding a GSI with an attribute not in AttributeDefinitions",
-          "duration": 6917.838745000772,
+          "duration": 6761.838184999302,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -254,7 +254,7 @@
           "fullName": "UpdateTable — GSI validation rejects a GSI keyed on a table attribute omitted from the request AttributeDefinitions",
           "status": "passed",
           "title": "rejects a GSI keyed on a table attribute omitted from the request AttributeDefinitions",
-          "duration": 7557.316341999918,
+          "duration": 7918.417871999554,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -273,7 +273,7 @@
           "fullName": "UpdateTable — GSI validation rejects removing a non-existent GSI",
           "status": "passed",
           "title": "rejects removing a non-existent GSI",
-          "duration": 6936.517840000801,
+          "duration": 7363.461644000374,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -292,7 +292,7 @@
           "fullName": "UpdateTable — GSI request validation refuses two index creates in one call",
           "status": "passed",
           "title": "refuses two index creates in one call",
-          "duration": 1359.8058930002153,
+          "duration": 2129.4270280003548,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -311,7 +311,7 @@
           "fullName": "UpdateTable — GSI request validation counts index changes before it looks the indexes up",
           "status": "passed",
           "title": "counts index changes before it looks the indexes up",
-          "duration": 2969.4326709993184,
+          "duration": 2643.2705979999155,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -330,7 +330,7 @@
           "fullName": "UpdateTable — GSI request validation refuses a create and a delete in one call",
           "status": "passed",
           "title": "refuses a create and a delete in one call",
-          "duration": 2091.3279879996553,
+          "duration": 975.768435000442,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -349,7 +349,7 @@
           "fullName": "UpdateTable — GSI request validation refuses a new index without throughput on a provisioned table",
           "status": "passed",
           "title": "refuses a new index without throughput on a provisioned table",
-          "duration": 139.34195199981332,
+          "duration": 88.00737599935383,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -368,7 +368,7 @@
           "fullName": "UpdateTable — GSI request validation refuses throughput for a new index on an on-demand table",
           "status": "passed",
           "title": "refuses throughput for a new index on an on-demand table",
-          "duration": 142.865106000565,
+          "duration": 89.83048300072551,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -387,7 +387,7 @@
           "fullName": "UpdateTable — GSI request validation refuses an INCLUDE projection that names no attributes",
           "status": "passed",
           "title": "refuses an INCLUDE projection that names no attributes",
-          "duration": 133.66302300058305,
+          "duration": 81.37847699970007,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -406,7 +406,7 @@
           "fullName": "UpdateTable — GSI request validation refuses a KEYS_ONLY projection that names attributes",
           "status": "passed",
           "title": "refuses a KEYS_ONLY projection that names attributes",
-          "duration": 132.76475100032985,
+          "duration": 81.09069600049406,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -425,7 +425,7 @@
           "fullName": "UpdateTable — GSI request validation refuses a key schema with no HASH element",
           "status": "passed",
           "title": "refuses a key schema with no HASH element",
-          "duration": 133.61357299983501,
+          "duration": 81.44576700031757,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -444,7 +444,7 @@
           "fullName": "UpdateTable — GSI request validation refuses an attribute defined twice, and adds no index",
           "status": "passed",
           "title": "refuses an attribute defined twice, and adds no index",
-          "duration": 267.827295999974,
+          "duration": 164.7952310005203,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -463,7 +463,7 @@
           "fullName": "UpdateTable — GSI request validation reports an Update of an index the table does not have as not found, on either billing mode",
           "status": "passed",
           "title": "reports an Update of an index the table does not have as not found, on either billing mode",
-          "duration": 286.1164290001616,
+          "duration": 182.71363999973983,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -482,7 +482,7 @@
           "fullName": "UpdateTable — GSI built on a populated table answers the request with the index CREATING and nothing backfilled",
           "status": "passed",
           "title": "answers the request with the index CREATING and nothing backfilled",
-          "duration": 1007571.7928820001,
+          "duration": 617242.6457839999,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -500,7 +500,7 @@
           "fullName": "UpdateTable — GSI built on a populated table does not serve reads from the index while it is being created",
           "status": "passed",
           "title": "does not serve reads from the index while it is being created",
-          "duration": 0.26421499997377396,
+          "duration": 0.292170999571681,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -518,7 +518,7 @@
           "fullName": "UpdateTable — GSI built on a populated table refuses to create the same index again while it is being created",
           "status": "passed",
           "title": "refuses to create the same index again while it is being created",
-          "duration": 0.07513700053095818,
+          "duration": 0.08634599857032299,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -536,7 +536,7 @@
           "fullName": "UpdateTable — GSI built on a populated table still accepts an index key of the wrong type while the index is being created",
           "status": "passed",
           "title": "still accepts an index key of the wrong type while the index is being created",
-          "duration": 135.39017200097442,
+          "duration": 81.8479989990592,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -554,7 +554,7 @@
           "fullName": "UpdateTable — GSI built on a populated table refuses to delete the table while the index is being created",
           "status": "passed",
           "title": "refuses to delete the table while the index is being created",
-          "duration": 642570.6415830012,
+          "duration": 547379.7950459998,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -572,7 +572,7 @@
           "fullName": "UpdateTable — GSI built on a populated table backfills every item that was there before the index",
           "status": "passed",
           "title": "backfills every item that was there before the index",
-          "duration": 137.69938899949193,
+          "duration": 80.11495900154114,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -590,7 +590,7 @@
           "fullName": "UpdateTable — GSI built on a populated table indexes an item written while the index was being built",
           "status": "passed",
           "title": "indexes an item written while the index was being built",
-          "duration": 130.26083100028336,
+          "duration": 77.96088699996471,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -608,7 +608,7 @@
           "fullName": "UpdateTable — GSI built on a populated table leaves out items whose index key is missing or of the wrong type",
           "status": "passed",
           "title": "leaves out items whose index key is missing or of the wrong type",
-          "duration": 408.1652170009911,
+          "duration": 248.28129000030458,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -626,7 +626,7 @@
           "fullName": "UpdateTable — GSI built on a populated table holds only the keys and the projected attributes of a backfilled item",
           "status": "passed",
           "title": "holds only the keys and the projected attributes of a backfilled item",
-          "duration": 130.61581099964678,
+          "duration": 78.18869800120592,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -644,7 +644,7 @@
           "fullName": "UpdateTable — GSI built on a populated table refuses to return an attribute the index does not project",
           "status": "passed",
           "title": "refuses to return an attribute the index does not project",
-          "duration": 401.07394899986684,
+          "duration": 243.09236700087786,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -663,7 +663,7 @@
           "fullName": "UpdateTable — GSI built on a populated table with the legacy parameters refuses an AttributesToGet naming an attribute the index does not project",
           "status": "passed",
           "title": "refuses an AttributesToGet naming an attribute the index does not project",
-          "duration": 132.97853200137615,
+          "duration": 81.13473000004888,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -682,7 +682,7 @@
           "fullName": "UpdateTable — GSI built on a populated table refuses a Query filter on an unprojected attribute, where a Scan filter matches nothing",
           "status": "passed",
           "title": "refuses a Query filter on an unprojected attribute, where a Scan filter matches nothing",
-          "duration": 406.10688100010157,
+          "duration": 247.28814699873328,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -700,7 +700,7 @@
           "fullName": "UpdateTable — GSI built on a populated table refuses Select ALL_ATTRIBUTES on an index that does not project everything",
           "status": "passed",
           "title": "refuses Select ALL_ATTRIBUTES on an index that does not project everything",
-          "duration": 138.0005529988557,
+          "duration": 81.89759900048375,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -718,7 +718,7 @@
           "fullName": "UpdateTable — GSI built on a populated table refuses any update to an item left out for its key type, until the update fixes the key",
           "status": "passed",
           "title": "refuses any update to an item left out for its key type, until the update fixes the key",
-          "duration": 394.7089249994606,
+          "duration": 237.8668670002371,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -736,7 +736,7 @@
           "fullName": "UpdateTable — GSI built on a populated table moves the entry when the index key changes",
           "status": "passed",
           "title": "moves the entry when the index key changes",
-          "duration": 781.8570000007749,
+          "duration": 468.4093760009855,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -754,7 +754,7 @@
           "fullName": "UpdateTable — GSI built on a populated table drops the entry when the index key is removed from the item",
           "status": "passed",
           "title": "drops the entry when the index key is removed from the item",
-          "duration": 780.4304740000516,
+          "duration": 467.9490870013833,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -772,7 +772,7 @@
           "fullName": "UpdateTable — GSI built on a populated table drops the entry when the item is deleted, leaving a sibling under the same key",
           "status": "passed",
           "title": "drops the entry when the item is deleted, leaving a sibling under the same key",
-          "duration": 653.4621489997953,
+          "duration": 390.63945600017905,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -790,7 +790,7 @@
           "fullName": "UpdateTable — GSI built on a populated table follows a projected attribute and ignores an unprojected one",
           "status": "passed",
           "title": "follows a projected attribute and ignores an unprojected one",
-          "duration": 518.9004480000585,
+          "duration": 311.4437130000442,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -808,7 +808,7 @@
           "fullName": "UpdateTable — GSI built on a populated table leaves the entry where it was when a conditional write is refused",
           "status": "passed",
           "title": "leaves the entry where it was when a conditional write is refused",
-          "duration": 2148.5631769988686,
+          "duration": 1889.5598160009831,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -820,8 +820,8 @@
           "benchmarks": []
         }
       ],
-      "startTime": 1797765898847,
-      "endTime": 1797775587719.5632,
+      "startTime": 1798374941571,
+      "endTime": 1798384422604.5598,
       "status": "passed",
       "message": "",
       "name": "tests/tier2/updateTable/gsi.test.ts"
@@ -835,7 +835,7 @@
           "fullName": "UpdateTable — vector index lifecycle adds an index that backfills like a GSI, enforces one online action, then deletes it",
           "status": "passed",
           "title": "adds an index that backfills like a GSI, enforces one online action, then deletes it",
-          "duration": 549652.1293559987,
+          "duration": 1030833.0697869994,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -855,7 +855,7 @@
           "fullName": "UpdateTable — vector index lifecycle refuses to delete the table while a vector index is still being created",
           "status": "passed",
           "title": "refuses to delete the table while a vector index is still being created",
-          "duration": 41365.824596000835,
+          "duration": 38396.34904400073,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -875,7 +875,7 @@
           "fullName": "UpdateTable — vector index lifecycle reports UPDATING with Backfilling false while allocating, and takes a cancel only once backfilling starts",
           "status": "passed",
           "title": "reports UPDATING with Backfilling false while allocating, and takes a cancel only once backfilling starts",
-          "duration": 43420.1832889989,
+          "duration": 41268.6647200007,
           "failureMessages": [],
           "meta": {},
           "tags": [
@@ -889,8 +889,8 @@
           "benchmarks": []
         }
       ],
-      "startTime": 1797775617550,
-      "endTime": 1797776251988.1833,
+      "startTime": 1798384452128,
+      "endTime": 1798385562626.6648,
       "status": "passed",
       "message": "",
       "name": "tests/tier2/vectorSearch/updateLifecycle.test.ts"
